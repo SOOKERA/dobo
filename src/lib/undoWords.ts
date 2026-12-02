@@ -41,6 +41,13 @@ const BACK: Partial<Record<Key, [Key, Key]>> = {
   "Repeat removed": ["Repeat change undone", "Repeat change redone"],
   "Deadline set": ["Reminder change undone", "Reminder change redone"],
   "Reminder set": ["Reminder change undone", "Reminder change redone"],
+  "Board added": ["Board taken out", "Board added again"],
+  "Folder added": ["Folder taken out", "Folder added again"],
+  "Board deleted": ["Board put back", "Board deleted again"],
+  "Folder deleted": ["Folder put back", "Folder deleted again"],
+  "Board moved": ["Board back in its place", "Board moved again"],
+  "Folder moved": ["Folder back in its place", "Folder moved again"],
+  "Moved to another board": ["Note back on its board", "Note moved again"],
 };
 export function backWords(label: string | (() => string), way: 0 | 1): string {
   if (typeof label === "string" && isKey(label) && BACK[label]) return t(BACK[label]![way]);

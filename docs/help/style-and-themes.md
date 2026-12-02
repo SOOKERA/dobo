@@ -12,6 +12,17 @@ Click **Style** in the header (**Ctrl+Shift+S**), or right-click an empty spot o
 - **Notes held by**: **Auto** (what suits the background), **Pins**, **Tape** or **None**.
 - **Note size**, and **New notes start in**: one colour, or **Turns** (each new note takes the next colour).
 
+## A look for each board
+
+Every board shows the same look until you give one a look of its own. Once the space has boards besides its main one, the Style panel has **Apply to** at the top while a board is open (in a folder, its space's main board), with two choices:
+
+- **Every board** changes the main look, the one every board without a look of its own shows.
+- **This board** changes the open board's own look. It starts from the main look: your first change gives the board a look of its own, and the other boards keep theirs.
+
+Just below, the board's name says which look it shows; **Use the main look** takes its own look away. A board's right-click menu, in the tree or on the path over the notes, has **Customise this board…** (it opens the board, and the Style panel on **This board**; on a main board, it gives **Work** or **Personal** a look of its own even without other boards) and, once it has a look of its own, **Use the main look**. In the tree, a board with a look of its own shows a tiny sample of it.
+
+Each look has its own Light and Dark styles. A folder shows its space's main board's look, and **All** shows the main look. Your styles, themes and mixes are shared by every board. Moving from one board to another, the board's look crossfades as the notes slide. **Undo** of a change made on another board opens that board first, so you see it. Deleting a board takes its look with it, and **Undo** brings both back.
+
 ## Your own styles
 
 Change anything and the panel says "Changed from Cork board". Give it a name and click **Save as my style**: it joins **Your styles**. **Reset** goes back to where you started. On one of yours, **Update "My desk"** keeps the change in it. Its small menu renames, duplicates or deletes it (**F2** or a double-click renames too).

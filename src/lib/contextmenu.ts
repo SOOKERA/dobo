@@ -153,7 +153,10 @@ export function placeMenu(at: Point, w: number, h: number, room: Room, gap = 8):
 
 /** How tall a menu may be inside `room` (the window's pixels), in its own pixels (`z`: the board's
  * zoom): the room's height less `margin` (the 12 px above and 16 px below the board keeps when
- * it scrolls a menu into view), never under 120. Past it, the menu scrolls inside itself. */
+ * it scrolls a menu into view), never under 120 unless the room itself is smaller (a board about
+ * 100 px tall: then all of it bar 16 px, so its foot, a card's Set, stays in sight; never under
+ * 72, room for that foot). Past it, the menu scrolls inside itself. */
 export function menuCap(room: Room, z = 1, margin = 28): number {
-  return Math.max(120, (room.bottom - room.top - margin) / (z || 1));
+  const h = room.bottom - room.top;
+  return Math.max(Math.min(120, Math.max(72, h - 16)), h - margin) / (z || 1);
 }

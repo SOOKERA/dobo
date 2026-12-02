@@ -6,10 +6,11 @@ Your notes sit on the board in columns, under the entry line and the Inbox strip
 
 From the top:
 
-- **The header**: **All · Work · Personal**, the sun/moon (light or dark), **Style**, **New note**, **Tidy** (with how many lines wait), **Search**, **Look back on today**, **Settings**, and the window's own buttons. The **⋯** menu holds **Archive** and **Take the tour**, and in a narrow window the buttons that don't fit.
+- **The header**: **Boards** (the tree of your boards and folders), **All · Work · Personal**, the sun/moon (light or dark), **Style**, **New note**, **Tidy** (with how many lines wait), **Search**, **Look back on today**, **Settings**, and the window's own buttons. The **⋯** menu holds **Archive** and **Take the tour**, and in a narrow window the buttons that don't fit.
 - **The entry line**, where you type, with a hint line under it (and the clock).
 - **The Next line**: your next timed tasks.
-- **The Inbox strip** (see [Inbox and quick dump](inbox-and-dump.md)). While you carry a task, a strip just under it opens today's hours over your notes, without moving them (see [The hours ruler](the-hours-ruler.md)).
+- **The path**, once you've opened a board other than the main one: where you are (**Work › Clients › Website**), with **‹ Back** (see [Boards and folders](boards-and-folders.md)). It stays at the top while you scroll, with the Inbox under it.
+- **The Inbox strip** (see [Inbox and quick dump](inbox-and-dump.md)). It stays at the top while you scroll. While you carry a task, a strip just under it opens today's hours over your notes, without moving them (see [The hours ruler](the-hours-ruler.md)).
 - **Your notes**, in columns. While you carry a line, a dashed **+ New note** card waits at the end: drop the line there to start a new note with it at the end, or on any empty spot to start it right there (see [Tasks and ideas](tasks-and-ideas.md)).
 - At the bottom right, **Archive (2)** while some notes are archived (its icon alone, with the count on it, in a narrow window), then **A A A** (note size) and **?** (help and the quick tour).
 
@@ -34,6 +35,7 @@ Columns stay put while a note grows or shrinks. A new note takes the free place 
 
 - **Colour**: the **Soft** or **Vivid** palette, ten colours each, plus **Custom**. Right-click a colour (or **Edit**) to change it and give it a name.
 - **Space**: **Work** or **Personal**.
+- **Move to board…** (while you have boards): puts it on another board, picked from a list with their paths (see [Boards and folders](boards-and-folders.md)).
 - **Paper**: **Plain**, **Ruled**, **Grid** or **Antique**.
 - **Write into this note**: the entry line shows "Into Shopping" and writes there until you click its **×** (**Back to the Inbox**).
 - **Make wide** / **Make normal width**, **Fold to its title** / **Unfold**.
@@ -52,9 +54,13 @@ Columns stay put while a note grows or shrinks. A new note takes the free place 
 - **Make your own**: **Save as a template** in any note's **⋯** menu. Your templates follow Dobo's own in the New note window.
 - Or type a line with **#** and a new name: "Book the tickets #holidays" makes the note "holidays" when none matches.
 
+A new note lands on the board that's open. While a folder is open, it goes to the space's main board, and a message says so (see [Boards and folders](boards-and-folders.md)).
+
 ## Work and Personal
 
 Each note belongs to a space, **Work** or **Personal**, and each space has its own Inbox. **All · Work · Personal** in the header chooses what the board shows. New lines go to the space on screen (to Work while **All** shows).
+
+Each space has its main board, named after it, and can have boards and folders of its own: see [Boards and folders](boards-and-folders.md).
 
 To switch by the clock, turn on **Settings › Work hours › Switch between Work and Personal by the clock**, and choose the days and hours (09:00 to 19:00 at first). Hours can cross midnight, such as 22:00 to 06:00: they end the next morning and count for the day they start, so Saturday 02:00 is still Friday's night. Reminders from the other space still ring: the board switches to it for that reminder and offers to go back. You can still switch by hand.
 

@@ -18,9 +18,9 @@ Ouvrez le menu de la note (sa pastille de couleur ou **⋯**) › **Archiver la 
 
 ## Dans les Archives
 
-Chaque note archivée s’affiche en carte, avec son espace, quelques-unes de ses lignes, ce qu’elle contient (« 3 à faire · 2 idées · 1 image ») et quand elle a été archivée (« Archivée hier », « Archivée le 3 novembre »).
+Chaque note archivée s’affiche en carte, avec son espace (ou, quand elle vient d’un autre tableau, le chemin de ce tableau, comme **Travail › Clients › Site web**), quelques-unes de ses lignes, ce qu’elle contient (« 3 à faire · 2 idées · 1 image ») et quand elle a été archivée (« Archivée hier », « Archivée le 3 novembre »).
 
-- **Restaurer** : de retour sur le tableau, à sa place. Ses rappels sonnent de nouveau.
+- **Restaurer** : de retour sur son tableau, à sa place, et le message nomme ce tableau (avec **Afficher** quand ce n’est pas celui à l’écran). Ses rappels sonnent de nouveau. Un tableau que vous supprimez confie aussi ses notes archivées au tableau principal de l’espace : elles y reviennent.
 - **Supprimer** (la corbeille) : la supprime. **Annuler** peut encore la ramener.
 - **Vider les archives…** : demande d’abord « Supprimer les 5 notes archivées ? » (**Les garder** / **Tout supprimer**). Annuler peut les ramener jusqu’à la fermeture de Dobo.
 

@@ -14,16 +14,22 @@
   import { store } from "../lib/store.svelte";
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
-  import type { Item, Note } from "../lib/types";
+  import type { Item, Note, Space } from "../lib/types";
   import { arrange, moveTo, sameSeq, type Step } from "../lib/arrange";
   import { nextNoteSlot } from "../lib/lineNote";
   import { spotPlace } from "../lib/newNote";
+  import { pushWidth } from "../lib/placeNav";
   import { itemDrag } from "../lib/itemdrag.svelte";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import { t } from "../lib/i18n.svelte";
   import { crumbIn, crumbOut, fadeQuick } from "../lib/motion";
   import { rightClick, takeMenu } from "../lib/rightclick.svelte";
+  import { placeUi } from "../lib/placeUi.svelte";
+  import { tree } from "../lib/tree.svelte";
+  import { dropBoard, dropsThere } from "../lib/placeEdit";
+  import { noteTitle } from "../lib/names";
   import type { Point } from "../lib/contextmenu";
+  import { topRoom } from "../lib/boardTop";
 
   let { notes, scroller }: { notes: Note[]; scroller?: HTMLElement } = $props();
 
@@ -52,6 +58,11 @@
     tilt: number;
   }
   let drag = $state<Drag | null>(null);
+  /** The note carried off the board (over the tree, the header): its card hidden, a small paper
+   * at the pointer instead (placeUi.chip). */
+  let offId = $state<number | null>(null);
+  /** A note dropped on a board: it stays where it was let go while it goes (then it's gone). */
+  let away = $state.raw<{ id: number; x: number; y: number } | null>(null);
   // Changes only when a carry starts or ends (not on every pointer move).
   let dragId = $derived(drag?.id ?? null);
 
@@ -62,15 +73,39 @@
   });
 
   let byId = $derived(new Map(notes.map((n) => [n.id, n])));
-  let cols = $derived(Math.max(1, Math.floor((width + GAP) / (MIN_COL + GAP))));
-  let colW = $derived(width > 0 ? (width - GAP * (cols - 1)) / cols : 0);
   // Browsers report positions after the note-size zoom; the layout works before it.
   let z = $derived(store.zoom);
+  // While the tree pushes the board aside (or lets it back: store.boardHold, by how much its
+  // width changes), the board is laid out at once at the width it is going to: its notes glide to
+  // their places there with the board's own reflow while the board moves with the tree, and are
+  // never squeezed and widened again on the way. (The Inbox strip narrows or widens with it.)
+  let goingTo = $state<number | null>(null);
+  $effect.pre(() => {
+    const by = store.boardHold;
+    untrack(() => {
+      // (Turned round half-way, it starts again from the width the board has now.)
+      const to = pushWidth(width, by, z, MIN_COL);
+      if (to != null) {
+        goingTo = to;
+        widthAt = -Infinity;
+        live = false;
+        reflowUntil = performance.now() + 160;
+      } else if (!by && goingTo != null) {
+        goingTo = null;
+        widthAt = -Infinity;
+        live = false;
+      }
+    });
+  });
+  /** The width the notes are laid out in. */
+  let lw = $derived(goingTo ?? width);
+  let cols = $derived(Math.max(1, Math.floor((lw + GAP) / (MIN_COL + GAP))));
+  let colW = $derived(lw > 0 ? (lw - GAP * (cols - 1)) / cols : 0);
 
   // The board keeps the columns it shows once a note has been dragged (see arrange.ts); while
   // carrying, `working` holds the arrangement being tried.
   let working = $state<Step[] | null>(null);
-  let savedKey = $derived(`${store.view}:${cols}`);
+  let savedKey = $derived(`${store.stepsView}:${cols}`);
   let saved = $derived(store.boardSteps(savedKey));
 
   // Without saved columns the board is packed from the notes' order (masonry). Once a note
@@ -100,7 +135,7 @@
   });
   let layout = $derived.by(() => {
     const a = arrange(placing);
-    return { pos: a.pos, seq: a.seq, height: a.height, cols, width };
+    return { pos: a.pos, seq: a.seq, height: a.height, cols, width: lw };
   });
 
   // ---- "+ New note", while a line is carried ----
@@ -132,7 +167,7 @@
   const BORN_LIFT = 18;
   let spotBorn: { id: number; x: number; y: number; at: number } | null = null;
   $effect(() => {
-    store.board = {
+    const hands: NonNullable<typeof store.board> = {
       point: (p) => {
         if (!boardEl || width <= 0) return null;
         const b = boardEl.getBoundingClientRect();
@@ -146,10 +181,14 @@
         if (width <= 0) return;
         const s = spotPlace(layout.seq, layout.pos, id, at, cols, colW, GAP);
         spotBorn = { id, x: s.clicked * (colW + GAP), y: Math.max(0, at.y - BORN_LIFT), at: performance.now() };
-        return store.saveBoardSteps(store.view, cols, s.seq);
+        return store.saveBoardSteps(store.stepsView, cols, s.seq);
       },
     };
-    return () => (store.board = null);
+    store.board = hands;
+    // (Between two places, the board leaving is let go after the new one is in: only its own.)
+    return () => {
+      if (store.board === hands) store.board = null;
+    };
   });
   /** A new note growing in: left to finish while its place stays the same (its own first
    * measuring, or the notes below making room, would otherwise cut it short with a plain glide). */
@@ -343,9 +382,11 @@
     const top = boardEl.getBoundingClientRect().top + y * z;
     const bottom = top + (heights[id] ?? NEW_H) * z;
     const room = 12;
+    // (Clear of the fade under a top that stays.)
+    const up = topRoom(scroller, room);
     let dy = 0;
-    if (top < s.top + room) dy = top - (s.top + room);
-    else if (bottom > s.bottom - room && top > s.top + room) dy = Math.min(bottom - (s.bottom - room), top - (s.top + room));
+    if (top < s.top + up) dy = top - (s.top + up);
+    else if (bottom > s.bottom - room && top > s.top + up) dy = Math.min(bottom - (s.bottom - room), top - (s.top + up));
     if (Math.abs(dy) < 1) return;
     const from = scroller.scrollTop;
     const el = scroller;
@@ -368,7 +409,7 @@
       // (Shown anyway after a while, should no placing round come; never one put back from the
       // archive, waiting unseen under the Archive page until the board shows again.)
       setTimeout(() => {
-        if (node.style.opacity === "0" && !(store.over && store.arriving.includes(id))) node.style.opacity = "";
+        if (node.style.opacity === "0" && !store.arriving.includes(id)) node.style.opacity = "";
       }, 600);
     }
     return { destroy: () => (slots.delete(id), slotAnims.delete(id)) };
@@ -491,7 +532,9 @@
       if (!from) {
         // A note put back from the archive while the Archive page covers the board: it waits,
         // unseen, and settles in once the board shows again (below).
-        if (untrack(() => store.over && store.arriving.includes(id))) {
+        // (So does one an Undo brings back onto the board shown: it settles in once the others
+        // have made room, never popping in over them.)
+        if (untrack(() => store.arriving.includes(id))) {
           el.style.opacity = "0";
           continue;
         }
@@ -595,7 +638,7 @@
   // A note going away (archived, deleted): its card lifts a touch and fades where it is, then
   // the others glide into its room (the placing above). The store waits for it.
   $effect(() => {
-    store.noteLeaves = async (ids) => {
+    const leaves: NonNullable<typeof store.noteLeaves> = async (ids) => {
       // (Under a view, as from the Archive page, nothing is seen: no waiting.)
       if (store.over) return;
       const anims: Animation[] = [];
@@ -622,7 +665,10 @@
       }
       await Promise.all(anims.map((a) => a.finished.catch(() => {})));
     };
-    return () => (store.noteLeaves = null);
+    store.noteLeaves = leaves;
+    return () => {
+      if (store.noteLeaves === leaves) store.noteLeaves = null;
+    };
   });
 
   // Notes put back from the archive: once the board shows again, their cards settle in at
@@ -656,16 +702,22 @@
           const r = first.getBoundingClientRect();
           const s = scroller.getBoundingClientRect();
           // (Seen whole when it fits: its top near the top of the board.)
-          if (r.top < s.top || r.top > s.top + s.height * 0.55)
-            scroller.scrollBy({ top: r.top - s.top - 24, behavior: reduce.matches ? "auto" : "smooth" });
+          if (r.top < s.top + topRoom(scroller, 0) || r.top > s.top + s.height * 0.55)
+            scroller.scrollBy({ top: r.top - s.top - topRoom(scroller, 24), behavior: reduce.matches ? "auto" : "smooth" });
         }
         store.arriving = [];
-      }, 140);
+        store.arriveAfter = 0;
+      }, store.arriveAfter || 140);
       return () => clearTimeout(timer);
     });
   });
 
   // ---- Drag ----
+  /** Calls off a carry still going (this board leaving mid-carry: its late drop never saves this
+   * board's columns under another place's). */
+  let endCarry: (() => void) | null = null;
+  onDestroy(() => endCarry?.());
+
   function grab(e: PointerEvent, id: number) {
     const sx = e.clientX;
     const sy = e.clientY;
@@ -701,12 +753,76 @@
       }
     };
 
+    // ---- Off the board: onto a board of the tree or the path (placeEdit.ts `dropBoard`) ----
+    // Outside the board (the tree, the header) the card would be cut off at its edge: it shows as
+    // a small paper at the pointer instead. Held over the Boards button, the tree opens; over a
+    // folded folder, it unfolds (both after a moment), so the drop is one gesture.
+    let off = false;
+    let goTo: { space: Space; board: number | null } | null = null;
+    let refusal: (() => string) | null = null;
+    let goKey: string | null = null;
+    let springKey: string | null = null;
+    let springTimer: ReturnType<typeof setTimeout> | null = null;
+    let sprung = false;
+    const note = () => store.notes.find((n) => n.id === id);
+    const over = (cx: number, cy: number) => {
+      const n = note();
+      const els = document.elementsFromPoint(cx, cy);
+      const find = (sel: string) => {
+        for (const el of els) {
+          const hit = el.closest<HTMLElement>(sel);
+          if (hit) return hit;
+        }
+        return null;
+      };
+      const onTree = !!find("[data-tree]");
+      const key = find("[data-note-drop]")?.dataset.noteDrop ?? null;
+      const to = n ? dropBoard(key, n.space, store.boardSpaces) : null;
+      const there = n && to && dropsThere(to, { space: n.space, board: store.noteBoard(n) }) ? to : null;
+      // (One it can't go to isn't offered: let go there, it says why, and goes home.)
+      refusal = n && there ? store.moveRefusal(n, there) : null;
+      const ok = refusal ? null : there;
+      goTo = ok;
+      goKey = ok ? key : null;
+      const spring = find("[data-spring]")?.dataset.spring ?? null;
+      // Over what can take it (the tree, a board to go to, the path's first part, the Boards
+      // button), the small paper: what it's over stays in sight. Anywhere else the card stays,
+      // the board scrolling at its edges as it always has.
+      const wasOff = off;
+      off = onTree || !!goKey || !!spring;
+      if (off !== wasOff) {
+        offId = off ? id : null;
+        if (!off) placeUi.chip = null;
+      }
+      if (placeUi.carry?.over !== goKey || placeUi.carry?.chip !== off) placeUi.carry = { id, x: cx, y: cy, over: goKey, chip: off };
+      if (spring !== springKey) {
+        springKey = spring;
+        if (springTimer) clearTimeout(springTimer);
+        springTimer = spring
+          ? setTimeout(() => {
+              if (spring === "tree" && !tree.open) {
+                tree.toggle();
+                sprung = true;
+              } else if (spring.startsWith("fold:")) tree.setFolded([Number(spring.slice(5))], false);
+            }, 600)
+          : null;
+      }
+    };
+    /** After the carry: a tree opened by holding over its button closes again over the board
+     * (always) or beside it (when nothing was dropped in it). */
+    const after = (dropped: boolean) => {
+      if (springTimer) clearTimeout(springTimer);
+      placeUi.carry = null;
+      if (sprung && tree.open && (tree.over || !dropped)) tree.close();
+    };
+
     const move = (ev: PointerEvent) => {
       if (!started) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
         const pos = layout.pos.get(id);
         if (!pos) return;
         started = true;
+        store.carrying = true;
         menuFor = null;
         stopSlot(id);
         const p = boardPoint(sx, sy);
@@ -716,7 +832,7 @@
         working = layout.seq;
         document.body.style.cursor = "grabbing";
         scrollTimer = setInterval(() => {
-          if (!scroller) return;
+          if (!scroller || off || goTo) return;
           const r = scroller.getBoundingClientRect();
           const edge = 56;
           let dy = 0;
@@ -741,6 +857,7 @@
         }, 16);
       }
       if (!drag) return;
+      over(ev.clientX, ev.clientY);
       const now = performance.now();
       const dt = Math.max(1, now - lastT);
       const vx = (ev.clientX - lastX) / dt;
@@ -750,7 +867,9 @@
       const target = -2.5 + Math.max(-3.5, Math.min(3.5, vx * 6));
       const p = boardPoint(ev.clientX, ev.clientY);
       drag = { ...drag, x: p.x - drag.ox, y: p.y - drag.oy, tilt: drag.tilt + (target - drag.tilt) * 0.3 };
-      retarget();
+      if (off) placeUi.chip = { kind: "note", label: noteTitle(byId.get(id)!), bg: tone(id), x: ev.clientX, y: ev.clientY, tilt: drag.tilt };
+      // (Over a board to go to, or off the board: the notes stay as they are.)
+      if (!off && !goTo) retarget();
     };
 
     const stop = () => {
@@ -760,10 +879,25 @@
       window.removeEventListener("keydown", key, true);
       if (scrollTimer) clearInterval(scrollTimer);
       document.body.style.cursor = "";
+      if (started) store.carrying = false;
+      endCarry = null;
+    };
+    /** Its paper colour, for the small paper off the board. */
+    const tone = (nid: number) => {
+      const n = byId.get(nid);
+      return n ? (isDark ? swatchOf(n, store.custom).dark : swatchOf(n, store.custom).light).bg : undefined;
     };
     const up = () => {
       stop();
       if (!started || !drag) return;
+      if (goTo) return void dropOn(goTo);
+      if (refusal) store.showToast(refusal, undefined, 6500);
+      const wasOff = off;
+      off = false;
+      offId = null;
+      after(false);
+      // (Let go with nowhere to go: the paper goes, and the card's own glide brings it home.)
+      if (wasOff) placeUi.chip = null;
       const tilt = drag.tilt;
       const card = slots.get(id)?.querySelector(".card") as HTMLElement | null;
       justDropped = id;
@@ -781,7 +915,7 @@
       // What the board shows now, at the column count it has now (the window may have changed
       // it during the carry: the steps tried were for the old count, clamped since).
       const done = working ? layout.seq : null;
-      if (done && (cols !== startCols || !sameSeq(done, startSeq))) void store.saveBoardSteps(store.view, cols, done);
+      if (done && (cols !== startCols || !sameSeq(done, startSeq))) void store.saveBoardSteps(store.stepsView, cols, done);
       // The saved setting is in place (same tick), so the board doesn't flick back.
       working = null;
     };
@@ -799,8 +933,36 @@
       if (started && drag) callOff();
       else stop();
     };
+    /** Dropped on a board (always off the board: over the tree, the path or the Boards button):
+     * it goes there, the paper shrinking into where it was dropped; the others close its room as
+     * it goes (one toast: "Moved to …"). */
+    const dropOn = async (to: { space: Space; board: number | null }) => {
+      const d = drag!;
+      const n = note();
+      away = { id, x: d.x, y: d.y };
+      drag = null;
+      working = null;
+      const at = document.querySelector(`[data-note-drop="${goKey}"] .name`)?.getBoundingClientRect() ?? document.querySelector(`[data-note-drop="${goKey}"]`)?.getBoundingClientRect();
+      const c = placeUi.chip;
+      if (c && at) placeUi.chip = { ...c, land: { x: at.left, y: at.top + at.height / 2, into: true } };
+      else placeUi.chip = null;
+      const key = goKey;
+      after(true);
+      if (key?.startsWith("board:")) placeUi.lit(key.slice(6));
+      else if (key && key !== "main:*") placeUi.lit(key);
+      await new Promise((r) => setTimeout(r, reduce.matches ? 0 : 230));
+      if (n) await store.moveNoteTo(n, to, { left: true });
+      offId = null;
+      away = null;
+    };
     const callOff = () => {
       stop();
+      if (off) {
+        off = false;
+        offId = null;
+        placeUi.chip = null;
+      }
+      after(false);
       if (!drag) return;
       const tilt = drag.tilt;
       const card = slots.get(id)?.querySelector(".card") as HTMLElement | null;
@@ -810,6 +972,7 @@
         card.animate([{ transform: `rotate(${tilt}deg) scale(1.04)` }, { transform: "rotate(0deg) scale(1)" }], { duration: 300, easing: "cubic-bezier(.3,.8,.25,1)" });
     };
 
+    endCarry = () => (started && drag ? callOff() : stop());
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -854,15 +1017,17 @@
     {@const p = layout.pos.get(id)}
     {#if note && p}
       {@const dragging = drag?.id === id}
+      {@const gone = away?.id === id}
       <div
         class="slot"
-        class:dragging
+        class:dragging={dragging || gone}
+        class:off={offId === id}
         class:menu-open={menuFor === id}
         use:slot={id}
         style:width="{p.w}px"
-        style:transform={dragging && drag ? `translate(${drag.x}px, ${drag.y}px)` : `translate(${p.x}px, ${p.y}px)`}
+        style:transform={dragging && drag ? `translate(${drag.x}px, ${drag.y}px)` : gone && away ? `translate(${away.x}px, ${away.y}px)` : `translate(${p.x}px, ${p.y}px)`}
       >
-        <Holder look={look.active} {id} {index} />
+        <Holder look={look.showActive} {id} {index} />
         <div data-measure use:measure={id}>
           <NoteCard
             {note}
@@ -897,6 +1062,11 @@
   }
   .slot.dragging {
     z-index: 20;
+  }
+  /* Carried off the board: a small paper at the pointer takes its place (App: CarryChip). */
+  .slot.off {
+    opacity: 0;
+    transition: opacity 0.12s;
   }
   .slot.menu-open,
   .slot:has(:global([role="dialog"])) {

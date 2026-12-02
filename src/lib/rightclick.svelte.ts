@@ -7,6 +7,8 @@
 // opens its own menu, at the pointer, or at its ⋯ from the keyboard. An idea has no ⋯: App shows
 // its short menu itself.
 import { menuCap, placeMenu, type Point } from "./contextmenu";
+import { ROOM, fixedRoom, topRoom } from "./boardTop";
+import { zoomOf } from "./cardPlace";
 
 export type { Point };
 
@@ -78,47 +80,89 @@ export function swallowed(): boolean {
 /** A menu opened at the pointer (`use:atPointer={{ at, motion }}`; `at` null: where its CSS puts
  * it, at its ⋯):
  * to the right of it and below, else flipped or moved in to stay whole inside the board (or the
- * window), growing from the pointer; never taller than the board, scrolling inside itself past it. `motion` (the menu's `pop` options, if given) gets the
- * way it comes in: from above, or from below when it opens above the pointer. (In the board's
- * zoom: placed in its own pixels.) */
+ * window), growing from the pointer; never taller than the board, scrolling inside itself past it.
+ * `motion` (the menu's `pop` options, if given) gets the way it comes in: from above, or from
+ * below when it opens above the pointer. (In the board's zoom: placed in its own pixels.)
+ * For a line in the Inbox at the top that stays, its room is the whole board, which never scrolls
+ * (boardTop `fixedRoom`): there it is never taller than the room left on its side, so all of it
+ * shows and what grows in it (Repeat) scrolls inside it. Under its ⋯ (the keyboard), it opens on
+ * the side with more room: under the line, or above it (`data-up`). */
 export function atPointer(node: HTMLElement, opts: { at: Point | null | undefined; motion?: { y?: number }; margin?: number; fit?: unknown }) {
   let motion = opts.motion;
   // (`margin`: what it keeps clear of the board's edges, 28 px by default; `fit`: a card that
-  // tightens itself to fit, placed again once it has.)
+  // tightens itself to fit, placed again once it has, and that picks its side itself: cardPlace
+  // `opensUp`, from the cap given here.)
   let margin = opts.margin;
+  const card = "fit" in opts;
   const place = (p: Point | null | undefined) => {
     const s = node.style;
     const host = node.offsetParent as HTMLElement | null;
     const h = host?.getBoundingClientRect();
-    const z = host?.offsetWidth && h ? h.width / host.offsetWidth : 1;
-    const box = (node.closest(".scroll") ?? node.closest(".shell") ?? document.documentElement).getBoundingClientRect();
+    const z = host && h ? zoomOf(host, h) : 1;
+    const roomEl = node.closest(ROOM) ?? node.closest(".shell") ?? document.documentElement;
+    const box = roomEl.getBoundingClientRect();
+    const fixed = fixedRoom(roomEl);
     const room = {
       left: Math.max(0, box.left),
-      top: Math.max(0, box.top),
+      // (Under a board's top that stays, clear of the notes' fade there.)
+      top: Math.max(0, box.top + topRoom(roomEl, 0)),
       right: Math.min(window.innerWidth, box.right),
       bottom: Math.min(window.innerHeight, box.bottom),
     };
     // (Never taller than the board's room, at the pointer or at its ⋯: past it, it scrolls inside
     // itself, so a long menu, a task's with Repeat open, is never cut off.)
     // (Its scroll is in app.css: Svelte puts the inline overflow back as it was once it is in.)
-    s.maxHeight = `${menuCap(room, z, margin).toFixed(1)}px`;
+    const cap = (px: number) => (s.maxHeight = `${px.toFixed(1)}px`);
+    cap(menuCap(room, z, margin));
     node.dataset.capped = "";
+    if (!card) delete node.dataset.up;
     if (!p) {
-      s.left = s.top = s.right = s.transformOrigin = "";
+      s.left = s.top = s.right = s.bottom = s.transformOrigin = "";
+      if (!fixed || !host || !h) return;
+      // (Under its line, from 30 px down it as its CSS puts it, or above it, from 2 px into it:
+      // as cardPlace `opensUp` measures them.)
+      const below = room.bottom - 8 - (h.top + 30 * z);
+      const above = h.top + 2 * z - (room.top + 8);
+      if (card) return void cap(Math.max(80, below, above) / z);
+      const up = node.scrollHeight * z > below && above > below;
+      cap(Math.max(80, up ? above : below) / z);
+      if (up) {
+        node.dataset.up = "";
+        s.top = "auto";
+        s.bottom = "calc(100% - 2px)";
+        s.transformOrigin = "90% 100%";
+      }
+      if (motion) motion.y = up ? 4 : -4;
       return;
     }
     if (!host || !h) return;
     const r = placeMenu(p, node.offsetWidth * z, node.offsetHeight * z, room);
-    s.right = "auto";
+    s.right = s.bottom = "auto";
     s.left = `${((r.left - h.left) / z).toFixed(1)}px`;
     s.top = `${((r.top - h.top) / z).toFixed(1)}px`;
     s.transformOrigin = `${(r.ox / z).toFixed(1)}px ${(r.oy / z).toFixed(1)}px`;
     if (motion) motion.y = r.up ? 4 : -4;
+    // (The board can't scroll to show what grows past its foot: it grows inside itself.)
+    if (fixed) cap(Math.max(80, room.bottom - 8 - r.top) / z);
   };
   place(opts.at);
-  // (Scrolling inside itself: which edges have more past them, for their fade in app.css. Its
-  // parts growing, a task's Repeat opening, can make it scroll without it changing size.)
-  // (Its padding, for the fades to reach its very edges: sticky stops short of a scroller's padding.)
+  const edges = capEdges(node);
+  return {
+    update(o: typeof opts) {
+      motion = o.motion;
+      margin = o.margin;
+      place(o.at);
+      edges.update();
+    },
+    destroy: edges.destroy,
+  };
+}
+
+/** Something scrolling inside itself (`[data-capped]` in app.css): which of its edges have more
+ * past them, for their fades. Its parts growing (a task's Repeat opening, a line added) can make
+ * it scroll without it changing size. (Its padding, for the fades to reach its very edges: sticky
+ * stops short of a scroller's padding.) */
+export function capEdges(node: HTMLElement) {
   const pad = getComputedStyle(node);
   node.style.setProperty("--cap-pad-top", pad.paddingTop || "0px");
   node.style.setProperty("--cap-pad-bottom", pad.paddingBottom || "0px");
@@ -136,17 +180,15 @@ export function atPointer(node: HTMLElement, opts: { at: Point | null | undefine
   watch();
   added?.observe(node, { childList: true });
   node.addEventListener("scroll", edges, { passive: true });
+  edges();
   return {
-    update(o: typeof opts) {
-      motion = o.motion;
-      margin = o.margin;
-      place(o.at);
-      edges();
-    },
+    update: edges,
     destroy() {
       grew?.disconnect();
       added?.disconnect();
       node.removeEventListener("scroll", edges);
+      node.removeAttribute("data-more-up");
+      node.removeAttribute("data-more-down");
     },
   };
 }

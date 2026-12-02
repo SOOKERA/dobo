@@ -525,14 +525,17 @@ export function addYourColour(list: YourColour[], rgb: string, inUse: Set<string
 }
 
 /** Colours used by saved things (they never make room). */
-export function coloursInUse(styles: SavedStyle[], themes: SavedTheme[], mixes: SavedMix[], board: BoardLook): Set<string> {
+export function coloursInUse(styles: SavedStyle[], themes: SavedTheme[], mixes: SavedMix[], board: BoardLook, more: readonly BoardLook[] = []): Set<string> {
   const s = new Set<string>();
   const add = (l: Look | null) => l?.wc?.colours.forEach((c) => s.add(c));
   styles.forEach((x) => add(x.look));
   themes.forEach((t) => (add(t.light), add(t.dark)));
   mixes.forEach((m) => m.colours.forEach((c) => s.add(c)));
-  add(board.light);
-  add(board.dark);
+  // (The main look and each board's own.)
+  for (const b of [board, ...more]) {
+    add(b.light);
+    add(b.dark);
+  }
   return s;
 }
 
@@ -614,10 +617,21 @@ export function readLastPicture(v: unknown): string | null {
   if (!isObj(v) || typeof v.picture !== "string" || !v.picture || v.picture.length >= 1000) return null;
   return v.picture.startsWith("blob:") || IN_BACKGROUNDS.test(v.picture) ? v.picture : null;
 }
+/** The pictures kept from boards' own looks let go of (setting `look_kept_pictures` =
+ * `[{ picture }]`, newest first; look.rs keeps their files): each read as your last picture is. */
+export function readKeptPictures(v: unknown): string[] {
+  return Array.isArray(v) ? v.map(readLastPicture).filter((p): p is string => p != null) : [];
+}
+/** How many pictures are kept that way at most (the oldest goes first). */
+export const KEPT_PICTURES_MAX = 12;
 export function readBoard(v: unknown): BoardLook {
-  if (!isObj(v)) return DEFAULT_BOARD;
+  return readBoardOrNull(v) ?? DEFAULT_BOARD;
+}
+/** A board's look as read with care, or null when it isn't one (no Light style to show). */
+export function readBoardOrNull(v: unknown): BoardLook | null {
+  if (!isObj(v)) return null;
   const light = cleanLook(v.light);
-  if (!light) return DEFAULT_BOARD;
+  if (!light) return null;
   return { light, dark: cleanLook(v.dark), lightFrom: cleanRef(v.lightFrom), darkFrom: cleanRef(v.darkFrom), theme: cleanThemeRef(v.theme) };
 }
 export function readStyles(v: unknown, keepPicture = true): SavedStyle[] {

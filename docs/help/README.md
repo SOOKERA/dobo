@@ -4,6 +4,7 @@ These guides explain what Dobo does, with the names you see in the window.
 
 - [Getting started](getting-started.md): the first launch, opening and hiding Dobo, and the quick tour.
 - [The board](the-board.md): notes in columns, new notes and templates, moving, folding and widening them, colours, paper and spaces.
+- [Boards and folders](boards-and-folders.md): a board of its own for a project, folders to gather boards, the tree, moving notes, and @board in the entry line.
 - [Inbox and quick dump](inbox-and-dump.md): the Inbox strip, the quick dump bar from any app, and Tidy.
 - [Tasks and ideas](tasks-and-ideas.md): the entry line, + Add in a note, #note and its suggestions, pictures and files.
 - [Steps](steps.md): break a task into steps and watch its ring fill.

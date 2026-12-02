@@ -9,7 +9,7 @@ Click the entry line at the top (it's ready as soon as Dobo opens), type, then:
 - **Enter** adds a **task**;
 - **Shift+Enter** adds an **idea**.
 
-Before you press anything, the line under the field shows how Dobo reads you: task or idea, the time it found, and the note it goes into. Without a **#note**, the line goes to the Inbox.
+Before you press anything, the line under the field shows how Dobo reads you: task or idea, the time it found, and the note it goes into. Without a **#note** or an **@board**, the line goes to the Inbox.
 
 You can write a time ("tomorrow 9am", "demain 15h"), a deadline (end with **!**) or a repeat ("every Monday") right in the line. See [Times and reminders](times-and-reminders.md).
 
@@ -24,7 +24,19 @@ As soon as you type **#**, a small list of your notes shows under the entry line
 - **Esc** closes the list and keeps your text.
 - A name of several words is written with hyphens: "Grand Palais" becomes **#grand-palais**.
 
-You don't have to use the list. Press **Enter** and Dobo still finds the note loosely: the whole name first, then a name that starts with your word, then one that contains it, ignoring capitals, accents and punctuation. When nothing matches, Dobo makes a new note with that name (the list says so: **New note "holidays"**).
+You don't have to use the list. Press **Enter** and Dobo still finds the note loosely: the whole name first, then a name that starts with your word, then one that contains it, ignoring capitals, accents and punctuation; at each step, a note on the board you're on comes first, then one of the space on screen. When nothing matches, Dobo makes a new note with that name (the list says so: **New note "holidays"**).
+
+## Send a line to a board with @
+
+Once you have a board besides the main ones, in either space, type **@** and the start of a board's name (the hint under the field then mentions **@board** too): the list shows your boards, each with its path, and works like the **#** list. Without choosing from it, write the board's whole name (**@website**, **@beta-studio**).
+
+- "Send the build @website #acme" goes into the note "acme" on the board Website (made there if it has none).
+- "Fix the shader @website" makes a new note on Website, named after the line, with the line inside.
+- An **@** that isn't a board's whole name ("Call @sam") stays in your line, which goes where it would without it, and an e-mail address is never read as one.
+
+See [Boards and folders](boards-and-folders.md).
+
+## One note for several lines
 
 To write several lines into one note, open its menu and choose **Write into this note**. The entry line shows "Into Shopping" until you click its **×**.
 

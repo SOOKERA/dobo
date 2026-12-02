@@ -352,8 +352,9 @@
     ["dump", t("Quick dump into the Inbox, from anywhere")],
     ["search", t("Search, inside the panel (also /)")],
   ]);
-  /** A key in the lists below: our words for a few, else the key's own name. */
-  const kx = (k: string) => (/^[w+]+$/.test(k) || !isKey(k) ? keysText(k) : t(k));
+  /** A key in the lists below: our words for a few, else the key's own name (Delete is a key's
+   * name here, « Suppr », never the button's word). */
+  const kx = (k: string) => (/^[w+]+$/.test(k) || !isKey(k) || k === "Delete" ? keysText(k) : t(k));
 
   async function setAuto(on: boolean) {
     autostart = on;
@@ -502,6 +503,17 @@
     if (c === (askedLanguage() ?? langChoice)) return;
     void switchLanguage(c, () => store.setSetting("language", c), sheetEl);
   }
+  // "Wait before opening" at the screen edge, in ms (a moment: as it always was).
+  const EDGE_WAITS = [
+    [0, "A moment"],
+    [500, "½ second"],
+    [1000, "1 second"],
+  ] as const;
+  // (The nearest of the three, as Dobo keeps it: window.rs edge_wait.)
+  let edgeWait = $derived.by(() => {
+    const ms = store.settings.edge_wait;
+    return typeof ms !== "number" || !Number.isFinite(ms) ? 0 : ms >= 750 ? 1000 : ms >= 250 ? 500 : 0;
+  });
 </script>
 
 <!-- (The keyboard comes in: to its search, or to the sheet when it opens on a section.) -->
@@ -632,6 +644,16 @@
         <span class="sw" aria-hidden="true"></span>
       </label>
       {#if store.settings.edge_open}
+        <!-- How long the pointer stays against the edge first (lib.rs edge_wait): a moment, as it
+             always was, or longer, so a mouse passing by doesn't open it. -->
+        <div class="line sub" transition:fold>
+          <span>{t("Wait before opening")} <small>{t("So a mouse passing by doesn’t open it.")}</small></span>
+          <div class="seg" role="group" aria-label={t("Wait before opening")}>
+            {#each EDGE_WAITS as [ms, label] (ms)}
+              <button class:on={edgeWait === ms} aria-pressed={edgeWait === ms} onclick={() => store.setSetting("edge_wait", ms)}>{t(label)}</button>
+            {/each}
+          </div>
+        </div>
         <label class="line check sub" transition:fold>
           <span>
             {t("Peek at the titles first")}
@@ -816,9 +838,15 @@
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
+    <h4>{t("In the boards’ tree")}</h4>
+    <div class="keymap">
+      {#each [["F2 · double-click", "rename the board or folder"], ["Alt+Up / Alt+Down", "move it up or down one place"], ["Shift+F10", "its menu: new, rename, move, delete"], ["Delete", "delete it (asks first when something is in it)"]] as const as [k, what] (k)}
+        <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
+      {/each}
+    </div>
     <h4>{t("Everywhere")}</h4>
     <div class="keymap">
-      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
+      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+Shift+B", "Boards and folders (again: close them)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -908,11 +936,11 @@
     </div>
     <h4>{t("Keys to know")}</h4>
     <div class="keymap">
-      {#each [[store.shortcuts.toggle, t("show or hide {app}, from any app", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from any app")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
+      {#each [[store.shortcuts.toggle, t("show or hide {app}, from any app", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from any app")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["Ctrl+Shift+B", t("Boards and folders (again: close them)")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
         <span class="keys">{k.split(" · ").map(keysText).join(" · ")}</span><span class="what">{what}</span>
       {/each}
       <h4 class="span">{t("Gestures")}</h4>
-      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size"]] as const as [g, what] (g)}
+      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over the Boards button", "opens the boards, to drop it on one"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size"]] as const as [g, what] (g)}
         <span class="gesture">{t(g)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -1518,7 +1546,8 @@
     font-weight: 600;
     color: var(--soft);
   }
-  .line.check.sub {
+  .line.check.sub,
+  .line.sub {
     padding-left: var(--s4);
     border-left: 2px solid var(--line);
   }

@@ -25,6 +25,8 @@
   import { arrive, easeHeight, fadeQuick, fold, glide, glideTo, imgFade, leave, reduced, sheet } from "../lib/motion";
   import { dayMonth, dayMonthYear, i18n, t } from "../lib/i18n.svelte";
   import type { Item, Note } from "../lib/types";
+  import { pathParts } from "../lib/places";
+  import PathText from "./places/PathText.svelte";
 
   let { from, onBack, onClose }: { from: "board" | "settings"; onBack: () => void; onClose: () => void } = $props();
 
@@ -159,6 +161,9 @@
     return () => clearTimeout(id);
   });
   const lined = (n: Note) => n.paper === "ruled" || n.paper === "grid";
+  /** Where it goes back to: its board's path when it was on a board ("Work › Clients › Website"),
+   * else its space, as before boards. */
+  const whereOf = (n: Note): string[] => pathParts(store.places, store.noteBoard(n), n.space);
 </script>
 
 <!-- (Focused when it opens, so the keyboard is in it: Backspace / Alt+Left go back from here.) -->
@@ -215,7 +220,7 @@
         </div>
         <div class="meta">
           <span>{meta(n)}</span>
-          <span class="space">{n.space === "work" ? t("Work") : t("Personal")}</span>
+          <span class="space">{#if whereOf(n).length > 1}<PathText parts={whereOf(n)} />{:else}{whereOf(n)[0]}{/if}</span>
         </div>
         {#if p.tasks.length || p.ideas.length}
           <div class="lines" aria-hidden="true">
@@ -433,13 +438,19 @@
     color: var(--muted);
   }
   .meta > span:first-child {
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Its space, or its board's path: whole when it fits, else its folders give way first; the
+     counts before it keep at least a third of the line. */
   .space {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 62%;
+    display: flex;
   }
   .lines {
     display: flex;

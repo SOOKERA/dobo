@@ -64,7 +64,7 @@ pub struct Counts {
 }
 
 /// What the notes in `file` hold, read only (None when they can't be counted).
-fn counts(file: &Path) -> Option<Counts> {
+pub(crate) fn counts(file: &Path) -> Option<Counts> {
     let conn = Connection::open_with_flags(file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
     db::harden(&conn).ok()?;
     let count = |table: &str| conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get::<_, i64>(0)).ok();

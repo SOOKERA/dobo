@@ -21,6 +21,8 @@ import {
   readColours,
   readDarkMode,
   readLastPicture,
+  readKeptPictures,
+  KEPT_PICTURES_MAX,
   readMixes,
   readStyles,
   readThemes,
@@ -53,11 +55,15 @@ import { buildExport, exportFileName, mergeImport, parseZtheme, type ExportScope
 import type { PaletteName } from "./types";
 import { NOT_OURS } from "./ownFiles";
 import { canShow, inTime } from "./thumbs.svelte";
+import { boardNameOf, keepFields, lookFor, lookKeyOf, ownLookKeys, readBoards, withBoardLook } from "./boardLooks";
+import { MOVE_MS } from "./motion";
 
 /** An undo label: its words worked out when shown (in the language of that moment). */
 type Label = string | (() => string);
 
 export type PanelPage = "main" | "more" | "customise" | "themes" | "edit-theme" | "share";
+/** What the Style panel changes: every board's look, or the board showing's own. */
+export type LookScope = "every" | "this";
 
 const clone = <T>(v: T): T => structuredClone($state.snapshot(v) as T);
 
@@ -78,7 +84,31 @@ class LookState {
   /** Bumped when the board's look is chosen by hand (the board then paints in visibly). */
   changedByHand = $state(0);
 
-  board = $derived<BoardLook>(readBoard(store.settings.look_board));
+  /** The main look: every board's, but those with their own (boardLooks.ts). */
+  main = $derived<BoardLook>(readBoard(store.settings.look_board));
+  /** Each board's own look, by its key (`main:work`, a board's id). */
+  boardLooks = $derived<Record<string, BoardLook>>(readBoards(store.settings.look_boards));
+  /** The boards of the space showing with a look of their own (warm.ts makes them ready ahead):
+   * a pass of the warm-up starts again only when these change, not at every rename or move. */
+  aheadKeys = $derived(ownLookKeys(this.boardLooks, store.places, store.view === "all" ? ["work", "personal"] : [store.view]).join("|") + "/" + JSON.stringify(this.boardLooks));
+  /** The board whose look shows (its key): the board open, a folder's main board, the main
+   * board of the space showing; none in All with nothing open. */
+  showKey = $derived<string | null>(lookKeyOf(store.view, store.openPlace));
+  /** The look the board shows: the open board's own, else the main look. */
+  showing = $derived<BoardLook>(lookFor(this.showKey, this.boardLooks, this.main));
+  /** "This board" picked (or "Every board") for a board while the panel is open (null: as its
+   * look says: its own look, "This board"). Forgotten when the panel opens again. */
+  private scopeAt = $state.raw<{ key: string; scope: LookScope } | null>(null);
+  /** What the Style panel changes: every board's look (the main look), or the board showing's own. */
+  scope = $derived<LookScope>(this.showKey == null ? "every" : this.scopeAt?.key === this.showKey ? this.scopeAt.scope : Object.hasOwn(this.boardLooks, this.showKey) ? "this" : "every");
+  /** The board whose own look the panel changes (null: the main look). */
+  editKey = $derived<string | null>(this.scope === "this" ? this.showKey : null);
+  /** "Every board" or "This board" was picked for the board showing, in the panel open now (or by
+   * Customise this board…). */
+  scopePicked = $derived(this.showKey != null && this.scopeAt?.key === this.showKey);
+  /** The look the panel shows and changes: the board's own (until its first change, the main look
+   * it starts from), or the main look. */
+  board = $derived<BoardLook>(lookFor(this.editKey, this.boardLooks, this.main));
   styles = $derived<SavedStyle[]>(readStyles(store.settings.look_styles).sort((a, b) => b.at - a.at));
   themes = $derived<SavedTheme[]>(readThemes(store.settings.look_themes).sort((a, b) => b.at - a.at));
   mixes = $derived<SavedMix[]>(readMixes(store.settings.look_mixes).sort((a, b) => b.at - a.at));
@@ -120,9 +150,11 @@ class LookState {
   usable(path: string | null | undefined): path is string {
     return !!path && store.src(path) !== NOT_OURS && !this.missing.has(path);
   }
-  /** The look the board shows: the active one, but a picture background whose picture can't be
-   * shown is a plain board in the mode's own colour (`shownLook`). */
-  shown = $derived<Look>(shownLook(this.active, this.usable(this.active.picture), this.dark));
+  /** The style the board shows now (its look's Dark one when dark mode shows it). */
+  showActive = $derived<Look>(this.dark && this.showing.dark != null ? this.showing.dark : this.showing.light);
+  /** The look the board shows: the open board's style, but a picture background whose picture
+   * can't be shown is a plain board in the mode's own colour (`shownLook`). */
+  shown = $derived<Look>(shownLook(this.showActive, this.usable(this.showActive.picture), this.dark));
 
   init() {
     const q = window.matchMedia("(prefers-color-scheme: dark)");
@@ -133,10 +165,20 @@ class LookState {
     // Pictures seen failing are tried again after a restore (the notes read again) and when the
     // window shows again (a drive plugged back meanwhile).
     store.backend.onEvent("reload", () => void this.retryPictures());
+    this.hearDeletes();
     document.addEventListener("visibilitychange", () => !document.hidden && void this.retryPictures());
     $effect.root(() => {
       $effect(() => applyMode(this.dark));
     });
+  }
+
+  /** A board deleted: its own look's pictures are kept (Undo of the delete takes back what it
+   * kept, and brings its look back anyway). */
+  hearDeletes() {
+    store.placeGone = (p) => (p.kind === "board" ? this.keepPicturesOf(String(p.id)) : Promise.resolve(null));
+    store.placeRestored = async (kept) => {
+      if (kept) await this.unkeepPictures(kept as KeptPictures);
+    };
   }
 
   // ---- Names and bases ----
@@ -170,22 +212,52 @@ class LookState {
       for (const [k, v] of Object.entries(changes)) await store.setSetting(k, v ?? null);
     };
     // What the board or the mode looks like changes (a theme, a style, a mix, light or dark, and
-    // their Undo): the old look crossfades into the new one.
-    const seen = "look_board" in changes || ("dark_mode" in changes && (darkBySwitch(readDarkMode(changes.dark_mode), store.now) ?? this.systemDark) !== this.dark);
+    // their Undo): the old look crossfades into the new one. A change to a look that isn't on
+    // screen (another board's, the main look under a board's own) just applies.
+    const seen = this.showingChanges(changes) || ("dark_mode" in changes && (darkBySwitch(readDarkMode(changes.dark_mode), store.now) ?? this.systemDark) !== this.dark);
     // (Either way after a crossfade's change still on its way: the last one made stays.)
     return seen ? crossfade(run) : afterMaking(run);
   }
-  /** Undo labels are worked out when shown (in the language of that moment), not when recorded. */
-  private async put(changes: Record<string, unknown>, label: Label | null, toast?: Label) {
+  /** Whether these changes change the look on screen. */
+  private showingChanges(changes: Record<string, unknown>): boolean {
+    if (!("look_board" in changes) && !("look_boards" in changes)) return false;
+    const main = "look_board" in changes ? readBoard(changes.look_board) : this.main;
+    const own = "look_boards" in changes ? readBoards(changes.look_boards) : this.boardLooks;
+    return JSON.stringify(lookFor(this.showKey, own, main)) !== JSON.stringify($state.snapshot(this.showing));
+  }
+  /** Undo labels are worked out when shown (in the language of that moment), not when recorded.
+   * `board`: a board's own look is changed (its key): the step names it, and its Undo and Redo
+   * open it first when another place shows, so the change is seen. */
+  private async put(changes: Record<string, unknown>, label: Label | null, toast?: Label, board: string | null = null) {
     // (What it was is read, and the Undo step recorded, as the change is made: after a change
     // still crossfading in, that one, and its step comes first.)
     const prev: Record<string, unknown> = {};
     const next = clone(changes);
+    const was = board == null ? "" : this.boardName(board);
+    const named: Label | null =
+      label && board != null ? () => t("{change} (on {board})", { board: this.boardName(board) || was, change: typeof label === "function" ? label() : label }) : label;
+    const back = (to: Record<string, unknown>) => (board == null ? this.apply(to) : this.toBoard(board).then(() => this.apply(to)));
     await this.apply(next, () => {
       for (const k of Object.keys(changes)) prev[k] = clone(store.settings[k] ?? null);
-      if (label) store.history.record({ label, undo: () => this.apply(prev), redo: () => this.apply(next) });
+      if (named) store.history.record({ label: named, undo: () => back(prev), redo: () => back(next) });
     });
     if (toast) store.showToast(toast, { label: () => t("Undo"), run: () => void store.undo() });
+  }
+  /** A board's look about to change from Undo or Redo: that board opens first (with the place's
+   * usual slide), then its look changes in view. A board that's gone: nothing opens. */
+  private async toBoard(key: string) {
+    if (this.showKey === key) return;
+    const main = /^main:(work|personal)$/.exec(key);
+    if (main) await store.openMainOf(main[1] as "work" | "personal");
+    else {
+      const id = Number(key);
+      if (!store.places.some((p) => p.id === id && p.kind === "board")) return;
+      await store.goToPlace(id);
+    }
+    if (this.showKey !== key) return;
+    // (The slide, and the board's look crossfading with it, first.)
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    await new Promise((r) => setTimeout(r, reduce ? 160 : MOVE_MS));
   }
 
   /** Changes the style showing now (the Dark one when dark mode shows it). */
@@ -200,7 +272,7 @@ class LookState {
       if (from !== undefined) b.lightFrom = from;
     }
     this.changedByHand++;
-    await this.put({ look_board: b }, label, toast);
+    await this.put(this.boardChange(b), label, toast, this.editKey);
   }
 
   pickStyle(ref: Ref) {
@@ -245,9 +317,10 @@ class LookState {
     await this.setActive(next, undefined, () => bgToast(bg));
   }
   private knownPicture(): string | null {
-    const all = [this.board.light, this.board.dark, ...this.styles.map((s) => s.look), ...this.themes.flatMap((t) => [t.light, t.dark])];
-    // (One that can be shown: one outside Dobo's folders, or gone, makes the tile import again.)
-    return all.find((l) => l?.bg === "picture" && this.usable(l.picture))?.picture ?? null;
+    const all = [this.board.light, this.board.dark, ...[this.main, ...Object.values(this.boardLooks)].flatMap((b) => [b.light, b.dark]), ...this.styles.map((s) => s.look), ...this.themes.flatMap((t) => [t.light, t.dark])];
+    // (One that can be shown: one outside Dobo's folders, or gone, makes the tile import again.
+    // Last, one kept from a board's own look let go of.)
+    return all.find((l) => l?.bg === "picture" && this.usable(l.picture))?.picture ?? this.kept.find((p) => this.usable(p)) ?? null;
   }
   async pickPicture() {
     try {
@@ -325,7 +398,7 @@ class LookState {
   // ---- Your colours (shared with the note colours) ----
 
   addColour(rgb: string) {
-    const inUse = coloursInUse(this.styles, this.themes, this.mixes, this.board);
+    const inUse = coloursInUse(this.styles, this.themes, this.mixes, this.main, Object.values(this.boardLooks));
     return this.put({ your_colours: addYourColour(clone(this.colours), rgb, inUse) }, null);
   }
   removeColour(rgb: string) {
@@ -339,7 +412,7 @@ class LookState {
     const b = clone(this.board);
     if (this.editingDark) b.darkFrom = { kind: "yours", id: s.id };
     else b.lightFrom = { kind: "yours", id: s.id };
-    await this.put({ look_styles: [s, ...clone(this.styles)], look_board: b }, () => t("Saved “{name}”", { name: s.name }), () => t("Saved “{name}” in your styles", { name: s.name }));
+    await this.put({ look_styles: [s, ...clone(this.styles)], ...this.boardChange(b) }, () => t("Saved “{name}”", { name: s.name }), () => t("Saved “{name}” in your styles", { name: s.name }), this.editKey);
   }
   updateStyle(id: string) {
     const s = this.styles.find((x) => x.id === id);
@@ -372,7 +445,7 @@ class LookState {
       theme: ref,
     };
     this.changedByHand++;
-    return this.put({ look_board: b }, () => t("Theme: {name}", { name: this.themeNameOf(ref) ?? name }));
+    return this.put(this.boardChange(b), () => t("Theme: {name}", { name: this.themeNameOf(ref) ?? name }), undefined, this.editKey);
   }
   /** Changes one half of the board's pair (Edit theme). null: the dark half follows the light one. */
   setHalf(half: "light" | "dark", l: Look | null, from: Ref | null) {
@@ -385,7 +458,7 @@ class LookState {
       b.darkFrom = l ? from : null;
     }
     this.changedByHand++;
-    return this.put({ look_board: b }, () => half === "light" ? t("Light style") : t("Dark style"));
+    return this.put(this.boardChange(b), () => half === "light" ? t("Light style") : t("Dark style"), undefined, this.editKey);
   }
   resetTheme() {
     const pair = this.themePair(this.board.theme);
@@ -399,7 +472,7 @@ class LookState {
     if (b.lightFrom?.kind === "theme") b.lightFrom = { kind: "theme", id: themeKey(ref), half: "light" };
     if (b.darkFrom?.kind === "theme") b.darkFrom = { kind: "theme", id: themeKey(ref), half: "dark" };
     b.theme = ref;
-    await this.put({ look_themes: [th, ...clone(this.themes)], look_board: b }, () => t("Saved “{name}”", { name: th.name }), () => t("Saved “{name}” in your themes", { name: th.name }));
+    await this.put({ look_themes: [th, ...clone(this.themes)], ...this.boardChange(b) }, () => t("Saved “{name}”", { name: th.name }), () => t("Saved “{name}” in your themes", { name: th.name }), this.editKey);
   }
   updateTheme(id: string) {
     const th = this.themes.find((x) => x.id === id);
@@ -419,13 +492,26 @@ class LookState {
   }
   deleteTheme(id: string) {
     const th = this.themes.find((x) => x.id === id);
-    const b = clone(this.board);
-    if (b.theme?.kind === "yours" && b.theme.id === id) b.theme = null;
-    // Halves that came from it keep their look; they are compared with a style from now on.
     const gone = themeKey({ kind: "yours", id });
-    if (b.lightFrom?.kind === "theme" && b.lightFrom.id === gone) b.lightFrom = refFor(b.light, "light", null, this.styles);
-    if (b.darkFrom?.kind === "theme" && b.darkFrom.id === gone && b.dark) b.darkFrom = refFor(b.dark, "dark", null, this.styles);
-    return this.put({ look_themes: clone(this.themes).filter((x) => x.id !== id), look_board: b }, () => t("Theme deleted"), () => t("Deleted “{name}” (look)", { name: th?.name ?? t("theme") }));
+    // Every look that came from it (the main look, each board's own) keeps its styles; their
+    // halves are compared with a style from now on.
+    const fixed = (was: BoardLook): BoardLook | null => {
+      const b = clone(was);
+      if (b.theme?.kind === "yours" && b.theme.id === id) b.theme = null;
+      if (b.lightFrom?.kind === "theme" && b.lightFrom.id === gone) b.lightFrom = refFor(b.light, "light", null, this.styles);
+      if (b.darkFrom?.kind === "theme" && b.darkFrom.id === gone && b.dark) b.darkFrom = refFor(b.dark, "dark", null, this.styles);
+      return JSON.stringify(b) === JSON.stringify($state.snapshot(was)) ? null : b;
+    };
+    const changes: Record<string, unknown> = { look_themes: clone(this.themes).filter((x) => x.id !== id) };
+    const main = fixed(this.main);
+    if (main) changes.look_board = keepFields(store.settings.look_board, main);
+    let boards: unknown = store.settings.look_boards;
+    for (const [k, was] of Object.entries(this.boardLooks)) {
+      const b = fixed(was);
+      if (b) boards = withBoardLook(boards, k, b);
+    }
+    if (boards !== store.settings.look_boards) changes.look_boards = boards;
+    return this.put(changes, () => t("Theme deleted"), () => t("Deleted “{name}” (look)", { name: th?.name ?? t("theme") }));
   }
 
   // ---- Dark mode, note size, new notes ----
@@ -468,8 +554,8 @@ class LookState {
       this.importing = null;
       this.importError = e instanceof Error ? e.message : String(e);
     }
-    this.panelOpen = true;
-    this.page = "share";
+    // (As any opening: "Every board" or "This board" as the board's look says.)
+    this.open("share");
   }
   async addImport() {
     const f = this.importing;
@@ -487,12 +573,115 @@ class LookState {
   }
 
   open(page: PanelPage = "main") {
+    // (Opened again: "Every board" or "This board" as the board's look says.)
+    if (!this.panelOpen) this.scopeAt = null;
     this.panelOpen = true;
     this.page = page;
+  }
+
+  // ---- A look per board (boardLooks.ts) ----
+
+  /** A look change, for the look the panel changes: the main look, or the board's own. */
+  private boardChange(b: BoardLook): Record<string, unknown> {
+    const k = this.editKey;
+    return k == null ? { look_board: keepFields(store.settings.look_board, b) } : { look_boards: withBoardLook(store.settings.look_boards, k, b) };
+  }
+  /** Whether a board has its own look. */
+  hasOwn(key: string | null): boolean {
+    return key != null && Object.hasOwn(this.boardLooks, key);
+  }
+  /** A board's name, from its look's key. */
+  boardName(key: string): string {
+    return boardNameOf(key, store.places) ?? "";
+  }
+  /** "Every board" or "This board" (picking "This board" changes nothing yet: the first change
+   * gives the board its own look, starting from the main look). */
+  setScope(scope: LookScope) {
+    if (this.showKey != null) this.scopeAt = { key: this.showKey, scope };
+  }
+  /** "Customise this board…": the board opens (a main board: in its space), and the panel on its
+   * main page, on "This board". */
+  async customise(key: string, go: () => void | Promise<void>) {
+    await go();
+    this.open("main");
+    this.scopeAt = { key, scope: "this" };
+  }
+  /** "Use the main look": the board's own look goes (one Undo step brings it back). */
+  async useMainLook(key: string | null = this.showKey) {
+    if (key == null || !this.hasOwn(key)) return;
+    const name = this.boardName(key);
+    this.changedByHand++;
+    if (this.scopeAt?.key === key) this.scopeAt = null;
+    // (Its pictures kept in the same step: its Undo takes them back with the look.)
+    const kept = this.keptWith(key);
+    const changes: Record<string, unknown> = { look_boards: withBoardLook(store.settings.look_boards, key, null) };
+    if (kept) changes.look_kept_pictures = kept.list;
+    await this.put(changes, () => t("Use the main look"), () => t("{name} uses the main look again", { name }), key);
+  }
+
+  /** The pictures kept from boards' own looks let go of (`look_kept_pictures`, look.rs). */
+  private kept = $derived(readKeptPictures(store.settings.look_kept_pictures));
+  /** A board's own look let go of (Use the main look, the board deleted): the kept list with its
+   * pictures, Light and Dark, that nothing else names (the main look, another board's, a style,
+   * a theme, the list itself), newest first, `KEPT_PICTURES_MAX` at most; so the clean-up at a
+   * later start never takes them (D4). Your last picture doesn't count: its one slot changes with
+   * the next picture picked. Null when there is none to add; `dropped`: the oldest the full list
+   * let go of (its Undo puts them back). Your last picture is never changed for this. */
+  private keptWith(key: string): { list: unknown[]; added: string[]; dropped: unknown[] } | null {
+    const b = this.hasOwn(key) ? this.boardLooks[key] : null;
+    if (!b) return null;
+    const others = [
+      this.main.light,
+      this.main.dark,
+      ...Object.entries(this.boardLooks)
+        .filter(([k]) => k !== key)
+        .flatMap(([, o]) => [o.light, o.dark]),
+      ...this.styles.map((s) => s.look),
+      ...this.themes.flatMap((x) => [x.light, x.dark]),
+    ];
+    const named = new Set([...others.filter((l) => l?.bg === "picture").map((l) => l!.picture), ...this.kept]);
+    const added = [...new Set([b.light, b.dark].filter((l) => l?.bg === "picture" && l.picture && !named.has(l.picture) && this.usable(l.picture)).map((l) => l!.picture!))];
+    if (!added.length) return null;
+    const raw = Array.isArray(store.settings.look_kept_pictures) ? (store.settings.look_kept_pictures as unknown[]) : [];
+    const all = [...added.map((picture) => ({ picture })), ...raw];
+    return { list: all.slice(0, KEPT_PICTURES_MAX), added, dropped: all.slice(KEPT_PICTURES_MAX) };
+  }
+  /** A board deleted: its look's pictures kept (`keptWith`), once the delete is done. What it
+   * added and what the full list let go of, for its Undo (`unkeepPictures`). */
+  async keepPicturesOf(key: string): Promise<KeptPictures> {
+    const kept = this.keptWith(key);
+    if (!kept) return NONE_KEPT;
+    try {
+      await store.setSetting("look_kept_pictures", kept.list);
+      return { added: kept.added, dropped: kept.dropped };
+    } catch (e) {
+      console.error("The board's pictures weren't kept:", e);
+      return NONE_KEPT;
+    }
+  }
+  /** The Undo of a board's delete: the pictures that delete kept leave the list again (the look
+   * that names them is back), and those it pushed out of the full list come back at its end. */
+  async unkeepPictures(kept: KeptPictures) {
+    if (!kept.added.length && !kept.dropped.length) return;
+    const raw = Array.isArray(store.settings.look_kept_pictures) ? (store.settings.look_kept_pictures as unknown[]) : [];
+    const gone = new Set(kept.added);
+    const pic = (x: unknown) => (x && typeof x === "object" ? (x as { picture?: unknown }).picture : undefined);
+    const left = raw.filter((x) => !gone.has(pic(x) as string));
+    const back = kept.dropped.filter((x) => !left.some((y) => pic(y) === pic(x)));
+    const next = [...left, ...back].slice(0, KEPT_PICTURES_MAX);
+    if (JSON.stringify(next) !== JSON.stringify(raw)) await store.setSetting("look_kept_pictures", next).catch((e) => console.error("The kept pictures weren't saved:", e));
   }
 }
 
 export const look = new LookState();
+
+/** What a board's delete did to the kept pictures (look.svelte.ts `keepPicturesOf`): the pictures
+ * it added, and the oldest entries the full list let go of. */
+export interface KeptPictures {
+  added: string[];
+  dropped: unknown[];
+}
+const NONE_KEPT: KeptPictures = { added: [], dropped: [] };
 
 let fading = false;
 let lastFade = -Infinity;

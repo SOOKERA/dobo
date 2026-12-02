@@ -683,6 +683,108 @@ fn cursor(app: &AppHandle) -> Option<(f64, f64)> {
     }
 }
 
+/// A window is being moved or sized by its frame: carried to the edge for Windows to snap it
+/// there. (Asked of the window in front's thread: any window, an administrator's too, by mouse,
+/// pen or touch. A file or a picture carried to the edge is not this: Dobo opens to take it.)
+fn window_moving() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GUI_INMOVESIZE, GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId};
+        // SAFETY: plain questions about the window in front, answered into a GUITHREADINFO of ours.
+        unsafe {
+            let front = GetForegroundWindow();
+            if front.0.is_null() {
+                return false;
+            }
+            let thread = GetWindowThreadProcessId(front, None);
+            let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+            thread != 0 && GetGUIThreadInfo(thread, &mut info).is_ok() && (info.flags & GUI_INMOVESIZE).0 != 0
+        }
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// The part of the screen edge that opens the panel (physical y, from and up to), for a screen whose
+/// work area (without the taskbar) starts at `y` and is `h` tall: its middle only. Its corners are
+/// where other things are: a window's close and size buttons at the top, Windows' notifications
+/// and the taskbar's corner at the bottom, which the mouse goes to without meaning Dobo.
+pub(crate) fn edge_band(y: i32, h: u32) -> (f64, f64) {
+    let (y, h) = (y as f64, h as f64);
+    (y + h * EDGE_TOP, y + h * (1.0 - EDGE_BOTTOM))
+}
+/// How much of the work area's height is left out of the edge, at the top and at the bottom.
+const EDGE_TOP: f64 = 0.07;
+const EDGE_BOTTOM: f64 = 0.08;
+
+/// "Wait before opening", in ms, from the setting: one of Settings' three, 0 (a moment), 500 or
+/// 1000, the nearest to whatever is stored (missing or not a number: 0), so Settings always shows
+/// the wait Dobo keeps.
+pub(crate) fn edge_wait(v: Option<&serde_json::Value>) -> u32 {
+    match v.and_then(|v| v.as_f64()).filter(|ms| ms.is_finite()) {
+        Some(ms) if ms >= 750.0 => 1000,
+        Some(ms) if ms >= 250.0 => 500,
+        _ => 0,
+    }
+}
+/// How many looks (120 ms apart) the mouse stays against the edge before the panel opens, for a
+/// wait of `ms`: two for a moment (about a quarter of a second, the first way it worked); for a
+/// longer wait, as many as put the opening round it (the first look comes up to 120 ms after the
+/// mouse arrives: ½ second opens 480 to 600 ms after, 1 second 960 to 1080 ms).
+pub(crate) fn edge_looks(ms: u32) -> u32 {
+    if ms == 0 { 2 } else { (ms as f64 / LOOK_MS as f64).round() as u32 + 1 }
+}
+/// How often the watcher looks at the mouse.
+const LOOK_MS: u64 = 120;
+
+/// The titles peeking out of the edge, one look: `inside`, the mouse on the strip (or past it, on
+/// that side: a taskbar between the strip and the screen's edge); `at_edge`, against the edge,
+/// in its middle (`edge_band`); `moving`, a window being moved there. Staying against the edge
+/// opens the whole panel (8 looks, about a second); leaving the strip ends the peek (3 looks).
+/// A window carried there holds it off until the mouse leaves the edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Peek {
+    pub held: u32,
+    pub away: u32,
+    pub blocked: bool,
+}
+#[derive(Debug, PartialEq)]
+pub(crate) enum PeekStep {
+    Stay,
+    Open,
+    End,
+}
+pub(crate) fn peek_look(p: Peek, inside: bool, at_edge: bool, moving: bool) -> (Peek, PeekStep) {
+    if !inside {
+        let away = p.away + 1;
+        return if away >= 3 { (Peek::default(), PeekStep::End) } else { (Peek { away, ..p }, PeekStep::Stay) };
+    }
+    if !at_edge {
+        return (Peek::default(), PeekStep::Stay);
+    }
+    if moving || p.blocked {
+        return (Peek { held: 0, away: 0, blocked: true }, PeekStep::Stay);
+    }
+    let held = p.held + 1;
+    if held >= 8 { (Peek::default(), PeekStep::Open) } else { (Peek { held, away: 0, blocked: false }, PeekStep::Stay) }
+}
+
+/// One look at the screen edge (every 120 ms), the panel hidden: `at_edge`, the mouse against
+/// it; `moving`, a window being moved there (`window_moving`); `need`, the looks it takes
+/// (`edge_looks`). Gives the new (held, armed), and whether the panel opens now: once per visit.
+/// Never while a window is carried there to snap it: that visit doesn't open it, even once the
+/// window is let go there; the mouse leaves the edge and comes back for that.
+pub(crate) fn edge_look(at_edge: bool, moving: bool, held: u32, armed: bool, need: u32) -> (u32, bool, bool) {
+    if !at_edge {
+        return (0, true, false);
+    }
+    if moving {
+        return (0, false, false);
+    }
+    let held = held + 1;
+    if armed && held >= need { (held, false, true) } else { (held, armed, false) }
+}
+
 /// The main window's handle, for the watcher's own quick questions (shown? where?).
 #[cfg(windows)]
 struct Handle(windows::Win32::Foundation::HWND);
@@ -753,6 +855,7 @@ pub fn start_edge_watch(app: AppHandle) {
         let mut held = 0u32;
         let mut armed = true;
         let mut away = 0u32;
+        let mut peek_blocked = false;
         let mut monitors: Vec<tauri::Monitor> = Vec::new();
         let mut refreshed = 0u32;
         #[cfg(windows)]
@@ -764,7 +867,7 @@ pub fn start_edge_watch(app: AppHandle) {
                 held = 0;
                 continue;
             }
-            std::thread::sleep(std::time::Duration::from_millis(120));
+            std::thread::sleep(std::time::Duration::from_millis(LOOK_MS));
             if !state.edge_open.load(Ordering::Relaxed) {
                 continue;
             }
@@ -780,27 +883,27 @@ pub fn start_edge_watch(app: AppHandle) {
             // Peeking: staying against the edge opens the whole panel; leaving the strip ends it.
             if state.peeking.load(Ordering::SeqCst) {
                 let (Some((px, py)), Some((x, y, w, h))) = (cursor(&app), rect) else { continue };
-                let inside = px >= x as f64 && px < (x + w as i32) as f64 && py >= y as f64 && py < (y + h as i32) as f64;
                 let side_left = prefs(&app).side == "left";
-                let edge_x = if side_left { x as f64 } else { (x + w as i32) as f64 - 1.0 };
-                if inside && (px - edge_x).abs() < 1.5 {
-                    held += 1;
-                    away = 0;
-                    if held >= 8 {
-                        held = 0;
+                // (Past the strip on its side counts as on it: a taskbar may sit between the strip
+                // and the screen's edge, where the mouse stops.)
+                let (left, right) = (x as f64, (x + w as i32) as f64);
+                let in_x = if side_left { px < right } else { px >= left };
+                let inside = in_x && py >= y as f64 && py < (y + h as i32) as f64;
+                let screen = win.current_monitor().ok().flatten();
+                let edge_x = screen.as_ref().map_or(if side_left { left } else { right - 1.0 }, |m| {
+                    if side_left { m.position().x as f64 } else { (m.position().x + m.size().width as i32) as f64 - 1.0 }
+                });
+                let (top, bottom) = screen.as_ref().map_or((y as f64, (y + h as i32) as f64), |m| edge_band(m.work_area().position.y, m.work_area().size.height));
+                let at_edge = inside && (px - edge_x).abs() < 1.5 && py >= top && py < bottom;
+                let (next, step) = peek_look(Peek { held, away, blocked: peek_blocked }, inside, at_edge, at_edge && window_moving());
+                (held, away, peek_blocked) = (next.held, next.away, next.blocked);
+                match step {
+                    PeekStep::Open => {
                         armed = false;
                         show(&app);
                     }
-                } else if inside {
-                    held = 0;
-                    away = 0;
-                } else {
-                    away += 1;
-                    if away >= 3 {
-                        away = 0;
-                        held = 0;
-                        end_peek(&app);
-                    }
+                    PeekStep::End => end_peek(&app),
+                    PeekStep::Stay => {}
                 }
                 continue;
             }
@@ -821,21 +924,23 @@ pub fn start_edge_watch(app: AppHandle) {
             let Some((px, py)) = cursor(&app) else { continue };
             let at_edge = monitors.iter().filter(|m| p.monitor == "mouse" || monitor_key(m) == p.monitor).any(|m| {
                 let (pos, size) = (m.position(), m.size());
-                let inside_y = py >= pos.y as f64 && py < (pos.y + size.height as i32) as f64;
+                let area = m.work_area();
+                let (top, bottom) = edge_band(area.position.y, area.size.height);
+                let inside_y = py >= top && py < bottom;
                 let edge_x = if p.side == "left" { pos.x as f64 } else { (pos.x + size.width as i32) as f64 - 1.0 };
                 inside_y && (px - edge_x).abs() < 1.5
             });
-            if !at_edge {
-                held = 0;
-                armed = true;
-                continue;
-            }
-            held += 1;
-            // About a quarter of a second at the edge, once per visit.
-            if armed && held >= 2 {
-                armed = false;
+            // (A moving window is only asked about at the edge: nothing more every 120 ms elsewhere.)
+            let need = edge_looks(state.edge_wait.load(Ordering::Relaxed));
+            let (h, a, open) = edge_look(at_edge, at_edge && window_moving(), held, armed, need);
+            (held, armed) = (h, a);
+            // (Never over a game, a video or a presentation full screen there: that visit is over.)
+            if open && !crate::fullscreen::full_screen_at(px, py) {
                 if state.edge_peek.load(Ordering::Relaxed) {
+                    // (Peeking from here: staying on at the edge opens the whole panel.)
                     held = 2;
+                    away = 0;
+                    peek_blocked = false;
                     show_peek(&app);
                 } else {
                     show(&app);
@@ -847,7 +952,108 @@ pub fn start_edge_watch(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{MARGIN, PREF_KEYS, Prefs, docked_width, edge_rect, fit_rect, other_scale, saved_width, saves_float};
+    use super::{MARGIN, PREF_KEYS, Peek, PeekStep, Prefs, docked_width, edge_band, edge_look, edge_looks, edge_rect, edge_wait, peek_look, fit_rect, other_scale, saved_width, saves_float};
+
+    /// "Wait before opening": a moment by default (as it always was), up to 2 s, whatever a
+    /// backup says; and the panel opens only once the mouse has stayed that long.
+    #[test]
+    fn the_edge_waits_as_long_as_asked() {
+        use serde_json::json;
+        assert_eq!(edge_wait(None), 0);
+        assert_eq!(edge_wait(Some(&json!("soon"))), 0);
+        assert_eq!(edge_wait(Some(&json!(-5))), 0);
+        assert_eq!(edge_wait(Some(&json!(500))), 500);
+        // (Whatever a backup says, one of Settings' three, the nearest: Settings shows what Dobo keeps.)
+        assert_eq!(edge_wait(Some(&json!(300))), 500);
+        assert_eq!(edge_wait(Some(&json!(1500))), 1000);
+        assert_eq!(edge_wait(Some(&json!(99999))), 1000);
+        assert_eq!(edge_wait(Some(&json!(100))), 0);
+        // (The first look comes up to 120 ms after the mouse arrives: ½ s opens 480 to 600 ms
+        // after it, 1 s 960 to 1080 ms.)
+        assert_eq!(edge_looks(0), 2);
+        assert_eq!(edge_looks(500), 5);
+        assert_eq!(edge_looks(1000), 9);
+        let opens_at = |need: u32| {
+            let (mut held, mut armed) = (0, true);
+            (1..=20).find(|_| {
+                let (h, a, open) = edge_look(true, false, held, armed, need);
+                (held, armed) = (h, a);
+                open
+            })
+        };
+        assert_eq!(opens_at(edge_looks(0)), Some(2));
+        assert_eq!(opens_at(edge_looks(500)), Some(5));
+        // (A mouse passing by for less than that, away and back: nothing.)
+        let (mut held, mut armed) = (0, true);
+        for at in [true, true, true, false, true, true, true] {
+            let (h, a, open) = edge_look(at, false, held, armed, edge_looks(500));
+            (held, armed) = (h, a);
+            assert!(!open);
+        }
+    }
+
+    /// The titles peeking: staying against the edge opens everything, leaving ends the peek, and a
+    /// window carried there holds it off until the mouse leaves the edge.
+    #[test]
+    fn peeking_opens_on_staying_ends_on_leaving_and_waits_out_a_snapped_window() {
+        let run = |looks: &[(bool, bool, bool)]| {
+            let mut p = Peek::default();
+            looks
+                .iter()
+                .map(|&(inside, at_edge, moving)| {
+                    let (next, step) = peek_look(p, inside, at_edge, moving);
+                    p = next;
+                    step
+                })
+                .collect::<Vec<_>>()
+        };
+        use PeekStep::{End, Open, Stay};
+        assert_eq!(run(&[(true, true, false); 8]).last(), Some(&Open));
+        assert_eq!(run(&[(false, false, false); 3]), [Stay, Stay, End]);
+        // A window carried there, let go, the mouse staying: never opens.
+        let mut looks = vec![(true, true, true); 2];
+        looks.extend([(true, true, false); 10]);
+        assert!(!run(&looks).contains(&Open));
+        // Off the edge (still on the strip) and back: it may open again.
+        let mut looks = vec![(true, true, true), (true, false, false)];
+        looks.extend([(true, true, false); 8]);
+        assert_eq!(run(&looks).last(), Some(&Open));
+    }
+
+    /// Only the edge's middle opens the panel: not its top corner (a window's close button) nor
+    /// its bottom one (notifications, the taskbar's corner), on any screen.
+    #[test]
+    fn only_the_middle_of_the_edge_opens_the_panel() {
+        // A 1440 px screen with a 48 px taskbar at the bottom: about 97 to 1281.
+        let (top, bottom) = edge_band(0, 1392);
+        assert!((90.0..110.0).contains(&top) && (1270.0..1290.0).contains(&bottom), "{top} {bottom}");
+        // A second screen above the first (negative y), its taskbar at the top.
+        let (top, bottom) = edge_band(-1032, 1032);
+        assert!(top > -1032.0 + 60.0 && bottom < -60.0 && top < bottom);
+    }
+
+    /// The edge opens the panel after a quarter of a second, once per visit, and never for a
+    /// window carried there to snap it (a button held), not even once it is let go there.
+    #[test]
+    fn the_edge_opens_once_per_visit_and_never_for_a_window_snapped_there() {
+        let run = |looks: &[(bool, bool)]| {
+            let (mut held, mut armed) = (0, true);
+            looks
+                .iter()
+                .map(|&(at, button)| {
+                    let (h, a, open) = edge_look(at, button, held, armed, 2);
+                    (held, armed) = (h, a);
+                    open
+                })
+                .collect::<Vec<_>>()
+        };
+        // At the edge: opens on the second look, once.
+        assert_eq!(run(&[(true, false), (true, false), (true, false), (true, false)]), [false, true, false, false]);
+        // A window carried to the edge, let go there, the mouse resting: never.
+        assert_eq!(run(&[(true, true), (true, true), (true, true), (true, false), (true, false), (true, false)]), [false; 6]);
+        // Away from the edge and back: opens again.
+        assert_eq!(run(&[(true, true), (true, false), (false, false), (true, false), (true, false)]), [false, false, false, false, true]);
+    }
 
     /// "Open at the screen edge" turned on before the watcher's thread exists, or after it fell
     /// asleep: either way it looks again at once.

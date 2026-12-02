@@ -17,6 +17,9 @@
   import type { Item, Note } from "../lib/types";
   import { keysText, t } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
+  import { childrenOf, pathParts } from "../lib/places";
+  import { holdsWords, placeKey } from "../lib/placeNav";
+  import PathText from "./places/PathText.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -29,10 +32,15 @@
 
   interface Hit {
     key: string;
-    kind: "note" | "task" | "idea";
+    kind: "note" | "task" | "idea" | "board" | "folder";
     text: string;
+    /** Where it is (a path, quiet: its folders give way first), then the rest after a "·". */
+    path: string[];
+    /** Its note is on a board (not its space's main board): narrow, the path alone shows. */
+    boarded?: boolean;
     where: string;
     dot: string;
+    /** A note's (its own, or the note a line is in); a board's or folder's own id. */
     noteId: number;
     done: boolean;
   }
@@ -44,11 +52,27 @@
     return scope === "all" || store.view === "all" || n.space === store.view;
   }
 
+  /** A note's board as a path ("Work › Clients › Acme › Website"; on its main board, "Work"). */
+  const notePath = (n: Note): string[] => pathParts(store.places, store.inboxIds.has(n.id) ? null : store.noteBoard(n), n.space);
+
   let groups = $derived.by(() => {
     const w = normalize(q);
     if (!w) return [] as { label: string; hits: Hit[] }[];
     // (The Inbox has no colour of its own: a quiet grey.)
     const dotOf = (n: Note) => (store.inboxIds.has(n.id) ? "var(--box)" : swatchOf(n, store.custom).light.dot);
+    // Boards and folders by their name, each with the folders above it (a main board's name is its
+    // space's: never one of these).
+    const places: Hit[] = store.places
+      .filter((p) => store.shown.has(p.id) && (scope === "all" || store.view === "all" || p.space === store.view) && normalize(p.name).includes(w))
+      .sort((a, b) => Number(!normalize(a.name).startsWith(w)) - Number(!normalize(b.name).startsWith(w)) || Number(a.space !== store.space) - Number(b.space !== store.space))
+      .slice(0, 4)
+      .map((p) => {
+        const up = pathParts(store.places, p.parent_id, p.space);
+        const count = store.boardCounts.get(placeKey(p.id)) ?? 0;
+        const inside = p.kind === "folder" ? childrenOf(store.places, p.space, p.id).filter((c) => store.shown.has(c.id)) : [];
+        const where = p.kind === "board" ? (count ? t("{n} notes", { n: count }) : t("no notes")) : holdsWords(inside.filter((c) => c.kind === "board").length, inside.filter((c) => c.kind === "folder").length);
+        return { key: `p${p.id}`, kind: p.kind === "board" ? "board" : "folder", text: p.name, path: up, where, dot: "", noteId: p.id, done: false };
+      });
     const notes: Hit[] = store.notes
       .filter((n) => inScope(n) && (normalize(n.title).includes(w) || normalize(noteTitle(n)).includes(w)))
       .slice(0, 6)
@@ -56,7 +80,7 @@
         const its = store.itemsByNote.get(n.id) ?? [];
         const open = its.filter((i) => i.kind === "task" && i.done_at == null).length;
         const ideas = its.filter((i) => i.kind === "idea").length;
-        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), where: `${t(names[n.space])} · ${t("{n} to do", { n: open })} · ${t("{n} ideas", { n: ideas })}`, dot: dotOf(n), noteId: n.id, done: false };
+        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), path: notePath(n), boarded: notePath(n).length > 1, where: `${t("{n} to do", { n: open })} · ${t("{n} ideas", { n: ideas })}`, dot: dotOf(n), noteId: n.id, done: false };
       });
     const lines = (kind: "task" | "idea") =>
       store.items
@@ -65,16 +89,25 @@
         .filter((x): x is { i: Item; n: Note } => inScope(x.n))
         .sort((a, b) => Number(a.i.done_at != null) - Number(b.i.done_at != null))
         .slice(0, 8)
-        .map(({ i, n }) => ({
-          key: `i${i.id}`,
-          kind,
-          text: i.text,
-          where: store.view === "all" || n.space !== store.view ? `${t(names[n.space])} · ${noteTitle(n)}` : noteTitle(n),
-          dot: dotOf(n),
-          noteId: n.id,
-          done: i.done_at != null,
-        }));
+        .map(({ i, n }) => {
+          // (Its note's board when it isn't its space's main board; its space when another, as
+          // before boards.)
+          const path = notePath(n);
+          const other = store.view === "all" || n.space !== store.view;
+          return {
+            key: `i${i.id}`,
+            kind,
+            text: i.text,
+            path: path.length > 1 ? (other ? path : path.slice(1)) : other ? [t(names[n.space])] : [],
+            boarded: path.length > 1,
+            where: noteTitle(n),
+            dot: dotOf(n),
+            noteId: n.id,
+            done: i.done_at != null,
+          };
+        });
     return [
+      { label: t("Boards").toLocaleUpperCase(), hits: places },
       { label: t("Jump to note").toLocaleUpperCase(), hits: notes },
       { label: t("Tasks").toLocaleUpperCase(), hits: lines("task") },
       { label: t("Ideas").toLocaleUpperCase(), hits: lines("idea") },
@@ -110,6 +143,12 @@
     if (!h) return;
     jumped = true;
     onClose();
+    // (A board or a folder: it opens, in its space.)
+    if (h.kind === "board" || h.kind === "folder") {
+      void store.goToPlace(h.noteId);
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
     store.focusNote(h.noteId);
     const line = h.kind === "note" ? null : Number(h.key.slice(1));
     // (A line in a folded note: the note opens to show it.)
@@ -221,7 +260,9 @@
           onclick={() => jump(h)}
           onpointermove={() => (sel = k)}
         >
-          {#if h.kind === "note"}
+          {#if h.kind === "board" || h.kind === "folder"}
+            <span class="pico" aria-hidden="true"><Icon name={h.kind} size={16} stroke={h.kind === "folder" ? 1.7 : 1.6} /></span>
+          {:else if h.kind === "note"}
             <span class="ndot" style:background={h.dot}></span>
           {:else if h.kind === "task"}
             <span class="box"></span>
@@ -229,8 +270,10 @@
             <span class="dash"></span>
           {/if}
           <span class="text">{a}<mark>{b}</mark>{c}</span>
-          <span class="where">
-            {#if h.kind !== "note"}<span class="wdot" style:background={h.dot}></span>{/if}{h.where}
+          <span class="where" class:boarded={h.boarded}>
+            {#if h.kind === "task" || h.kind === "idea"}<span class="wdot" style:background={h.dot}></span>{/if}{#if h.path.length}<span class="wtext"
+                ><span class="wpath"><PathText parts={h.path} /></span>{#if h.where}<span class="wdiv" aria-hidden="true">{" · "}</span><span class="wrest">{h.where}</span>{/if}</span
+              >{:else}{h.where}{/if}
           </span>
           {#if k === sel}<span class="enter" in:fadeQuick={{ duration: 120 }}>{keysText("Enter")}</span>{/if}
         </button>
@@ -240,7 +283,7 @@
 
   <div class="foot">
     <span>{t("Up / Down to move")}</span>
-    <span>{t("Enter jumps to it and makes it glow")}</span>
+    <span>{flat[sel]?.kind === "board" || flat[sel]?.kind === "folder" ? t("Enter opens it") : t("Enter jumps to it and makes it glow")}</span>
     <span>{t("Esc closes")}</span>
     <span class="push">{t("Open with")} <b>{keysText(store.shortcuts.search)}</b> {t("or")} <b>/</b> {t("on the board")}</span>
   </div>
@@ -440,6 +483,39 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Where it is: its folders give way first, then the counts (or a line's note), its board last.
+     (The " · " keeps its spaces, as in a row written whole.) */
+  .wtext {
+    display: flex;
+    min-width: 0;
+  }
+  .wpath {
+    flex: 0 1 auto;
+    min-width: 2.5em;
+    display: flex;
+  }
+  .wdiv {
+    flex: none;
+    white-space: pre;
+  }
+  .wrest {
+    flex: 0 6 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A board's or a folder's icon, in a line's room (its name lines up with theirs). */
+  .pico {
+    width: 14px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--soft);
+  }
+  .board .text,
+  .folder .text {
+    font-weight: 500;
+  }
   .wdot {
     width: 7px;
     height: 7px;
@@ -479,6 +555,25 @@
   @container shell (max-width: 640px) {
     .foot span:not(.push) {
       display: none;
+    }
+    /* (Narrow, a note on a board, or a line in one, says where it is: not its counts, not its note.) */
+    .where.boarded .wdiv,
+    .where.boarded .wrest {
+      display: none;
+    }
+  }
+  /* Docked narrow: the title stays whole (« Rechercher » too); the choice of spaces and the
+     margins give a little room instead. */
+  @container shell (max-width: 460px) {
+    .head {
+      padding-left: var(--s4);
+      padding-right: var(--s2);
+    }
+    .head :global(.vh) {
+      --big: 18px !important;
+    }
+    .seg button {
+      padding: 0 7px;
     }
   }
 </style>

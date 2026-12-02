@@ -17,14 +17,16 @@ The whole board works from the keyboard, and most things have a gesture too. The
 | Shift+Enter | Add the line as an idea |
 | ! at the end of a line | Make it a deadline |
 | # and a name | Send the line to a note (↑ / ↓ choose, Space completes) |
+| @ and a name | Send the line to a board, while the space has boards (↑ / ↓ choose, Space completes) |
 | Ctrl+F · / | Search (Ctrl+F is changeable; in Settings, it searches the settings; / does nothing in Tidy, the Archive, the picture viewer and New note, where Ctrl+F closes them first) |
+| Ctrl+Shift+B | The tree of boards and folders (again: close it) |
 | Ctrl+Shift+S | Style (again: close it) |
 | Ctrl+Shift+P · Ctrl+, | Settings (again: close them) |
 | F1 | The ? menu: the tour, keys, Archive, What’s new, Help (again: Settings › Help) |
 | Ctrl+Z · Ctrl+Y (or Ctrl+Shift+Z) | Undo · redo |
 | Ctrl + · Ctrl − · Ctrl 0 | Note size: bigger, smaller, back to Normal |
 | Esc | Close what's open, straight back to the board; with nothing open, hide the docked panel |
-| Alt+Left · Backspace · mouse back | Back one level (Backspace only while a view is open: on the board it switches a line between task and idea) |
+| Alt+Left · Backspace · mouse back | Back one level, also from a board to its folder (Backspace on a selected line of the board switches it between task and idea instead) |
 | Alt+Right · mouse forward | Forward again |
 
 ## On the board
@@ -58,6 +60,21 @@ Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, fr
 | L | Keep for later |
 | D | Delete |
 
+## The tree of boards
+
+| Keys | What it does |
+|---|---|
+| Up / Down · Home / End | Move through the tree |
+| Right / Left | Unfold or fold a folder, or go to its first row / back to its folder |
+| Enter · Space | Open the board or folder |
+| F2 | Rename it |
+| Alt+Up / Alt+Down | Move it up or down among its kind |
+| Shift+F10 · Menu key | Its menu: Open, Customise this board…, Rename, Move to…, Delete… (a folder's: New board here, New folder here, Rename, Move to…, Delete…) |
+| Delete | Delete it (asks first when something is in it; Undo brings it all back) |
+| Esc | Over the board: close the tree. Beside it: back to the board |
+
+See [Boards and folders](boards-and-folders.md).
+
 ## Elsewhere
 
 | Keys | What it does |
@@ -67,6 +84,7 @@ Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, fr
 | Left / Right (Shift), Home / End, Enter, Esc | Pick on today's hours: 15 minutes (an hour) earlier or later, first / last hour, set, close |
 | Up / Down, Page Up / Page Down, Home / End, digits, Left / Right, A / P, Enter | A time in Settings (My day, work hours, the tidy reminder, dark mode by hours): one more or less, 3 hours or 10 minutes, the first or last, type it ("930" is 09:30), between hours, minutes and AM/PM, AM or PM, save now (it also saves when you stop or leave it) |
 | Up / Down, Page Up / Page Down, Home / End, digits, Left / Right, Enter | A repeat's **Last day** (task menu › Repeat › Ends › On a date): one more or less, a week, a quarter or 5 years, the first or last, type it ("19", "3" for March, "2027"), between day, month and year, save now (it also saves when you stop or leave it) |
+| Arrows, Home / End, Page Up / Page Down, Enter or Space, Esc | A task's calendar (task menu › its time beside **When**): day to day (on into the month before or after), the week's Monday or Sunday, the month before or after (with Shift, the year), pick the day (Enter again, or Enter in the time: **Set**); close |
 | Page Up / Page Down, arrows, Home / End, Esc | A repeating task's **History**: the month (or the year) before or after; in a year of weeks or months, square to square (on into the year before or after at either end), the first or last square of its row; close |
 | → or Enter, ←, Esc | Quick tour: next, back, close |
 | Shift (while dropping on the hours) | The exact minute instead of the quarter hour |
@@ -94,6 +112,11 @@ Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, fr
 | Drag a line onto a task | Make it one of its steps (onto an idea: its first step) |
 | Drag a task onto the strip just under the Inbox | Open today's hours there; drop it on one to give it that time, or hold over Tomorrow for tomorrow's hours |
 | Drag a note's title bar | Move the note in its column |
+| Drag a note onto a board in the tree, or onto the path's first part | Move it to that board (or to the main board) |
+| Hold a carried note over the Boards button | Open the tree, to drop it on a board in one move |
+| Drag a board or folder in the tree | Reorder it, or drop it on a folder to put it inside |
+| Double-click a board or folder | Rename it |
+| Right-click a board or folder | Its menu |
 | Drag a note's right edge | Make it wide, or normal |
 | Drag the docked panel's inner edge | Change its width |
 | Drag the top of any view (floating) | Move the window |

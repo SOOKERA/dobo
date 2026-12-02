@@ -12,7 +12,7 @@ Dobo sits at the edge of your screen and slides in with one key, or stays out as
 
 ### Open it with the mouse
 
-**Also open when the mouse reaches the right edge** (or left): push the pointer against the edge for a moment. With **Peek at the titles first**, your notes' titles slide out like index cards: click one to open the panel on that note, or stay at the edge to open everything.
+**Also open when the mouse reaches the right edge** (or left): push the pointer against the edge for a moment, anywhere but its top and bottom corners, which stay free for your windows' buttons, notifications and the taskbar. **Wait before opening** sets how long: **A moment** (the default), **½ second** or **1 second**, so a mouse passing by doesn't open it. It never opens while you drag a window to that edge for Windows to snap it, nor over anything running full screen on that screen (a game, a video, a presentation, a browser in F11). A file or a picture dragged to the edge still opens Dobo, so you can drop it on a note.
 
 ## A floating window
 

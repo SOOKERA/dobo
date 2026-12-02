@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 // The app talks to Rust through this. In a plain browser (`npm run dev` without Tauri) a mock
 // keeps everything in localStorage, so the UI can be previewed and tested there
-// (add ?w=dump to the address to preview the quick dump bar).
+// (add ?w=dump to the address to preview the quick dump bar; ?boards=sample adds sample boards and
+// folders to Work, with a few notes on them: see `sampleBoards`).
 //
 // The order of calls: most commands run one after another on Rust's main thread, in the order
 // sent. A few run off it (`#[tauri::command(async)]` in lib.rs: restore, dumpItem, savePicture,
@@ -14,8 +15,11 @@
 import { NOT_OURS, ownFile } from "./ownFiles";
 import { daysApart, reopensAt, shiftDays, tickRepeat, untickedRule, waitsUntil, type MyDay } from "./doneLog";
 import { dockWidth, widthForScreen } from "./dock";
+import { createProblem, dropGoneSteps, freeName, moveProblem, problemText, renameProblem, sortAtEnd, tidyPlaces, withoutPlace } from "./places";
+import { t } from "./i18n.svelte";
 import type { ReportInfo, ReportProblem } from "./report";
 import type {
+  DeletedPlace,
   Done,
   Everything,
   Item,
@@ -24,6 +28,8 @@ import type {
   NewItem,
   Note,
   Picture,
+  Place,
+  PlaceKind,
   Rhythm,
   Thumb,
   RingAction,
@@ -190,10 +196,29 @@ export interface Backend {
   /** "main" or "dump". */
   label: string;
   loadAll(): Promise<Everything>;
-  createNote(title: string, space: Space, palette: string, color: string): Promise<Note>;
+  /** A new note, on a board of its space (`board`; null or left out: its main board). */
+  createNote(title: string, space: Space, palette: string, color: string, board?: number | null): Promise<Note>;
   updateNote(note: Note): Promise<Note>;
   deleteNote(id: number): Promise<void>;
   reorderNotes(ids: number[]): Promise<void>;
+  /** Boards and folders (src-tauri/src/places.rs; `loadAll` brings them too). The backend keeps
+   * their rules (places.ts says them first): a refused change rejects with its words. */
+  listPlaces(): Promise<Place[]>;
+  /** A new board or folder in a folder of `space` (`parent`; null: the top level), at `sort`
+   * (left out: after the last of its kind there). */
+  createPlace(space: Space, kind: PlaceKind, parent: number | null, name: string, sort?: number | null): Promise<Place>;
+  renamePlace(id: number, name: string): Promise<Place>;
+  /** Into another folder (null: the top level) and/or to another `sort` (left out: where it is in
+   * the same folder, after the last of its kind in another). */
+  movePlace(id: number, parent: number | null, sort?: number | null): Promise<Place>;
+  /** Deletes a board (its notes, archived ones too, go to the main board) or a folder (its
+   * contents move up one level, a name there already taking "Name (2)"): what it changed. */
+  deletePlace(id: number): Promise<DeletedPlace>;
+  /** Undo of `deletePlace`: everything back as it was, with the same ids. */
+  putBackPlace(deleted: DeletedPlace): Promise<void>;
+  /** Puts a note on a board (null: its main board); a board of the other space takes it there
+   * too. Never the Inbox. The note as saved. */
+  setNoteBoard(noteId: number, board: number | null): Promise<Note>;
   createItem(n: NewItem): Promise<Item>;
   updateItem(item: Item): Promise<Item>;
   /** Undo of a repeating task's "Done" once it is open again: that time leaves its history.
@@ -336,10 +361,17 @@ async function tauriBackend(): Promise<Backend> {
   return {
     label: win.label,
     loadAll: () => invoke("load_all"),
-    createNote: (title, space, palette, color) => invoke("create_note", { title, space, palette, color }),
+    createNote: (title, space, palette, color, board) => invoke("create_note", { title, space, palette, color, boardId: board ?? null }),
     updateNote: (note) => invoke("update_note", { note }),
     deleteNote: (id) => invoke("delete_note", { id }),
     reorderNotes: (ids) => invoke("reorder_notes", { ids }),
+    listPlaces: () => invoke("list_places"),
+    createPlace: (space, kind, parent, name, sort) => invoke("create_place", { space, kind, parentId: parent, name, sort: sort ?? null }),
+    renamePlace: (id, name) => invoke("rename_place", { id, name }),
+    movePlace: (id, parent, sort) => invoke("move_place", { id, parentId: parent, sort: sort ?? null }),
+    deletePlace: (id) => invoke("delete_place", { id }),
+    putBackPlace: (deleted) => invoke("put_back_place", { deleted }),
+    setNoteBoard: (noteId, board) => invoke("set_note_board", { noteId, boardId: board }),
     createItem: (n) =>
       invoke("create_item", {
         noteId: n.noteId,
@@ -624,6 +656,7 @@ function mockBackend(): Backend {
   }
   data.pictures ??= [];
   data.done_log ??= [];
+  data.places ??= [];
   // (As at the app's start, look.rs `forget_missing_picture`: your last picture whose file is
   // gone is forgotten, and the picture tile imports again. A preview's picture is a blob:
   // address, gone with the page that made it.)
@@ -649,7 +682,7 @@ function mockBackend(): Backend {
   // A new id is never one given before, as in the app (AUTOINCREMENT): an undo that puts a
   // deleted note back never lands on one made meanwhile.
   const SEQ = "ztodo-mock-seq";
-  const nextId = (table: "notes" | "items" | "pictures" | "done_log") => {
+  const nextId = (table: "notes" | "items" | "pictures" | "done_log" | "places") => {
     let seq: Record<string, number> = {};
     try {
       seq = JSON.parse(localStorage.getItem(SEQ) || "{}") ?? {};
@@ -669,6 +702,65 @@ function mockBackend(): Backend {
   const listeners: Record<string, ((p: unknown) => void)[]> = {};
   const emit = (name: string, p: unknown) => listeners[name]?.forEach((cb) => cb(p));
   const ok = <T,>(v: T) => Promise.resolve(structuredClone(v));
+  /** A note's board as the backend keeps it: one of its space's boards, else null (its main
+   * board), db.rs `update_note`. */
+  const boardIn = (board: number | null | undefined, space: Space): number | null =>
+    board != null && data.places!.some((p) => p.id === board && p.kind === "board" && p.space === space) ? board : null;
+  /** A space's Inbox, when it has one: its first note called "Inbox" (a second one is a plain note). */
+  const firstInbox = (space: Space): number | undefined => data.notes.filter((n) => n.title === "Inbox" && n.space === space && !n.archived).sort((a, b) => a.id - b.id)[0]?.id;
+  /** A place of that space, whatever its kind (one a newer Dobo made is kept: places.rs `tidy`). */
+  const placeIn = (id: number | null | undefined, space: Space): number | null => (id != null && data.places!.some((p) => p.id === id && p.space === space) ? id : null);
+  /** A place this version may change: a board or a folder (a newer Dobo's are left as they are). */
+  const newer = (p: Place) => p.kind !== "board" && p.kind !== "folder";
+  // (As at the app's start, places.rs `tidy`: what points at a place that isn't there, or is of
+  // the other space, points at the top instead; so do folders in a loop.)
+  data.notes = data.notes.map((n) => (n.board_id != null && placeIn(n.board_id, n.space) == null ? { ...n, board_id: null } : n));
+  data.places = tidyPlaces(data.places);
+  // (As at the app's start, look.rs `prune_board_looks`: the looks of boards that are gone go.)
+  const looks = data.settings.look_boards;
+  if (looks && typeof looks === "object" && !Array.isArray(looks)) {
+    const kept = Object.entries(looks as Record<string, unknown>).filter(([k]) => !/^\d+$/.test(k) || data.places!.some((p) => p.id === Number(k)));
+    if (kept.length !== Object.keys(looks).length) data.settings.look_boards = Object.fromEntries(kept);
+  }
+  // (And look.rs `prune_board_steps`: the saved columns of places that are gone.)
+  const steps = dropGoneSteps(data.settings.board_steps as Record<string, unknown> | undefined, data.places);
+  if (steps) data.settings.board_steps = steps;
+  // ?boards=sample: Work gets a sample tree, once (the preview's board keeps it): the board
+  // Workshops at the top; the folder Clients, holding the board Beta Studio and the folder Acme
+  // (the boards Website and Invoices); the empty folder Admin. A few sample notes go on them.
+  const sampleBoards = () => {
+    if (params.get("boards") !== "sample" || data.places!.length) return;
+    const add = (kind: PlaceKind, name: string, parent: number | null, sort: number): number => {
+      const p: Place = { id: nextId("places"), space: "work", kind, parent_id: parent, name, sort, created_at: Date.now() };
+      data.places!.push(p);
+      return p.id;
+    };
+    const workshops = add("board", "Workshops", null, 0);
+    const clients = add("folder", "Clients", null, 0);
+    add("folder", "Admin", null, 1);
+    const beta = add("board", "Beta Studio", clients, 0);
+    const acme = add("folder", "Acme", clients, 0);
+    const website = add("board", "Website", acme, 0);
+    add("board", "Invoices", acme, 1);
+    const onto = new Map<string, number>([
+      ["Runway · Grand Palais", workshops],
+      ["Chanel VR", beta],
+      ["Material rework", website],
+    ]);
+    data.notes = data.notes.map((n) => (n.space === "work" && onto.has(n.title) ? { ...n, board_id: onto.get(n.title)! } : n));
+    // Workshops has a look of its own (boardLooks.ts): cork by day, green felt at night.
+    data.settings.look_boards = {
+      [String(workshops)]: {
+        light: { bg: "cork", colour: "Natural", held: "auto" },
+        dark: { bg: "felt", colour: "Forest", held: "auto" },
+        lightFrom: { kind: "ours", id: "cork-board" },
+        darkFrom: { kind: "ours", id: "felt-night" },
+        theme: null,
+      },
+    };
+    save();
+  };
+  sampleBoards();
   const recover = params.get("recover");
   // What's new (whatsnew.ts): ?updated=1.1.0 (or =unknown) is the first start after an update
   // from that version, as whatsnew.rs notes it; ?fresh, a first install (nothing noted yet);
@@ -890,10 +982,10 @@ function mockBackend(): Backend {
   /** A space's Inbox, made when missing (the first one, as the app's: a second note called
    * "Inbox" is a plain note). */
   const inboxOf = (space: Space): number => {
-    const found = data.notes.filter((n) => n.title === "Inbox" && n.space === space && !n.archived).sort((a, b) => a.id - b.id)[0];
-    if (found) return found.id;
+    const found = firstInbox(space);
+    if (found != null) return found;
     const min = data.notes.reduce((m, n) => Math.min(m, n.sort), 0);
-    const n: Note = { id: nextId("notes"), title: "Inbox", space, palette: "soft", color: "Butter", sort: min - 1, archived: false, created_at: Date.now(), wide: false, folded: false, paper: "plain" };
+    const n: Note = { id: nextId("notes"), title: "Inbox", space, palette: "soft", color: "Butter", sort: min - 1, archived: false, created_at: Date.now(), wide: false, folded: false, paper: "plain", board_id: null };
     data.notes.push(n);
     save();
     return n.id;
@@ -935,23 +1027,29 @@ function mockBackend(): Backend {
       reopenDue(Date.now());
       return ok(data);
     },
-    createNote: (title, space, palette, color) => {
+    createNote: (title, space, palette, color, board) => {
       const sort = data.notes.reduce((m, n) => Math.max(m, n.sort), 0) + 1;
-      const n: Note = { id: nextId("notes"), title, space, palette: palette as Note["palette"], color, sort, archived: false, created_at: Date.now(), wide: false, folded: false, paper: "plain" };
+      const n: Note = { id: nextId("notes"), title, space, palette: palette as Note["palette"], color, sort, archived: false, created_at: Date.now(), wide: false, folded: false, paper: "plain", board_id: boardIn(board, space) };
       data.notes.push(n);
       save();
-      return ok(n);
+      return ok(data.notes.find((x) => x.id === n.id)!);
     },
     updateNote: (note) => {
       // The archive time follows `archived`, as in the real backend.
       const old = data.notes.find((n) => n.id === note.id);
       const at = !note.archived ? null : old?.archived ? (old.archived_at ?? note.archived_at ?? Date.now()) : (note.archived_at ?? Date.now());
-      const saved: Note = { ...note, archived_at: at };
+      // Its board only while it is a place of its space that holds notes, not a folder (moved to
+      // the other space, or out of the archive after its board went: its main board). A newer
+      // Dobo's place counts (an Undo puts a note back on it); the place it is on already, of its
+      // space, is kept whatever its kind.
+      const kept = note.board_id != null && note.board_id === old?.board_id ? placeIn(note.board_id, note.space) : null;
+      const holds = note.board_id != null && data.places!.some((p) => p.id === note.board_id && p.kind !== "folder" && p.space === note.space) ? note.board_id : null;
+      const saved: Note = { ...note, archived_at: at, board_id: kept ?? holds };
       const had = inboxSpaces();
       data.notes = data.notes.map((n) => (n.id === note.id ? saved : n));
       keepInboxes(had);
       save();
-      return ok(saved);
+      return ok(data.notes.find((n) => n.id === note.id) ?? saved);
     },
     deleteNote: (id) => {
       const had = inboxSpaces();
@@ -969,6 +1067,79 @@ function mockBackend(): Backend {
       });
       save();
       return Promise.resolve();
+    },
+    // Boards and folders, with the backend's rules (places.rs; a refusal says why, as it does).
+    listPlaces: () => ok(data.places!),
+    createPlace: (space, kind, parent, name, sort) => {
+      const problem = createProblem(data.places!, space, parent, name);
+      if (problem) return Promise.reject(problemText(problem));
+      const at = sort != null && Number.isFinite(sort) ? sort : sortAtEnd(data.places!, space, parent, kind);
+      const p: Place = { id: nextId("places"), space, kind, parent_id: parent, name: name.trim(), sort: at, created_at: Date.now() };
+      data.places = [...data.places!, p];
+      save();
+      return ok(p);
+    },
+    renamePlace: (id, name) => {
+      if (data.places!.some((p) => p.id === id && newer(p))) return Promise.reject(t("That was made by a newer Dobo: this one leaves it as it is."));
+      const problem = renameProblem(data.places!, id, name);
+      if (problem) return Promise.reject(problemText(problem));
+      data.places = data.places!.map((p) => (p.id === id ? { ...p, name: name.trim() } : p));
+      save();
+      return ok(data.places.find((p) => p.id === id)!);
+    },
+    movePlace: (id, parent, sort) => {
+      if (data.places!.some((p) => p.id === id && newer(p))) return Promise.reject(t("That was made by a newer Dobo: this one leaves it as it is."));
+      const problem = moveProblem(data.places!, id, parent);
+      if (problem) return Promise.reject(problemText(problem));
+      const was = data.places!.find((p) => p.id === id)!;
+      const at = sort != null && Number.isFinite(sort) ? sort : parent === (was.parent_id ?? null) ? was.sort : sortAtEnd(data.places!, was.space, parent, was.kind);
+      data.places = data.places!.map((p) => (p.id === id ? { ...p, parent_id: parent, sort: at } : p));
+      save();
+      return ok(data.places.find((p) => p.id === id)!);
+    },
+    deletePlace: (id) => {
+      const place = data.places!.find((p) => p.id === id);
+      if (!place) return Promise.reject(t("That board or folder isn’t there any more."));
+      if (newer(place)) return Promise.reject(t("That was made by a newer Dobo: this one leaves it as it is."));
+      const { places, moved } = withoutPlace(data.places!, id);
+      const notes = place.kind === "board" ? data.notes.filter((n) => n.board_id === id).map((n) => n.id).sort((a, b) => a - b) : [];
+      data.notes = data.notes.map((n) => (n.board_id === id ? { ...n, board_id: null } : n));
+      data.places = places;
+      save();
+      return ok({ place, moved, notes } satisfies DeletedPlace);
+    },
+    putBackPlace: (d) => {
+      const p = d.place;
+      data.places = data.places!.map((x) => {
+        const m = d.moved.find((y) => y.id === x.id);
+        return m && x.space === m.space ? { ...x, parent_id: m.parent_id, name: m.name, sort: m.sort } : x;
+      });
+      // (Its folder while that is still a folder of its space; its name unless taken there now.)
+      const parent = p.parent_id != null && data.places.some((f) => f.id === p.parent_id && f.kind === "folder" && f.space === p.space) ? p.parent_id : null;
+      const names = data.places.filter((x) => x.space === p.space && (x.parent_id ?? null) === parent && x.id !== p.id).map((x) => x.name);
+      data.places = [...data.places.filter((x) => x.id !== p.id), { ...structuredClone(p), parent_id: parent, name: freeName(names, p.name) }];
+      if (p.kind === "board") {
+        data.notes = data.notes.map((n) => (d.notes.includes(n.id) && n.board_id == null && n.space === p.space ? { ...n, board_id: p.id } : n));
+      }
+      save();
+      return Promise.resolve();
+    },
+    setNoteBoard: (noteId, board) => {
+      const n = data.notes.find((x) => x.id === noteId);
+      if (!n) return Promise.reject(`no note ${noteId}`);
+      let space = n.space;
+      if (board != null) {
+        if (firstInbox(n.space) === n.id) return Promise.reject(t("The Inbox can’t go on a board."));
+        const p = data.places!.find((x) => x.id === board);
+        if (!p) return Promise.reject(t("That board or folder isn’t there any more."));
+        if (p.kind !== "board") return Promise.reject(t("Notes go only on a board."));
+        space = p.space;
+      }
+      const had = inboxSpaces();
+      data.notes = data.notes.map((x) => (x.id === noteId ? { ...x, board_id: board, space } : x));
+      keepInboxes(had);
+      save();
+      return ok(data.notes.find((x) => x.id === noteId)!);
     },
     createItem: (n) => {
       const sort = data.items.filter((i) => i.note_id === n.noteId).reduce((m, i) => Math.max(m, i.sort), -1) + 1;
@@ -1257,7 +1428,11 @@ function mockBackend(): Backend {
     restore: (notes, items, pictures) => {
       const put = <T extends { id: number }>(list: T[], add: T[]) => [...list.filter((x) => !add.some((a) => a.id === x.id)), ...structuredClone(add)];
       const had = inboxSpaces();
-      data.notes = put(data.notes, notes);
+      // (Back on its place while that is still there, in its space, else on the main board.)
+      data.notes = put(
+        data.notes,
+        notes.map((n) => ({ ...n, board_id: placeIn(n.board_id, n.space) })),
+      );
       keepInboxes(had);
       data.items = put(data.items, items);
       data.pictures = put(data.pictures, pictures);
@@ -1462,6 +1637,12 @@ const WRITES = [
   "updateNote",
   "deleteNote",
   "reorderNotes",
+  "createPlace",
+  "renamePlace",
+  "movePlace",
+  "deletePlace",
+  "putBackPlace",
+  "setNoteBoard",
   "createItem",
   "updateItem",
   "forgetDone",

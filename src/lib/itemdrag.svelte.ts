@@ -14,7 +14,8 @@ import { store } from "./store.svelte";
 import { liveLine, liveNote } from "./keys";
 import { spaceForLine } from "./lineNote";
 import { reduced } from "./motion";
-import { FOOT, edgeStep, slipOnLeft } from "./hoursDock";
+import { FOOT, edgeStep, slipOnLeft, within } from "./hoursDock";
+import { topRoom } from "./boardTop";
 import type { Item, Space } from "./types";
 
 /** A slip landing on its hour (a short animation after the drop). Several can be in flight. */
@@ -233,13 +234,15 @@ class ItemDrag {
     // Near the board's top or bottom edge, it scrolls (to a note far down, to the "+ New note"
     // card at the end), except on or near the hours, which stay put under the slip. (Only once
     // the slip has been away from both edges: a line picked up near one doesn't set it going.)
-    const board = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-carry-scroll]") ?? null;
+    // (A line picked up in the Inbox at the board's top that stays: the board under it.)
+    const from = e.target as HTMLElement | null;
+    const board = from?.closest<HTMLElement>("[data-carry-scroll]") ?? from?.closest("[data-board-col]")?.querySelector<HTMLElement>("[data-carry-scroll]") ?? null;
     let scrollTimer: ReturnType<typeof setInterval> | null = null;
     let rightEdge = window.innerWidth;
     let armed = false;
     const edgeScroll = () => {
       if (!board) return;
-      const dy = edgeStep(this.y, board.getBoundingClientRect(), EDGE, { overHour: this.time != null, atDock: this.atDock, dockTop: this.dockTop });
+      const dy = edgeStep(this.y, board.getBoundingClientRect(), EDGE, { overHour: this.time != null, atDock: this.atDock, dockTop: this.dockTop, overInbox: overInbox(this.x, this.y) });
       if (!dy) armed = true;
       if (!dy || !armed) return;
       const was = board.scrollTop;
@@ -398,8 +401,23 @@ class ItemDrag {
   }
 }
 
+/** The pointer is over an Inbox strip (where it is, whatever it would drop: a line carried back
+ * over its own Inbox drops nothing there, and must not scroll the board either). At the board's
+ * top that stays, its foot (INBOX_EDGE) is the board's edge too: with the strip just under it,
+ * that is where a line carried up scrolls the notes (from anywhere above, too). */
+function overInbox(x: number, y: number): boolean {
+  return [...document.querySelectorAll<HTMLElement>("[data-inbox-strip]")].some((el) => {
+    const r = el.getBoundingClientRect();
+    const foot = el.closest(".top") ? INBOX_EDGE : 0;
+    return within({ left: r.left, top: r.top, right: r.right, bottom: r.bottom - foot }, x, y);
+  });
+}
+/** How much of the Inbox's foot, at the board's top that stays, scrolls a carried line up. */
+const INBOX_EDGE = 14;
+
 /** A new note made from a line comes into view on the board, as little as it takes: clear of
- * the board's top, and of the note sizes (FOOT) and the toast at its foot. */
+ * the board's top (and its fade, under a top that stays), and of the note sizes (FOOT) and the
+ * toast at its foot. */
 function bringIntoView(id: number) {
   const el = document.querySelector<HTMLElement>(liveNote(id));
   const board = el?.closest<HTMLElement>("[data-carry-scroll]");
@@ -408,7 +426,7 @@ function bringIntoView(id: number) {
   const b = board.getBoundingClientRect();
   const toast = document.querySelector(".toast")?.getBoundingClientRect();
   const foot = Math.min(b.bottom - FOOT, toast?.height ? toast.top - 10 : Infinity);
-  const top = b.top + 8;
+  const top = b.top + topRoom(board, 8);
   let dy = 0;
   if (r.top < top) dy = r.top - top;
   else if (r.bottom > foot) dy = Math.min(r.bottom - foot, r.top - top);

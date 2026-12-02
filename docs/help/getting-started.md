@@ -47,7 +47,7 @@ Take it again whenever you like: **Take the tour** in the **?** menu (or press *
 
 ## Your first lines
 
-Click the entry line at the top (it's ready as soon as Dobo opens), type, and press **Enter** for a task or **Shift+Enter** for an idea. Without a **#note**, the line lands in the Inbox. See [Tasks and ideas](tasks-and-ideas.md) and [Inbox and quick dump](inbox-and-dump.md).
+Click the entry line at the top (it's ready as soon as Dobo opens), type, and press **Enter** for a task or **Shift+Enter** for an idea. Without a **#note**, the line lands in the Inbox. See [Tasks and ideas](tasks-and-ideas.md) and [Inbox and quick dump](inbox-and-dump.md). When one board isn't enough, see [Boards and folders](boards-and-folders.md).
 
 ## Help inside Dobo
 

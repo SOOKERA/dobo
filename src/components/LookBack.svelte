@@ -56,9 +56,10 @@
     if (store.lookbackOpen) return pushLayer(() => store.hideLookback(), undefined, { beside: true });
   });
 
-  // Opened by hand, it opens at the top of the board: a board scrolled down goes up to it, as the
-  // card unfolds. (The evening's, coming by itself, never moves the board under someone working:
-  // it makes its room above what they are looking at.)
+  // Opened by hand, it opens at the top of the notes, right under the Inbox: a board scrolled down
+  // goes up to it, as the card unfolds. (The evening's, coming by itself, never moves the board
+  // under someone working: it makes its room above what they are looking at, and the board's top
+  // stays as it was.)
   $effect(() => {
     if (!scroller || scroller.scrollTop < 1 || !untrack(() => store.lookbackOpen)) return;
     scroller.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -164,9 +165,12 @@
 
 <style>
   /* Whole (never its own scrollbar): the board under it makes room and the page scrolls. */
+  /* (Never what the board keeps its place by: coming in, it grows from nothing, and the notes
+     under it hold still as it does.) */
   .look {
     position: relative;
     z-index: 2;
+    overflow-anchor: none;
     margin: 0 0 var(--s5);
     padding: var(--s5) var(--s6);
     background: var(--card);

@@ -105,7 +105,11 @@ describe("a menu opened at the pointer stays whole inside the board", () => {
   it("is never taller than the board's room (it scrolls inside itself), in the board's zoom", () => {
     expect(menuCap(room)).toBe(572);
     expect(menuCap(room, 1.25)).toBeCloseTo(457.6);
-    expect(menuCap({ left: 0, top: 0, right: 400, bottom: 60 })).toBe(120);
+    expect(menuCap({ left: 0, top: 0, right: 400, bottom: 140 })).toBe(120);
+    // (A room smaller than that: all of it bar 16 px, its foot in sight.)
+    expect(menuCap({ left: 0, top: 0, right: 400, bottom: 101 })).toBe(85);
+    expect(menuCap({ left: 0, top: 0, right: 400, bottom: 101 }, 1, 16)).toBe(85);
+    expect(menuCap({ left: 0, top: 0, right: 400, bottom: 53 }, 1, 16)).toBe(72);
   });
 });
 

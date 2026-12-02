@@ -9,7 +9,7 @@ Cliquez dans la ligne de saisie en haut (elle est prête dès que Dobo s’ouvre
 - **Entrée** ajoute une **tâche** ;
 - **Maj+Entrée** ajoute une **idée**.
 
-Avant même que vous appuyiez, la ligne sous le champ montre comment Dobo vous lit : tâche ou idée, l’heure trouvée, et la note où elle va. Sans **#note**, la ligne va dans « À trier ».
+Avant même que vous appuyiez, la ligne sous le champ montre comment Dobo vous lit : tâche ou idée, l’heure trouvée, et la note où elle va. Sans **#note** ni **@tableau**, la ligne va dans « À trier ».
 
 Vous pouvez écrire une heure (« demain 9h », « tomorrow 3pm »), une échéance (finissez par **!**) ou une répétition (« tous les lundis ») directement dans la ligne. Voir [Heures et rappels](times-and-reminders.md).
 
@@ -24,7 +24,19 @@ Dès que vous tapez **#**, une petite liste de vos notes s’affiche sous la lig
 - **Échap** ferme la liste et garde votre texte.
 - Un nom de plusieurs mots s’écrit avec des tirets : « Grand Palais » devient **#grand-palais**.
 
-La liste n’est pas obligatoire. Appuyez sur **Entrée** et Dobo trouve quand même la note, en souplesse : le nom entier d’abord, puis un nom qui commence par votre mot, puis un nom qui le contient, sans tenir compte des majuscules, des accents ni de la ponctuation. Quand rien ne correspond, Dobo crée une note de ce nom (la liste l’annonce : **Nouvelle note « vacances »**).
+La liste n’est pas obligatoire. Appuyez sur **Entrée** et Dobo trouve quand même la note, en souplesse : le nom entier d’abord, puis un nom qui commence par votre mot, puis un nom qui le contient, sans tenir compte des majuscules, des accents ni de la ponctuation ; à chaque étape, une note du tableau où vous êtes passe d’abord, puis une note de l’espace affiché. Quand rien ne correspond, Dobo crée une note de ce nom (la liste l’annonce : **Nouvelle note « vacances »**).
+
+## Envoyer une ligne vers un tableau avec @
+
+Dès que vous avez un tableau en plus des tableaux principaux, dans l’un ou l’autre espace, tapez **@** et le début du nom d’un tableau (l’indication sous le champ mentionne alors aussi **@tableau**) : la liste montre vos tableaux, chacun avec son chemin, et fonctionne comme celle de **#**. Sans y choisir, écrivez le nom entier du tableau (**@site-web**, **@beta-studio**).
+
+- « Envoyer la version @site-web #acme » va dans la note « acme » du tableau Site web (créée là si elle n’y est pas).
+- « Corriger le shader @site-web » crée une nouvelle note sur Site web, au nom de la ligne, avec la ligne dedans.
+- Un **@** qui n’est pas le nom entier d’un tableau (« Appeler @sam ») reste dans votre ligne, qui va là où elle irait sans lui, et une adresse e-mail n’est jamais lue comme un tableau.
+
+Voir [Tableaux et dossiers](boards-and-folders.md).
+
+## Une note pour plusieurs lignes
 
 Pour écrire plusieurs lignes dans une même note, ouvrez son menu et choisissez **Écrire dans cette note**. La ligne de saisie affiche « Dans Courses » jusqu’à ce que vous cliquiez sur son **×**.
 

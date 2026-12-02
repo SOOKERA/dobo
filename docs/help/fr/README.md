@@ -4,6 +4,7 @@ Ces guides expliquent ce que fait Dobo, avec les noms que vous voyez dans la fen
 
 - [Pour commencer](getting-started.md) : le premier lancement, ouvrir et masquer Dobo, et la visite rapide.
 - [Le tableau](the-board.md) : les notes en colonnes, nouvelles notes et modèles, les déplacer, les plier, les élargir, couleurs, papier et espaces.
+- [Tableaux et dossiers](boards-and-folders.md) : un tableau à part pour un projet, des dossiers pour les regrouper, l’arbre, déplacer des notes, et @tableau dans la ligne de saisie.
 - [À trier et dépôt rapide](inbox-and-dump.md) : le bandeau À trier, la barre de dépôt rapide depuis n’importe quelle appli, et Trier.
 - [Tâches et idées](tasks-and-ideas.md) : la ligne de saisie, Ajouter dans une note, #note et ses suggestions, images et fichiers.
 - [Étapes](steps.md) : découper une tâche en étapes et voir son anneau se remplir.

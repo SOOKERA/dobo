@@ -7,6 +7,7 @@
   import type { SpaceView } from "../lib/types";
 
   import { look } from "../lib/look.svelte";
+  import { tree } from "../lib/tree.svelte";
   import { askTour, styleButton } from "../lib/tour.svelte";
   import Menu, { type MenuItem } from "./style/parts/Menu.svelte";
   import { i18n, t } from "../lib/i18n.svelte";
@@ -23,21 +24,26 @@
   ]);
   let floating = $derived(store.win.mode === "floating");
   // The logo (the Dobo note and the hand-lettered name) always shows whole: the buttons give way.
-  // Steps, from the roomiest: 0 one row; 1 one row, the Style button keeps only its brush and
-  // Look back goes into the ⋯ menu (one row holds down to ~760 px docked); 2 two rows (All / Work
-  // / Personal and the sun/moon go below, Look back comes back out); then, a step at a time,
-  // buttons go into the ⋯ menu: 3 Look back, Settings and Always on top, 4 Style, 5 New note.
+  // Steps, from the roomiest: 0 one row; 1 one row, snug (the gaps and the tools a little
+  // narrower, as in two rows); 2 one row, snug, the Style button keeping only its brush and Look
+  // back going into the ⋯ menu; 3 two rows (All / Work / Personal and the sun/moon go below, Look
+  // back comes back out); then, a step at a time, buttons go into the ⋯ menu: 4 Look back,
+  // Settings and Always on top, 5 Style, 6 New note. With the Boards button at the head of the
+  // spaces' chip, the steps fall where 1.2.2's did, or a little lower (measured, English: Style
+  // keeps its word down to 852 px floating, 814 docked; one row holds down to 772 floating, 734
+  // docked; French 854 / 816 and 774 / 736).
   // (The ⋯ menu is always there: the Archive and the quick tour live in it.)
   // What fits is measured (the bar's real width, the logo's real width), not guessed from the
   // window's width.
   /** A little air kept after the logo, so it never touches what follows it. */
   const LOGO_AIR = 6;
   let step = $state(0);
-  let tight = $derived(step === 1);
-  let narrow = $derived(step >= 2);
-  let compact = $derived(step >= 3);
-  let styleIn = $derived(step >= 4);
-  let newIn = $derived(step >= 5);
+  let snug = $derived(step === 1 || step === 2);
+  let tight = $derived(step === 2);
+  let narrow = $derived(step >= 3);
+  let compact = $derived(step >= 4);
+  let styleIn = $derived(step >= 5);
+  let newIn = $derived(step >= 6);
   // (The quick tour's Style step points at the brush, or at ⋯, and says so.)
   $effect(() => {
     styleButton.shown = styleIn ? "menu" : tight || narrow ? "brush" : "words";
@@ -94,14 +100,14 @@
   function slack(): number {
     if (!barEl || !brandEl || !nameEl || !toolsEl) return 0;
     const need = nameEl.getBoundingClientRect().width + LOGO_AIR;
-    if (step < 2) return brandEl.clientWidth - need;
+    if (step < 3) return brandEl.clientWidth - need;
     const cs = getComputedStyle(barEl);
     const inner = barEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     return inner - parseFloat(cs.columnGap) - toolsEl.getBoundingClientRect().width - need;
   }
   // A one-row step was tried at this bar width (or more) and didn't fit: not tried again below
   // it until what sits in the row changes (the language, floating or docked).
-  let failsAt = [0, 0];
+  let failsAt = [0, 0, 0];
   let shown = false;
 
   /** Picks the layout that keeps the logo whole with the fewest buttons tucked away. Runs when
@@ -114,7 +120,7 @@
     const w = barEl.clientWidth;
     const set = (k: number) => flushSync(() => (step = k));
     // A roomier one-row step, if this width may hold it.
-    for (const k of [0, 1]) {
+    for (const k of [0, 1, 2]) {
       if (k >= was || w <= failsAt[k]) continue;
       set(k);
       if (slack() >= 0) break;
@@ -122,11 +128,11 @@
       set(was);
     }
     // Too tight: the next step, until the logo has its room.
-    while (step <= 1 && slack() < 0) {
+    while (step <= 2 && slack() < 0) {
       failsAt[step] = Math.max(failsAt[step], w);
       set(step + 1);
     }
-    if (step >= 2) {
+    if (step >= 3) {
       // Two rows: what each step saves, from the buttons' real sizes.
       const tool = toolsEl.querySelector<HTMLElement>(".tool.find");
       const cost = (tool?.offsetWidth ?? 34) + 2;
@@ -136,12 +142,12 @@
       const first = (floating ? 3 : 2) * cost;
       const saved = [0, first, first + styleCost, first + styleCost + cost];
       const room = slack();
-      const at = step - 2;
+      const at = step - 3;
       let lv = 0;
       while (lv < 3 && room + saved[lv] - saved[at] < 0) lv++;
-      if (lv !== at) set(2 + lv);
+      if (lv !== at) set(3 + lv);
       // (The sums are exact; this only guards against a rounding pixel.)
-      while (step < 5 && slack() < -0.5) set(step + 1);
+      while (step < 6 && slack() < -0.5) set(step + 1);
     }
     if (step === was || !shown || reduced()) return;
     for (const el of barEl.children) {
@@ -164,7 +170,7 @@
     // The buttons' font arriving after the first fit changes their width, not the bar's.
     const fonts = document.fonts;
     const refit = () => {
-      failsAt = [0, 0];
+      failsAt = [0, 0, 0];
       fit();
     };
     let live = true;
@@ -181,7 +187,7 @@
     void i18n.lang;
     void floating;
     untrack(() => {
-      failsAt = [0, 0];
+      failsAt = [0, 0, 0];
       queueMicrotask(fit);
     });
   });
@@ -202,16 +208,32 @@
 
 <!-- (Floating, the header is the window's drag area: lib/windrag.) -->
 <div class="room" use:easeHeight>
-<header class="bar" class:floating class:tight class:narrow class:compact bind:this={barEl} bind:offsetHeight={barH} data-drag-area={floating || undefined}>
+<header class="bar" class:floating class:snug class:tight class:narrow class:compact bind:this={barEl} bind:offsetHeight={barH} data-drag-area={floating || undefined}>
   <div class="brand" bind:this={brandEl}>
     <span class="name" bind:this={nameEl}><Logo size={32} wordSize={22} /></span>
   </div>
 
   <!-- (The chip is one control: a press between its buttons never moves the window.) -->
-  <div class="views" role="group" aria-label={t("Space")} data-no-drag>
-    {#each views as v (v.key)}
-      <button class="view" class:on={store.view === v.key} aria-pressed={store.view === v.key} onclick={() => store.setView(v.key)}>{v.label}</button>
-    {/each}
+  <div class="chip" data-no-drag>
+    <!-- Boards and folders: the tree at the board's left (Ctrl+Shift+B), at the head of the
+         spaces' chip it belongs with (in two rows, it goes down with them; it never takes the
+         logo's room, and costs the row as little as it can). -->
+    <button
+      class="boards-btn"
+      class:on={tree.open}
+      aria-label={t("Boards")}
+      aria-pressed={tree.open}
+      data-tip={t("Boards")}
+      data-tip-keys="Ctrl+Shift+B"
+      data-spring={tree.open || !store.hasBoards ? undefined : "tree"}
+      onclick={(e) => tree.toggle(e.detail === 0 || tree.over, e.detail === 0)}><Icon name="boards" size={17} /></button
+    >
+    <span class="split" aria-hidden="true"></span>
+    <div class="views" role="group" aria-label={t("Space")}>
+      {#each views as v (v.key)}
+        <button class="view" class:on={store.view === v.key} aria-pressed={store.view === v.key} onclick={() => store.setView(v.key)}>{v.label}</button>
+      {/each}
+    </div>
   </div>
 
   <button class="tool appear" aria-label={look.dark ? t("Switch to light") : t("Switch to dark")} data-tip={appearTitle} onclick={flip}>
@@ -285,11 +307,12 @@
     flex-shrink: 0;
   }
   .bar {
+    --gap: var(--s4);
     height: 60px;
     flex-shrink: 0;
     display: flex;
     align-items: center;
-    gap: var(--s4);
+    gap: var(--gap);
     padding: 0 var(--s3) 0 var(--s6);
   }
   .bar.floating {
@@ -307,13 +330,64 @@
   .name {
     display: flex;
   }
-  .views {
+  /* The spaces' chip, the Boards button at its head. Its faint edge keeps it a chip over a
+     board whose colour is the chip's own (light cork). */
+  .chip {
     display: flex;
+    align-items: center;
     gap: 2px;
     padding: 3px;
     border-radius: 9px;
     background: var(--chip);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent);
     flex-shrink: 0;
+  }
+  .views {
+    display: flex;
+    gap: 2px;
+  }
+  /* A pill of the chip, square: its icon only. On, the chip's selected pill (paper on the chip),
+     the same family as "Work" beside it. */
+  .boards-btn {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--icon);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition:
+      background-color 0.22s var(--ease-out),
+      color 0.22s var(--ease-out),
+      box-shadow 0.22s var(--ease-out);
+  }
+  .boards-btn:hover {
+    color: var(--ink);
+  }
+  .boards-btn.on {
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  /* (Between the tree's button and the spaces: a hairline, so it reads as its own switch.) */
+  .split {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin: 0 1px;
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+  }
+  .boards-btn.on > :global(svg) {
+    animation: toggle-press 0.32s var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .boards-btn.on > :global(svg) {
+      animation: none;
+    }
   }
   .view {
     height: 30px;
@@ -448,7 +522,7 @@
   /* Sits with the tools (their 2px gap, not the bar's). The icon turns as it changes: the old
      one leaves before the new one is fully there. */
   .appear {
-    margin-right: calc(2px - var(--s4));
+    margin-right: calc(2px - var(--gap));
     flex-shrink: 0;
   }
   .ico {
@@ -496,6 +570,15 @@
   .bar.tight .style-btn span {
     display: none;
   }
+  /* Snug: the row closes up a little (as two rows do), so the Boards button costs the row no
+     earlier step than 1.2.2 had. */
+  .bar.snug {
+    --gap: 12px;
+  }
+  .bar.snug .tool,
+  .bar.tight .style-btn {
+    width: 36px;
+  }
   /* Two rows: the name and the buttons on top, All / Work / Personal (and the sun/moon) across
      below. */
   .bar.narrow {
@@ -512,8 +595,12 @@
     flex-basis: 100%;
     height: 0;
   }
-  .narrow .views {
+  .narrow .chip {
     order: 3;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .narrow .views {
     flex: 1 1 0;
     min-width: 0;
   }
@@ -522,7 +609,7 @@
     width: 36px;
     height: 36px;
     margin-right: 0;
-    margin-left: calc(var(--s2) - var(--s4));
+    margin-left: calc(var(--s2) - var(--gap));
   }
   .narrow .view {
     flex: 1;

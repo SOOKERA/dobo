@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // The Style panel's main page: the theme (Light + Dark style), the dark-mode switch, our
+  // The Style panel's main page: on a board, whether it changes every board's look or this
+  // board's own (with its name, and "Use the main look" when it has its own); then the theme
+  // (Light + Dark style), the dark-mode switch, our
   // styles and yours, the background, then the chosen background's own options in a card under
   // the tiles (colours; watercolour: our five, yours, More mixes, Customise; your picture), and,
   // outside it (they're the board's), what holds the notes, note size and the new notes' colour.
@@ -23,6 +25,18 @@
 
   let { go }: { go: (p: PanelPage) => void } = $props();
   const uid = $props.id();
+
+  // ---- Every board or this board ----
+  // (Only once the space has a board besides its main one, or the board showing has a look of
+  // its own, or Customise this board… asked for it: without boards, the panel is 1.2.2's.)
+  let boardKey = $derived(look.showKey != null && (store.hasBoards || look.hasOwn(look.showKey) || look.scopePicked) ? look.showKey : null);
+  // (The board the section names, kept while it folds away: in All, with nothing open.)
+  let kept = "";
+  let rowKey = $derived.by(() => (boardKey != null ? (kept = boardKey) : kept));
+  let own = $derived(look.hasOwn(rowKey));
+  let boardStatus = $derived(
+    look.scope === "this" ? (own ? t("Its own look") : t("Starts from the main look")) : own ? t("Keeps its own look") : t("Shows the main look"),
+  );
 
   let a = $derived(look.active);
   let bg = $derived(background(a.bg));
@@ -110,6 +124,41 @@
 </script>
 
 <div class="body">
+  <!-- On a board: what the panel changes, every board's look or this board's own. (Not in All
+       with nothing open: both main boards show there.) -->
+  {#if boardKey != null}
+    <section class="sec" transition:fold={{ gap: 20 }}>
+      <div class="row-h">
+        <span class="lbl">{t("Apply to")}</span>
+        <Seg
+          label={t("Apply to")}
+          value={look.scope}
+          options={[
+            { key: "every", label: t("Every board"), title: t("Every board without a look of its own") },
+            { key: "this", label: t("This board"), title: t("Only {name}", { name: look.boardName(rowKey) }) },
+          ]}
+          onPick={(s) => look.setScope(s)}
+        />
+      </div>
+      <!-- The board: its look, its name, and what the panel does to it, on two lines that stay
+           the same whatever it says (Use the main look comes and goes beside the name). -->
+      <div class="where">
+        <span class="wsw"><LookSwatch look={look.showActive} w={34} h={26} /></span>
+        <b class="wn" data-tip={look.boardName(rowKey)} data-tip-cut>{look.boardName(rowKey)}</b>
+        <span class="wl">
+          {#if own && look.scope === "this"}
+            <button class="link" transition:fadeQuick={{ duration: 160 }} onclick={() => look.useMainLook(rowKey)}>{t("Use the main look")}</button>
+          {/if}
+        </span>
+        <span class="stack ws">
+          {#key boardStatus}
+            <span class="muted" in:titleIn out:titleOut>{boardStatus}</span>
+          {/key}
+        </span>
+      </div>
+    </section>
+  {/if}
+
   <!-- Theme: the Light style and the Dark style. -->
   <section class="sec">
     <div class="row-h">
@@ -380,6 +429,59 @@
 <style>
   .lbl.sub {
     margin-top: 4px;
+  }
+  /* The board the panel is on: its look, its name and what the panel does to it. */
+  .where {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: baseline;
+    column-gap: 10px;
+    row-gap: 1px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: var(--chip);
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+  .wsw {
+    position: relative;
+    grid-row: 1 / span 2;
+    align-self: center;
+    display: flex;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  /* (Its edge over the picture, so a pale look still shows on the row.) */
+  .wsw::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  /* (Dark: a dark look on the dark row needs a clearer edge.) */
+  :global([data-mode="dark"]) .wsw::after {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .wn {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .wl {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .wl .link {
+    white-space: nowrap;
+  }
+  .ws {
+    grid-column: 2 / span 2;
+    min-width: 0;
+    white-space: nowrap;
   }
   .yours {
     display: flex;

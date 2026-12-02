@@ -450,6 +450,9 @@ fn list_in(root: &Path, own: &Path) -> Vec<BackupInfo> {
     out
 }
 
+/// More boards and folders than anyone makes: a backup with more isn't Dobo's.
+const PLACES_MAX: i64 = 10_000;
+
 /// Opens a backup's notes and checks they are whole and really Dobo's, before anything is
 /// replaced with them.
 fn open_checked(file: &Path) -> Result<rusqlite::Connection, String> {
@@ -476,6 +479,41 @@ fn open_checked(file: &Path) -> Result<rusqlite::Connection, String> {
         .map_err(|e| bad(&e))?;
     if !cols.is_empty() && !["id", "item_id", "due_at", "done_at"].iter().all(|c| cols.iter().any(|x| x == c)) {
         return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+    }
+    // Boards and folders the same way (an older backup has none: every note on its main board).
+    let cols: Vec<String> = src
+        .prepare("SELECT name FROM pragma_table_info('places')")
+        .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+        .map_err(|e| bad(&e))?;
+    if !cols.is_empty() && !["id", "space", "kind", "parent_id", "name", "sort", "created_at"].iter().all(|c| cols.iter().any(|x| x == c)) {
+        return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+    }
+    // (Dobo makes it with ids never given twice: one without would stop an older file's notes
+    // getting theirs, db.rs `ids_never_reused`.)
+    use rusqlite::OptionalExtension;
+    let sql: Option<String> = src
+        .query_row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'places'", [], |r| r.get(0))
+        .optional()
+        .map_err(|e| bad(&e))?
+        .flatten();
+    if sql.is_some_and(|s| !db::autoincrements(&s)) {
+        return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+    }
+    // Its rows of the types Dobo keeps, and never more than anyone makes: a crafted or foreign
+    // file is refused here rather than kept from showing once restored.
+    if !cols.is_empty() {
+        let odd: bool = src
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM places) > ?1 OR EXISTS(SELECT 1 FROM places WHERE typeof(id) <> 'integer' OR typeof(space) <> 'text'
+                    OR typeof(kind) <> 'text' OR typeof(name) <> 'text' OR typeof(sort) NOT IN ('real', 'integer')
+                    OR typeof(created_at) <> 'integer' OR (parent_id IS NOT NULL AND typeof(parent_id) <> 'integer'))",
+                [PLACES_MAX],
+                |r| r.get(0),
+            )
+            .map_err(|e| bad(&e))?;
+        if odd {
+            return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+        }
     }
     Ok(src)
 }
@@ -1610,6 +1648,159 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Boards and folders (1.3): a backup from before them comes back with every note on its
+    /// space's main board; one with them comes back with its notes on their boards, the ids given
+    /// since never given again; the recovery screen's checks and counts read both; one whose
+    /// boards aren't kept as Dobo keeps them is refused before anything changes.
+    #[test]
+    fn backups_with_and_without_boards_come_back_whole() {
+        let dir = temp_dir("boards");
+        let line = |c: &rusqlite::Connection, note_id: i64, text: &str| {
+            crate::db::create_item(c, crate::db::NewItem { note_id, kind: "task", text, due_at: None, parent_id: None, alarm: "reminder", link: None, file: None }).unwrap()
+        };
+        // Made by a Dobo before boards: no places, no board_id.
+        let older = dir.join("older.sqlite");
+        {
+            let c = crate::db::open(&older).unwrap();
+            let hub = crate::db::create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+            let trip = crate::db::create_note(&c, "Trip", "personal", "soft", "Sky").unwrap();
+            crate::db::update_note(&c, &crate::db::Note { archived: true, ..trip.clone() }).unwrap();
+            line(&c, hub.id, "Call");
+            line(&c, trip.id, "Pack");
+            c.execute_batch("DROP INDEX places_parent; DROP TABLE places; ALTER TABLE notes DROP COLUMN board_id;").unwrap();
+            let cols: Vec<String> = c.prepare("SELECT name FROM pragma_table_info('notes')").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+            assert!(!cols.contains(&"board_id".to_string()));
+        }
+        // Made now, with boards and a folder.
+        let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
+        let clients = crate::places::create(&conn, "work", "folder", None, "Clients", None).unwrap();
+        let site = crate::places::create(&conn, "work", "board", Some(clients.id), "Website", None).unwrap();
+        let on_site = crate::db::create_note_on(&conn, "Home page", "work", "soft", "Sky", Some(site.id)).unwrap();
+        line(&conn, on_site.id, "Hero picture");
+        let archived = crate::db::create_note_on(&conn, "Old page", "work", "soft", "Sky", Some(site.id)).unwrap();
+        crate::db::update_note(&conn, &crate::db::Note { archived: true, ..archived.clone() }).unwrap();
+        crate::db::create_note(&conn, "Main", "work", "soft", "Sage").unwrap();
+        let with = dir.join("with.sqlite");
+        conn.execute("VACUUM INTO ?1", [with.to_string_lossy().to_string()]).unwrap();
+        let before = crate::db::load_all(&conn).unwrap();
+        // The recovery screen's checks and counts read both.
+        assert!(super::whole(&older).is_ok() && super::whole(&with).is_ok());
+        assert_eq!(crate::recovery::counts(&older), Some(crate::recovery::Counts { notes: 2, lines: 2 }));
+        assert_eq!(crate::recovery::counts(&with), Some(crate::recovery::Counts { notes: 3, lines: 1 }));
+        // The older one: every note on its main board, nothing else.
+        put_back(&mut conn, &open_checked(&older).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        let all = crate::db::load_all(&conn).unwrap();
+        assert_eq!((all.notes.len(), all.items.len()), (2, 2));
+        assert!(all.notes.iter().all(|n| n.board_id.is_none()));
+        assert!(all.places.is_empty());
+        // A board made after it never gets an id the newer notes gave (Undo, the board's columns).
+        let fresh = crate::places::create(&conn, "work", "board", None, "Fresh", None).unwrap();
+        assert!(fresh.id > site.id);
+        // The one with boards: as it was, notes on their boards, the archived one too.
+        put_back(&mut conn, &open_checked(&with).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        let all = crate::db::load_all(&conn).unwrap();
+        assert_eq!(serde_json::to_value(&all.notes).unwrap(), serde_json::to_value(&before.notes).unwrap());
+        assert_eq!(all.places, before.places);
+        assert_eq!(crate::db::get_note(&conn, archived.id).unwrap().board_id, Some(site.id));
+        assert!(crate::places::create(&conn, "work", "board", None, "Fresh again", None).unwrap().id > fresh.id);
+        // Boards not as Dobo keeps them (another app's, a future one's): refused.
+        let other = dir.join("other.sqlite");
+        {
+            let c = crate::db::open(&other).unwrap();
+            c.execute_batch("DROP INDEX places_parent; DROP TABLE places; CREATE TABLE places (id INTEGER PRIMARY KEY, title TEXT);").unwrap();
+        }
+        assert!(open_checked(&other).is_err(), "refused");
+        // Dobo's columns, but ids that could be given twice: refused too.
+        let reusing = dir.join("reusing.sqlite");
+        {
+            let c = crate::db::open(&reusing).unwrap();
+            c.execute_batch(
+                "DROP INDEX places_parent; DROP TABLE places;
+                 CREATE TABLE places (id INTEGER PRIMARY KEY, space TEXT NOT NULL, kind TEXT NOT NULL, parent_id INTEGER, name TEXT NOT NULL, sort REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);",
+            )
+            .unwrap();
+        }
+        assert!(open_checked(&reusing).is_err(), "refused");
+        // The word only in a default value: still ids that could be given twice (audit 1.3.0,
+        // backup #7).
+        let worded = dir.join("worded.sqlite");
+        {
+            let c = crate::db::open(&worded).unwrap();
+            c.execute_batch(
+                "DROP INDEX places_parent; DROP TABLE places;
+                 CREATE TABLE places (id INTEGER PRIMARY KEY, space TEXT NOT NULL, kind TEXT NOT NULL, parent_id INTEGER, name TEXT NOT NULL DEFAULT 'AUTOINCREMENT', sort REAL NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);",
+            )
+            .unwrap();
+        }
+        assert!(open_checked(&worded).is_err(), "refused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A backup whose boards aren't of the types Dobo keeps (a crafted or foreign file: no name,
+    /// text in `sort`, a real `created_at`, a blob name), or with more than anyone makes, is
+    /// refused before anything is replaced, never restored to stop the board loading at every
+    /// start (audit 1.3.0, backup #1).
+    #[test]
+    fn a_backup_with_odd_boards_is_refused() {
+        let dir = temp_dir("odd-places");
+        let file = |name: &str, sql: &str| {
+            let f = dir.join(name);
+            let c = crate::db::open(&f).unwrap();
+            c.execute_batch(
+                "DROP INDEX places_parent; DROP TABLE places;
+                 CREATE TABLE places (id INTEGER PRIMARY KEY AUTOINCREMENT, space, kind, parent_id, name, sort, created_at);",
+            )
+            .unwrap();
+            c.execute_batch(sql).unwrap();
+            f
+        };
+        let good = file("good.sqlite", "INSERT INTO places VALUES (1, 'work', 'board', NULL, 'Site', 0, 5), (2, 'work', 'board', 1, 'In', 1.5, 5);");
+        assert!(open_checked(&good).is_ok(), "Dobo's types: fine");
+        for (name, row) in [
+            ("null-name", "(1, 'work', 'board', NULL, NULL, 0, 5)"),
+            ("text-sort", "(1, 'work', 'board', NULL, 'Site', 'x', 5)"),
+            ("real-made", "(1, 'work', 'board', NULL, 'Site', 0, 5.5)"),
+            ("blob-name", "(1, 'work', 'board', NULL, x'00ff', 0, 5)"),
+            ("text-parent", "(1, 'work', 'board', 'up', 'Site', 0, 5)"),
+            ("number-space", "(1, 7, 'board', NULL, 'Site', 0, 5)"),
+        ] {
+            let f = file(&format!("{name}.sqlite"), &format!("INSERT INTO places VALUES {row};"));
+            assert!(open_checked(&f).is_err(), "{name} refused");
+        }
+        let many = file("many.sqlite", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10001) INSERT INTO places SELECT i, 'work', 'board', NULL, 'B' || i, i, 5 FROM n;");
+        assert!(open_checked(&many).is_err(), "more than anyone makes: refused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The pictures kept from boards' own looks let go of (`look_kept_pictures`) come back with a
+    /// backup, pointed at their copies here (audit 1.3.0, backup D1).
+    #[test]
+    fn a_backup_brings_back_the_pictures_kept_from_boards_looks() {
+        let elsewhere = temp_dir("kept-old").join("data");
+        let data = temp_dir("kept-new").join("data");
+        for d in FILE_FOLDERS {
+            std::fs::create_dir_all(elsewhere.join(d)).unwrap();
+        }
+        std::fs::write(elsewhere.join("backgrounds").join("7.jpg"), b"jpg").unwrap();
+        std::fs::write(elsewhere.join("backgrounds").join("6.jpg"), b"jpg").unwrap();
+        let old = crate::db::open(&elsewhere.join("ztodo.sqlite")).unwrap();
+        crate::db::create_note(&old, "Hub", "work", "soft", "Sage").unwrap();
+        let at = |n: &str| elsewhere.join("backgrounds").join(n).to_string_lossy().to_string();
+        crate::db::set_setting(&old, "look_kept_pictures", &serde_json::json!([{ "picture": at("7.jpg") }, { "picture": at("6.jpg") }])).unwrap();
+        let backup = temp_dir("kept-backup").join("dobo-2026-11-21_090000-manual");
+        std::fs::create_dir_all(&backup).unwrap();
+        old.execute("VACUUM INTO ?1", [backup.join(crate::paths::DB_FILE).to_string_lossy().to_string()]).unwrap();
+        copy_files(&elsewhere, &backup).unwrap();
+        drop(old);
+        let _ = std::fs::remove_dir_all(&elsewhere);
+        std::fs::create_dir_all(&data).unwrap();
+        let mut conn = crate::db::open(&data.join("ztodo.sqlite")).unwrap();
+        put_back(&mut conn, &open_checked(&backup.join(crate::paths::DB_FILE)).unwrap(), &backup, &data).unwrap();
+        let here = |n: &str| serde_json::json!(data.join("backgrounds").join(n).to_string_lossy());
+        assert!(data.join("backgrounds").join("7.jpg").is_file() && data.join("backgrounds").join("6.jpg").is_file());
+        assert_eq!(crate::db::get_setting(&conn, "look_kept_pictures").unwrap(), serde_json::json!([{ "picture": here("7.jpg") }, { "picture": here("6.jpg") }]));
+    }
+
     /// After an older backup comes back, the ids given since it are still never given again (a
     /// notification's buttons may name one).
     #[test]
@@ -1726,6 +1917,7 @@ mod tests {
         }
         std::fs::write(elsewhere.join("pictures").join("1-0.png"), b"png").unwrap();
         std::fs::write(elsewhere.join("backgrounds").join("9.jpg"), b"jpg").unwrap();
+        std::fs::write(elsewhere.join("backgrounds").join("8.jpg"), b"jpg").unwrap();
         // The notes as they were on the other computer, backed up there.
         let old = crate::db::open(&elsewhere.join("ztodo.sqlite")).unwrap();
         let n = crate::db::create_note(&old, "Hub", "work", "soft", "Sage").unwrap();
@@ -1733,6 +1925,9 @@ mod tests {
         let bg = elsewhere.join("backgrounds").join("9.jpg").to_string_lossy().to_string();
         crate::db::set_setting(&old, "look_board", &serde_json::json!({ "light": { "bg": "picture", "picture": bg } })).unwrap();
         crate::db::set_setting(&old, "look_last_picture", &serde_json::json!({ "picture": bg })).unwrap();
+        // A picture only a board's own look uses.
+        let board_bg = elsewhere.join("backgrounds").join("8.jpg").to_string_lossy().to_string();
+        crate::db::set_setting(&old, "look_boards", &serde_json::json!({ "main:work": { "light": { "bg": "picture", "picture": board_bg } } })).unwrap();
         let backup = temp_dir("bg-backup").join("dobo-2026-11-21_090000-manual");
         std::fs::create_dir_all(&backup).unwrap();
         old.execute("VACUUM INTO ?1", [backup.join(crate::paths::DB_FILE).to_string_lossy().to_string()]).unwrap();
@@ -1753,6 +1948,10 @@ mod tests {
         assert_eq!(crate::db::get_setting(&conn, "look_board").unwrap()["light"]["picture"], serde_json::json!(here_bg.to_string_lossy()));
         // Your last picture (the picture tile's) rides along, pointed here too.
         assert_eq!(crate::db::get_setting(&conn, "look_last_picture").unwrap()["picture"], serde_json::json!(here_bg.to_string_lossy()));
+        // A board's own look too: its file copied, and pointed here.
+        let here_board = data.join("backgrounds").join("8.jpg");
+        assert!(here_board.is_file());
+        assert_eq!(crate::db::get_setting(&conn, "look_boards").unwrap()["main:work"]["light"]["picture"], serde_json::json!(here_board.to_string_lossy()));
         assert_eq!(crate::db::load_all(&conn).unwrap().notes.len(), 1);
     }
 

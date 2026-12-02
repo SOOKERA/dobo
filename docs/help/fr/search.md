@@ -5,8 +5,8 @@ Trouvez une note, une tâche ou une idée en quelques lettres, et allez-y direct
 ## Trouver quelque chose
 
 1. Appuyez sur **Ctrl+F**, ou **/** sur le tableau (ou cliquez sur **Rechercher** dans l’en-tête).
-2. Tapez quelques lettres. Les notes, tâches et idées s’affichent, votre mot marqué.
-3. **↑** / **↓** pour vous déplacer. **Entrée** va à la note et la fait briller ; sur une tâche ou une idée, le clavier du tableau se pose sur cette ligne (sa note se déplie si elle était pliée), et **↑** / **↓** continuent de là. **Échap** ferme.
+2. Tapez quelques lettres. Les notes, tâches et idées s’affichent, votre mot marqué. Chacune indique où elle se trouve : dès que vous avez des tableaux, le chemin de son tableau (**Clients › Site web**), précédé de son espace quand ce n’est pas celui à l’écran. Vos tableaux et dossiers viennent en premier, sous **Tableaux**.
+3. **↑** / **↓** pour vous déplacer. **Entrée** va à la note et la fait briller ; sur une tâche ou une idée, le clavier du tableau se pose sur cette ligne (sa note se déplie si elle était pliée), et **↑** / **↓** continuent de là. Sur un tableau ou un dossier, **Entrée** l’ouvre. **Échap** ferme.
 
 **Chercher dans** : **Partout** ou **Cet espace**.
 

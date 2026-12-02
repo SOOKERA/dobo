@@ -195,6 +195,18 @@ button {
 ::-webkit-scrollbar {
   width: 10px;
 }
+/* (Its width, kept clear where something lines up with a scrolling part: the board's top that
+   stays, over the notes.) */
+:root {
+  --gutter: 10px;
+}
+/* How tall the notes' fade is under the board's top that stays (App.svelte `.scroll.pinned`):
+   registered, so it glides in and out as the board leaves its top and comes back to it. */
+@property --fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 ::-webkit-scrollbar-thumb {
   background: var(--edge);
   border-radius: 6px;

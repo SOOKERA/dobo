@@ -16,6 +16,7 @@
   import { repeatLabel } from "../lib/repeat";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, keepInView, modal } from "../lib/modal";
+  import { settling } from "../lib/cardPlace";
   import type { Item, PresetName, Rhythm } from "../lib/types";
   import { fadeQuick, fold, popSwap, widen } from "../lib/motion";
   import { keysText, t } from "../lib/i18n.svelte";
@@ -26,13 +27,21 @@
 
   const PRESET_NAME = { gentle: "Gentle", normal: "Normal", insistent: "Insistent", custom: "Custom" } as const;
   // (`at`: opened by a right-click, at the pointer; else under its ⋯.)
-  // (`onHistory`: a repeating task's History card, opened in the menu's place; `swap`: which way
-  // they are taking each other's place, for its motion.)
-  let { item, onClose, onAddStep, onHistory, swap, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; swap?: () => number; at?: Point | null } = $props();
+  // (`onHistory`: a repeating task's History card, `onCalendar`: the When calendar, each opened
+  // in the menu's place; `swap`: which way they are taking each other's place, for its motion;
+  // `backFrom`: which of the two it is coming back from.)
+  let { item, onClose, onAddStep, onHistory, onCalendar, swap, backFrom = null, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; onCalendar?: () => void; swap?: () => number; backFrom?: "history" | "calendar" | null; at?: Point | null } = $props();
   /** How it comes in: from above, or from below when it opens above the pointer. */
   const motion = { y: -4 };
 
   let menuEl: HTMLDivElement;
+  /** Back from its History or its calendar: it comes in where their Back was, so for its swap-in
+   * (~250 ms) a press is nobody's (the second click of a double-click on Back never opens the
+   * calendar, never deletes the line); and the keyboard goes back where it left: History…, or
+   * the When button. */
+  const cameBack = untrack(() => swap?.() === -1);
+  const backTo = untrack(() => (!cameBack ? "input" : backFrom === "history" && onHistory ? ".history-btn" : onCalendar ? ".when-btn" : "input"));
+  $effect(() => (cameBack ? settling(menuEl) : undefined));
   let when = $state("");
   let whenError = $state(false);
   let preset = $state<PresetName>(untrack(() => presetOf(item, store.settings)));
@@ -88,11 +97,20 @@
 </script>
 
 <!-- (The keyboard comes in, to When, and goes back to the line's button when it closes.) -->
-<div class="menu" use:atPointer={{ at, motion }} transition:popSwap|global={{ motion, swap }} bind:this={menuEl} role="dialog" aria-label={item.parent_id == null ? t("Task options") : t("Step options")} use:modal={{ initial: "input", trap: false }} use:closeOnLeave={onClose} use:keepInView={[repeatOpen, item.due_at != null, item.alarm, preset]}>
-  <div class="head">
-    <span class="label">{t("When")}</span>
-    <span class="current">{item.due_at != null ? formatDueLong(item.due_at, store.now) : t("No time")}</span>
-  </div>
+<div class="menu" use:atPointer={{ at, motion }} transition:popSwap|global={{ motion, swap }} bind:this={menuEl} role="dialog" aria-label={item.parent_id == null ? t("Task options") : t("Step options")} use:modal={{ initial: backTo, trap: false }} use:closeOnLeave={onClose} use:keepInView={[repeatOpen, item.due_at != null, item.alarm, preset]}>
+  <!-- (Its time, or "No time", opens the When calendar in the menu's place: a calendar beside it,
+       as Repeat's chevron beside its rule.) -->
+  {#if onCalendar}
+    <button class="head head-btn when-btn" aria-haspopup="dialog" data-tip={t("Pick a date and time")} onclick={onCalendar}>
+      <span class="label">{t("When")}</span>
+      <span class="current">{item.due_at != null ? formatDueLong(item.due_at, store.now) : t("No time")}<Icon name="calendar" size={13} stroke={2} /><span class="visually-hidden">{t("Pick a date and time")}</span></span>
+    </button>
+  {:else}
+    <div class="head">
+      <span class="label">{t("When")}</span>
+      <span class="current">{item.due_at != null ? formatDueLong(item.due_at, store.now) : t("No time")}</span>
+    </div>
+  {/if}
   <div class="when">
     <label class="visually-hidden" for="when-{item.id}">{t("New time")}</label>
     <input
@@ -175,7 +193,7 @@
 
   <div class="divider"></div>
   {#if item.repeat && item.kind === "task" && onHistory && !inMemory(item.id)}
-    <button class="item" transition:fold onclick={onHistory}><span>{t("History…")}</span><span class="keys">{doneCount ? t("Done {n} times", { n: doneCount }) : ""}</span></button>
+    <button class="item history-btn" transition:fold onclick={onHistory}><span>{t("History…")}</span><span class="keys">{doneCount ? t("Done {n} times", { n: doneCount }) : ""}</span></button>
   {/if}
   {#if item.parent_id == null}
     <button
@@ -447,5 +465,20 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+  }
+  /* (The menu's first line: its words where the head's always were, not Repeat's 2 px lower, and
+     as much room taken; 2 px above them keep the keyboard's ring off its words, as Repeat's.
+     Moved up, not pulled by a margin: the menu's top fade, app.css, would swallow that.) */
+  .when-btn {
+    position: relative;
+    top: -2px;
+    padding-bottom: calc(var(--s2) - 2px);
+  }
+  /* (The time's calendar: quiet as Repeat's chevron, in ink once pointed at.) */
+  .when-btn :global(svg) {
+    transition: color 0.12s ease;
+  }
+  .when-btn:hover :global(svg) {
+    color: var(--ink);
   }
 </style>

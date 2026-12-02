@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 //! A pinned docked panel steps aside for full-screen apps (a video, a game, a presentation,
-//! screen sharing) on its screen, and comes back when full screen ends — automatically.
+//! screen sharing) on its screen, and comes back when full screen ends — automatically. And the
+//! screen edge never opens the panel over one (`full_screen_at`).
 //!
 //! Only watched while it matters (docked, pinned, and shown or stepped aside), about once a
 //! second; the watcher stops by itself otherwise. Reminders and notifications are unaffected.
@@ -23,7 +24,8 @@ pub struct Front {
     pub same_screen: bool,
     /// Covers its whole screen (not just the work area: the taskbar is hidden).
     pub covers_screen: bool,
-    /// Covers almost all of it (at least 95%: borderless "full screen" windows).
+    /// Covers almost all of it (at least 99%: a borderless "full screen" window a pixel short; a
+    /// maximised window leaves the taskbar, about 95%, and never counts).
     pub almost_covers: bool,
     /// The shell says a full-screen app, a Direct3D game or presentation mode is on.
     pub shell_busy: bool,
@@ -32,6 +34,12 @@ pub struct Front {
 /// Another app is full screen on the panel's screen.
 pub fn other_app_full_screen(f: &Front) -> bool {
     !f.ours && !f.shell && f.same_screen && (f.covers_screen || (f.shell_busy && f.almost_covers))
+}
+
+/// Another app is full screen on the screen at this point (physical pixels): the mouse reaching
+/// the screen edge in a game, a video or a presentation doesn't open the panel there.
+pub fn full_screen_at(x: f64, y: f64) -> bool {
+    imp::front_at(x, y).is_some_and(|f| other_app_full_screen(&f))
 }
 
 #[derive(Debug, PartialEq)]
@@ -111,12 +119,26 @@ pub fn watch(app: &AppHandle) {
 mod imp {
     use super::Front;
     use windows::Win32::Foundation::{HWND, RECT};
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
     use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
 
     pub fn front(win: &tauri::WebviewWindow) -> Option<Front> {
         let ours: HWND = win.hwnd().ok()?;
+        // SAFETY: a plain question about a window of ours.
+        front_on(unsafe { MonitorFromWindow(ours, MONITOR_DEFAULTTONEAREST) })
+    }
+
+    /// The window in front, as seen from the screen at this point.
+    pub fn front_at(x: f64, y: f64) -> Option<Front> {
+        // SAFETY: a plain question about a point on the screens.
+        front_on(unsafe { MonitorFromPoint(POINT { x: x as i32, y: y as i32 }, MONITOR_DEFAULTTONEAREST) })
+    }
+
+    /// The window in front, `same_screen` meaning on `here`.
+    fn front_on(here: HMONITOR) -> Option<Front> {
+        // SAFETY: plain questions about the window in front, answered into buffers of ours.
         unsafe {
             let fg = GetForegroundWindow();
             if fg.0.is_null() {
@@ -137,12 +159,12 @@ mod imp {
             let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
             let area = |x: &RECT| ((x.right - x.left).max(0) as i64) * ((x.bottom - x.top).max(0) as i64);
             let inter = RECT { left: r.left.max(m.left), top: r.top.max(m.top), right: r.right.min(m.right), bottom: r.bottom.min(m.bottom) };
-            let almost = area(&m) > 0 && area(&inter) * 100 >= area(&m) * 95;
+            let almost = area(&m) > 0 && area(&inter) * 100 >= area(&m) * 99;
             let busy = SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN || s == QUNS_PRESENTATION_MODE);
             Some(Front {
                 ours: pid == std::process::id(),
                 shell: ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str()),
-                same_screen: screen == MonitorFromWindow(ours, MONITOR_DEFAULTTONEAREST),
+                same_screen: screen == here,
                 covers_screen: covers,
                 almost_covers: almost,
                 shell_busy: busy,
@@ -154,6 +176,9 @@ mod imp {
 #[cfg(not(windows))]
 mod imp {
     pub fn front(_win: &tauri::WebviewWindow) -> Option<super::Front> {
+        None
+    }
+    pub fn front_at(_x: f64, _y: f64) -> Option<super::Front> {
         None
     }
 }

@@ -4,7 +4,7 @@ Notez tout de suite, rangez plus tard. Ce qui n’a pas encore de place va dans 
 
 ## Le bandeau « À trier »
 
-« À trier » est un bandeau sur toute la largeur du tableau, en haut. Replié, il dit combien de lignes attendent : **À trier · 3 en attente**, avec **Trier** et son épingle. Quand rien n’attend, il affiche **À trier · vide** avec l’aide « Écrivez au-dessus, ou Ctrl+Maj+D depuis n’importe où », et **Trier** s’efface jusqu’à ce qu’une ligne arrive.
+« À trier » est un bandeau sur toute la largeur du tableau, en haut. Replié, il dit combien de lignes attendent : **À trier · 3 en attente**, avec **Trier** et son épingle. Quand rien n’attend, il affiche **À trier · vide** avec l’aide « Écrivez au-dessus, ou Ctrl+Maj+D depuis n’importe où », et **Trier** s’efface jusqu’à ce qu’une ligne arrive. Il reste en haut pendant que les notes défilent dessous. Ouvert avec tant de lignes qu’il prendrait plus de la moitié du tableau environ, il défile avec les notes, comme sur un tableau trop bas (une fenêtre basse, ou la carte du moment au-dessus).
 
 - **L’ouvrir** : cliquez sur le bandeau, ou sélectionnez-le et appuyez sur **Entrée**. Il se déplie vers le bas et vos notes descendent pour lui faire de la place. Ses lignes se mettent sur deux colonnes quand il y a la place.
 - **Le replier** : cliquez de nouveau, ou appuyez sur **Échap**.
@@ -13,7 +13,7 @@ Notez tout de suite, rangez plus tard. Ce qui n’a pas encore de place va dans 
 - **En faire une nouvelle note** : pendant que vous portez une ligne, une carte en pointillés, **+ Nouvelle note**, attend au bout du tableau. Déposez-y la ligne (la note apparaît à sa place, au bout), ou sur n’importe quel coin vide du tableau (elle apparaît là où vous l’avez déposée, puis se range sous la note du dessus, comme **Nouvelle note** du clic droit sur le tableau). La note prend les mots de la ligne pour titre (abrégés s’ils sont longs), et la ligne devient sa première ligne, avec son heure, ses étapes, son lien et ses images. Vous pouvez aussi choisir **En faire une nouvelle note** dans le menu de la ligne. **Ctrl+Z** remet tout comme avant.
 - **Remettre une ligne à trier** : glissez n’importe quelle ligne d’une note sur le bandeau.
 
-« À trier » ne se déplace pas, ne se renomme pas, ne s’archive pas et ne se supprime pas. Chaque espace a le sien : avec **Tout**, les deux s’affichent, Travail d’abord, chacun sous son nom.
+« À trier » ne se déplace pas, ne se renomme pas, ne s’archive pas et ne se supprime pas, et n’est jamais sur un tableau : son bandeau s’affiche en haut de chaque tableau. Chaque espace a le sien : avec **Tout**, les deux s’affichent, Travail d’abord, chacun sous son nom.
 
 Vide, il dit : « Rien en attente. Les lignes écrites sans #note arrivent ici, comme les dépôts rapides (Ctrl+Maj+D). »
 
@@ -23,7 +23,7 @@ Appuyez sur **Ctrl+Maj+D** depuis n’importe quelle appli (ou **+ Déposer** da
 
 - **Échap**, ou un clic ailleurs, la ferme et garde ce que vous avez écrit pour la prochaine fois.
 - **Collez une image** (**Ctrl+V**) : elle part avec la ligne.
-- La barre garde vos mots tels quels : elle ne lit ni heure ni **#note**. Donnez une heure à la ligne plus tard, dans **Trier** (**Quand ?**) ou sur le tableau.
+- La barre garde vos mots tels quels : elle ne lit ni heure, ni **#note**, ni **@tableau**. Donnez une heure à la ligne plus tard, dans **Trier** (**Quand ?**) ou sur le tableau.
 - Elle va dans le « À trier » de Perso quand le tableau affiche **Perso**, sinon dans celui de Travail.
 
 ### La page que vous lisiez
@@ -38,7 +38,7 @@ Pour afficher cette carte, Dobo va chercher une fois le titre et l’image de la
 
 1. **C’est** : **Une tâche** ou **Une idée** (**T** / **I**).
 2. **Quand ?** : une heure, si vous voulez, comme « demain 10h » ou « vendredi 15h ». Finissez par **!** pour une échéance.
-3. **Dans quelle note ?** : quand les mots correspondent, une note est proposée (« Suggestion : Courses, qui parle de « lait » »). **1–9** choisit une note, ou tapez le **Nom de la nouvelle note**.
+3. **Dans quelle note ?** : quand les mots correspondent, une note est proposée (« Suggestion : Courses, qui parle de « lait » »). **1–9** choisit une note, ou tapez le **Nom de la nouvelle note** (elle arrive sur le tableau ouvert). Avec des tableaux, les notes sont regroupées sous le chemin de chaque tableau, celles du tableau ouvert d’abord (voir [Tableaux et dossiers](boards-and-folders.md)).
 4. **Où dans Courses ?** : **Une nouvelle tâche dans la note**, **Une nouvelle idée dans la note**, ou **Une étape de la tâche** (**↑** / **↓**).
 5. **Ranger dans Courses** (**Entrée**). **Plus tard** (**L**) passe la carte pour l’instant ; **D** la supprime.
 

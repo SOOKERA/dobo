@@ -84,6 +84,9 @@ describe("where the strip sits", () => {
     expect(p.drop).toBe(GAP - 18);
     expect(p.stick + p.drop).toBe(GAP);
   });
+  it("hangs GAP under the Inbox at the top that stays, never sticking anywhere else", () => {
+    for (const z of [0.88, 1, 1.15]) expect(dockPlace(z, true)).toEqual({ stick: 0, drop: GAP, bottom: 0 });
+  });
   it("stays whole in sight at the bottom, under a long Inbox", () => {
     for (const z of [0.88, 1, 1.15]) {
       const p = dockPlace(z);

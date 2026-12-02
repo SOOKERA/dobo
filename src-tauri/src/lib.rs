@@ -15,6 +15,7 @@ mod look;
 mod navkeys;
 mod notify;
 mod paths;
+mod places;
 mod preview;
 pub mod release;
 mod recovery;
@@ -30,11 +31,11 @@ pub mod updates;
 mod whatsnew;
 mod window;
 
-use db::{Everything, Item, Note, Picture};
+use db::{Everything, Item, Note, Picture, Place};
 use rusqlite::Connection;
 use std::str::FromStr;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -87,6 +88,9 @@ pub struct AppState {
     pub edge_open: AtomicBool,
     /// "Peek the note titles first" (with edge_open).
     pub edge_peek: AtomicBool,
+    /// "Wait before opening" (with edge_open): how long the mouse stays against the edge first,
+    /// in ms (0: a moment, the first way it worked).
+    pub edge_wait: AtomicU32,
     /// The narrow strip of titles is showing (not the whole panel).
     pub peeking: AtomicBool,
     /// "Keep the panel open" (the pin in the header).
@@ -119,7 +123,9 @@ pub fn ensure_inbox(conn: &Connection, space: &str) -> R<i64> {
 
 /// After a change to the notes: a space whose Inbox just went (an undo archived, renamed or moved
 /// it, a redo deleted it) has one again at once, the next note called "Inbox" or a new one. A
-/// dump, the strip and the tray's count never find a space without its Inbox.
+/// dump, the strip and the tray's count never find a space without its Inbox. (One that takes
+/// the place of another keeps its board: the Inbox is shown off any board when the notes are
+/// read, places.rs, so it has its board again when it is a plain note again.)
 pub fn keep_inboxes(conn: &Connection, had: &[String]) -> R<()> {
     let now = db::inbox_spaces(conn)?;
     for space in had.iter().filter(|s| !now.contains(s)) {
@@ -189,9 +195,59 @@ fn load_all(window: tauri::WebviewWindow, state: State<AppState>) -> R<Everythin
     Ok(all)
 }
 
+/// A new note, on a board of its space (`board_id`; None: its main board).
 #[tauri::command]
-fn create_note(state: State<AppState>, title: String, space: String, palette: String, color: String) -> R<Note> {
-    db::create_note(&state.db.lock().unwrap(), &title, &space, &palette, &color)
+fn create_note(state: State<AppState>, title: String, space: String, palette: String, color: String, board_id: Option<i64>) -> R<Note> {
+    new_note(&state.db.lock().unwrap(), &title, &space, &palette, &color, board_id)
+}
+
+/// `create_note`. (Called "Inbox" in a space without one, it is that space's Inbox, shown off any
+/// board: places.rs.)
+fn new_note(conn: &Connection, title: &str, space: &str, palette: &str, color: &str, board: Option<i64>) -> R<Note> {
+    db::create_note_on(conn, title, space, palette, color, board)
+}
+
+/// Every board and folder (places.rs; `load_all` brings them too).
+#[tauri::command]
+fn list_places(state: State<AppState>) -> R<Vec<Place>> {
+    places::list(&state.db.lock().unwrap())
+}
+
+/// A new board or folder (`kind`) in a folder of `space` (`parent_id`; None: the top level), at
+/// `sort` (None: after the last of its kind there).
+#[tauri::command]
+fn create_place(state: State<AppState>, space: String, kind: String, parent_id: Option<i64>, name: String, sort: Option<f64>) -> R<Place> {
+    places::create(&state.db.lock().unwrap(), &space, &kind, parent_id, &name, sort)
+}
+
+#[tauri::command]
+fn rename_place(state: State<AppState>, id: i64, name: String) -> R<Place> {
+    places::rename(&state.db.lock().unwrap(), id, &name)
+}
+
+/// Into another folder (`parent_id`; None: the top level) and/or to another `sort`.
+#[tauri::command]
+fn move_place(state: State<AppState>, id: i64, parent_id: Option<i64>, sort: Option<f64>) -> R<Place> {
+    places::move_to(&state.db.lock().unwrap(), id, parent_id, sort)
+}
+
+/// Deletes a board (its notes go to the main board) or a folder (its contents move up a level);
+/// returns what it changed, for Undo (`put_back_place`).
+#[tauri::command]
+fn delete_place(state: State<AppState>, id: i64) -> R<places::Deleted> {
+    places::delete(&state.db.lock().unwrap(), id)
+}
+
+/// Undo of `delete_place`: everything back as it was, with the same ids.
+#[tauri::command]
+fn put_back_place(state: State<AppState>, deleted: places::Deleted) -> R<()> {
+    places::put_back(&state.db.lock().unwrap(), &deleted)
+}
+
+/// Puts a note on a board (None: its main board); a board of the other space takes it there too.
+#[tauri::command]
+fn set_note_board(state: State<AppState>, note_id: i64, board_id: Option<i64>) -> R<Note> {
+    places::set_note_board(&state.db.lock().unwrap(), note_id, board_id)
 }
 
 /// Clears the notifications of these lines (their buttons would do nothing any more).
@@ -462,6 +518,9 @@ fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: serde
     }
     if key == "edge_peek" {
         state.edge_peek.store(value.as_bool().unwrap_or(false), Ordering::Relaxed);
+    }
+    if key == "edge_wait" {
+        state.edge_wait.store(window::edge_wait(Some(&value)), Ordering::Relaxed);
     }
     let conn = state.db.lock().unwrap();
     db::set_setting(&conn, &key, &value)?;
@@ -1456,6 +1515,7 @@ enum InApp {
     Size,
     Move,
     BackForward,
+    Boards,
 }
 
 fn in_app_what(w: InApp) -> String {
@@ -1466,6 +1526,7 @@ fn in_app_what(w: InApp) -> String {
         InApp::Size => tr!("the note size", "la taille des notes"),
         InApp::Move => tr!("moving a line up or down", "monter ou descendre une ligne"),
         InApp::BackForward => tr!("Back and Forward", "Retour et Suivant"),
+        InApp::Boards => tr!("the boards and folders", "les tableaux et dossiers"),
     }
 }
 
@@ -1488,6 +1549,7 @@ static IN_APP_KEYS: std::sync::LazyLock<Vec<(String, InApp)>> = std::sync::LazyL
                 Some("size") => InApp::Size,
                 Some("move") => InApp::Move,
                 Some("back") => InApp::BackForward,
+                Some("boards") => InApp::Boards,
                 other => panic!("in-app-keys.json: unknown what {other:?}"),
             };
             (k["accel"].as_str().expect("in-app-keys.json: accel").to_string(), what)
@@ -1546,7 +1608,7 @@ fn stored_keys(conn: &Connection) -> Keys {
 /// no restart needed. A shortcut another app took meanwhile keeps the current one.
 pub fn reload_settings(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let (edge, peek, new, language) = {
+    let (edge, peek, wait, new, language) = {
         let conn = state.db.lock().unwrap();
         // An older backup may come from before the styles: it gets their defaults too. Your last
         // picture, when the backup's file of it is gone, is forgotten (the tile imports again).
@@ -1561,12 +1623,14 @@ pub fn reload_settings(app: &AppHandle) {
         (
             db::get_setting(&conn, "edge_open").and_then(|v| v.as_bool()).unwrap_or(false),
             db::get_setting(&conn, "edge_peek").and_then(|v| v.as_bool()).unwrap_or(false),
+            window::edge_wait(db::get_setting(&conn, "edge_wait").as_ref()),
             stored_keys(&conn),
             i18n::choice(&conn),
         )
     };
     state.edge_open.store(edge, Ordering::Relaxed);
     state.edge_peek.store(peek, Ordering::Relaxed);
+    state.edge_wait.store(wait, Ordering::Relaxed);
     window::wake_edge_watch();
     let gs = app.global_shortcut();
     // (The keys aren't held while registering: that is done on the main thread, whose shortcut
@@ -1678,6 +1742,7 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
     consent::start_with(&conn);
     let edge = db::get_setting(&conn, "edge_open").and_then(|v| v.as_bool()).unwrap_or(false);
     let peek = db::get_setting(&conn, "edge_peek").and_then(|v| v.as_bool()).unwrap_or(false);
+    let wait = window::edge_wait(db::get_setting(&conn, "edge_wait").as_ref());
     let keys = stored_keys(&conn);
     let prefs = window::Prefs::read(&conn);
     app.manage(AppState {
@@ -1686,6 +1751,7 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
         saving: AtomicBool::new(false),
         edge_open: AtomicBool::new(edge),
         edge_peek: AtomicBool::new(peek),
+        edge_wait: AtomicU32::new(wait),
         peeking: AtomicBool::new(false),
         pinned: AtomicBool::new(false),
         fs_hidden: AtomicBool::new(false),
@@ -1956,6 +2022,13 @@ pub fn run() {
             update_note,
             delete_note,
             reorder_notes,
+            list_places,
+            create_place,
+            rename_place,
+            move_place,
+            delete_place,
+            put_back_place,
+            set_note_board,
             create_item,
             update_item,
             forget_done,
@@ -2129,6 +2202,59 @@ mod tests {
         purge_at_start(&dir, &conn, false).unwrap();
         assert!(backgrounds.join("1.jpg").is_file(), "your last picture stays");
         assert!(!backgrounds.join("2.jpg").is_file(), "one nothing names goes");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A picture only a board's own look uses (`look_boards`) is in use: the clean-up at start
+    /// never takes it, whatever the main look is.
+    #[test]
+    fn the_clean_up_keeps_a_picture_only_a_board_uses() {
+        let dir = std::env::temp_dir().join(format!("dobo-purge-board-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let backgrounds = dir.join("backgrounds");
+        std::fs::create_dir_all(&backgrounds).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
+        for name in ["1.jpg", "2.jpg", "3.jpg"] {
+            std::fs::File::create(backgrounds.join(name)).unwrap().set_modified(old).unwrap();
+        }
+        let conn = db::open(&dir.join(paths::DB_FILE)).unwrap();
+        let board = places::create(&conn, "work", "board", None, "Website", None).unwrap();
+        let pic = |n: &str| serde_json::json!({ "light": { "bg": "cork" }, "dark": { "bg": "picture", "picture": backgrounds.join(n).to_string_lossy() } });
+        db::set_setting(&conn, "look_board", &serde_json::json!({ "light": { "bg": "cork" } })).unwrap();
+        let mut looks = serde_json::Map::new();
+        looks.insert(board.id.to_string(), pic("1.jpg"));
+        looks.insert("main:personal".into(), pic("2.jpg"));
+        db::set_setting(&conn, "look_boards", &serde_json::Value::Object(looks)).unwrap();
+        purge_at_start(&dir, &conn, false).unwrap();
+        assert!(backgrounds.join("1.jpg").is_file(), "a board's own picture stays");
+        assert!(backgrounds.join("2.jpg").is_file(), "a main board's own picture stays");
+        assert!(!backgrounds.join("3.jpg").is_file(), "one nothing names goes");
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The pictures kept from boards' own looks let go of (`look_kept_pictures`: Use the main look,
+    /// a board deleted) are in use: the clean-up keeps them, Light and Dark alike (audit 1.3.0,
+    /// backup D1).
+    #[test]
+    fn the_clean_up_keeps_the_pictures_kept_from_boards_looks() {
+        let dir = std::env::temp_dir().join(format!("dobo-purge-kept-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let backgrounds = dir.join("backgrounds");
+        std::fs::create_dir_all(&backgrounds).unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
+        for name in ["1.jpg", "2.jpg", "3.jpg"] {
+            std::fs::File::create(backgrounds.join(name)).unwrap().set_modified(old).unwrap();
+        }
+        let conn = db::open(&dir.join(paths::DB_FILE)).unwrap();
+        let at = |n: &str| backgrounds.join(n).to_string_lossy().to_string();
+        db::set_setting(&conn, "look_kept_pictures", &serde_json::json!([{ "picture": at("1.jpg") }, { "picture": at("2.jpg") }])).unwrap();
+        purge_at_start(&dir, &conn, false).unwrap();
+        assert!(backgrounds.join("1.jpg").is_file() && backgrounds.join("2.jpg").is_file(), "the kept ones stay");
+        assert!(!backgrounds.join("3.jpg").is_file(), "one nothing names goes");
+        // Damaged (not a list): put back to nothing at the start, as the other looks' settings.
+        db::set_setting(&conn, "look_kept_pictures", &serde_json::json!({ "picture": at("1.jpg") })).unwrap();
+        look::migrate(&conn).unwrap();
+        assert_eq!(db::get_setting(&conn, "look_kept_pictures"), None);
         drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2582,6 +2708,33 @@ mod tests {
         let w = db::create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
         save_note(&c, &archived(&w, true)).unwrap();
         assert!(db::inbox_spaces(&c).unwrap().is_empty());
+    }
+
+    /// The Inbox is shown off any board when the notes are read (the board's `noteBoard`), never by
+    /// changing its board: a note that stands in for a missing Inbox keeps its board, and is on
+    /// it again once the Inbox is back (audit 1.3.0, data #4).
+    #[test]
+    fn a_note_standing_in_for_the_inbox_keeps_its_board() {
+        let mut c = db::open(Path::new(":memory:")).unwrap();
+        let site = places::create(&c, "work", "board", None, "Website", None).unwrap();
+        let plain = new_note(&c, "Hub", "work", "soft", "Sage", Some(site.id)).unwrap();
+        assert_eq!(plain.board_id, Some(site.id));
+        let inbox = new_note(&c, "Inbox", "work", "soft", "Butter", Some(site.id)).unwrap();
+        assert_eq!(db::inbox_of(&c, "work").unwrap(), Some(inbox.id));
+        assert_eq!(inbox.board_id, Some(site.id), "its board kept: shown off it by the board");
+        let second = new_note(&c, "Inbox", "work", "soft", "Butter", Some(site.id)).unwrap();
+        assert_eq!(second.board_id, Some(site.id));
+        // The Inbox goes (a Redo of its delete): the second one stands in, on its board still.
+        let kept = vec![db::get_note(&c, inbox.id).unwrap()];
+        remove_note(&c, inbox.id).unwrap();
+        assert_eq!(db::inbox_of(&c, "work").unwrap(), Some(second.id));
+        assert_eq!(db::get_note(&c, second.id).unwrap().board_id, Some(site.id));
+        // Undo brings the Inbox back: the second one is a plain note again, on Website.
+        db::restore(&mut c, &kept, &[], &[]).unwrap();
+        assert_eq!(db::inbox_of(&c, "work").unwrap(), Some(inbox.id));
+        assert_eq!(db::get_note(&c, second.id).unwrap().board_id, Some(site.id));
+        // The Inbox itself still never goes on a board by a move.
+        assert!(places::set_note_board(&c, inbox.id, Some(site.id)).is_err());
     }
 
     #[test]

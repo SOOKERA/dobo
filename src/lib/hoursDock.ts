@@ -81,7 +81,10 @@ export function dockWake(d: Dock): number | null {
  * inside the board's padding (where a sticky place stops): with the Inbox out of sight, the
  * strip stays GAP under the board's top padding, where the notes' own top is (`stick`); with a
  * long Inbox running off the bottom, it stays whole in sight, above the note sizes (`bottom`). */
-export function dockPlace(zoom: number): { stick: number; drop: number; bottom: number } {
+export function dockPlace(zoom: number, pinned = false): { stick: number; drop: number; bottom: number } {
+  // (At the board's top that stays in sight (lib/boardTop.ts), the place is the Inbox's foot
+  // itself, never scrolled away: the strip hangs GAP under it.)
+  if (pinned) return { stick: 0, drop: GAP, bottom: 0 };
   const gap = INBOX_GAP * zoom;
   const r = (n: number) => Math.round(n * 100) / 100;
   return { stick: r(gap), drop: r(GAP - gap), bottom: r(STRIP_H + GAP - gap + FOOT - BOARD_PAD) };
@@ -104,9 +107,10 @@ export function hourLanding(landings: readonly { kind: "hour" | "new" }[]): bool
 /** How far a carried line scrolls the board in one step at `y` (0: not at all): near its top or
  * bottom edge (within `edge`), never over an hour, and on or near the strip or the open hours
  * only above their top (`dockTop`): stuck under the board's top, they would otherwise hold the
- * whole top edge, and nothing above the board's top could be reached. */
-export function edgeStep(y: number, area: { top: number; bottom: number }, edge: number, o: { overHour: boolean; atDock: boolean; dockTop: number | null }): number {
-  if (o.overHour) return 0;
+ * whole top edge, and nothing above the board's top could be reached. Never over the Inbox
+ * (`overInbox`): at the top that stays in sight, it is above the board's edge, there to drop on. */
+export function edgeStep(y: number, area: { top: number; bottom: number }, edge: number, o: { overHour: boolean; atDock: boolean; dockTop: number | null; overInbox?: boolean }): number {
+  if (o.overHour || o.overInbox) return 0;
   if (o.atDock && !(o.dockTop != null && y < o.dockTop)) return 0;
   if (y > area.bottom - edge) return Math.ceil((y - (area.bottom - edge)) / 4);
   if (y < area.top + edge) return -Math.ceil((area.top + edge - y) / 4);

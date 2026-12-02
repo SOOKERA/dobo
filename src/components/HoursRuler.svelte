@@ -23,6 +23,9 @@
   import { DOCK, NEAR, SLIP_EDGE, STAY, dockAt, dockLift, dockPlace, dockWake, hourLanding, within, type Box, type Dock } from "../lib/hoursDock";
   import { arrive, blip, crumbIn, crumbOut, easeHeight, fadeQuick, glide, leave, reduced } from "../lib/motion";
 
+  // (`pinned`: at the board's top that stays in sight, under the Inbox there: lib/boardTop.ts.)
+  let { pinned = false }: { pinned?: boolean } = $props();
+
   // What the ruler is for: the carried task, or the one whose menu asked for it.
   let carried = $derived(itemDrag.item?.kind === "task" ? itemDrag.item : null);
   let subject = $derived(carried ?? store.ruler?.item ?? null);
@@ -64,7 +67,7 @@
   });
   // The slip resting on the strip, the hours about to open: the strip takes the accent.
   let near = $derived(!!carried && !dock.open && dock.since != null);
-  let place = $derived(dockPlace(store.zoom));
+  let place = $derived(dockPlace(store.zoom, pinned));
   // Opening where there isn't room under the strip for the whole of the hours (a long Inbox, a
   // short window), they rise just enough to show whole; folding, they go back down with it.
   let lift = $state(0);
@@ -73,7 +76,8 @@
       lift = 0;
       return;
     }
-    const board = wrapEl.closest(".scroll");
+    // (At the top that stays, the board is under it, not round it.)
+    const board = wrapEl.closest(".scroll") ?? wrapEl.closest("[data-board-col]")?.querySelector(".scroll");
     if (!board) return;
     untrack(() => {
       const b = board.getBoundingClientRect();
@@ -471,9 +475,10 @@
 
 <!-- Where the strip hangs: right after the Inbox strip, taking no room (no height); it sticks to
      the board's top when the Inbox is scrolled away (and, a long Inbox running off the bottom,
-     high enough for the hours to open whole). At the notes' size (zoom) undone: the hours keep
-     their own size. -->
-<div class="place" style:zoom={1 / store.zoom} style:top="{place.stick}px" style:bottom="{place.bottom}px">
+     high enough for the hours to open whole). At the board's top that stays in sight, it hangs
+     from the Inbox there, over the notes. At the notes' size (zoom) undone: the hours keep their
+     own size. -->
+<div class="place" class:pinned style:zoom={1 / store.zoom} style:top={pinned ? null : `${place.stick}px`} style:bottom={pinned ? null : `${place.bottom}px`}>
   <!-- The board dims a touch while the hours show (only then), so they stand out. -->
   <div class="veil" class:on={showRuler} aria-hidden="true"></div>
   {#if shown}
@@ -596,6 +601,10 @@
     position: sticky;
     z-index: 26;
     height: 0;
+  }
+  /* (At the top that stays: right under the Inbox, always in sight, never sticking.) */
+  .place.pinned {
+    position: relative;
   }
   /* The dim: a spot whose shadow spreads over the whole board (cut at the board's edges, and never
      making the board longer to scroll), under the hours. It fades in only while they show. */

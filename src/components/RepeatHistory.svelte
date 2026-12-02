@@ -15,12 +15,14 @@
   import Icon from "./Icon.svelte";
   import { store } from "../lib/store.svelte";
   import { repeatLabel } from "../lib/repeat";
-  import { doneDays, dueDays, markWords, monthCells, monthGrid, seriesStart, summary, viewOf, weekCells, weekNames, weekYear, type Cell, type Unit } from "../lib/doneLog";
+  import { doneDays, dueDays, markWords, monthCells, seriesStart, summary, viewOf, weekCells, weekNames, weekYear, type Cell, type Unit } from "../lib/doneLog";
+  import { WEEK_ORDER, dayLabel, monthGrid, monthTitle } from "../lib/calendar";
+  import { fitLevel, opensUp, reveal } from "../lib/cardPlace";
   import { dayKey } from "../lib/plan";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, modal } from "../lib/modal";
-  import { crumbIn, crumbOut, popSwap, reduced, stepIn, stepOut } from "../lib/motion";
-  import { cap, dateFmt, dayMonth, dayMonthLong, dayName, i18n, monthShort, ordinal, t, type Key } from "../lib/i18n.svelte";
+  import { crumbIn, crumbOut, popSwap, stepIn, stepOut } from "../lib/motion";
+  import { cap, dateFmt, dayMonth, dayName, i18n, monthShort, ordinal, t, type Key } from "../lib/i18n.svelte";
   import { atPointer, type Point } from "../lib/rightclick.svelte";
   import type { Item } from "../lib/types";
 
@@ -79,15 +81,13 @@
   });
   let year = $derived(view === "days" ? Math.floor(shown / 12) : shown);
   let month = $derived(view === "days" ? shown % 12 : 0);
-  let title = $derived(view === "days" ? cap(dateFmt({ month: "long", year: "numeric" }).format(new Date(year, month, 15))) : dateFmt({ year: "numeric" }).format(new Date(year, 6, 1)));
+  let title = $derived(view === "days" ? monthTitle(shown) : dateFmt({ year: "numeric" }).format(new Date(year, 6, 1)));
   let weeks = $derived(view === "days" ? monthGrid(year, month) : []);
   let log = $derived(store.logOf(item.id));
   let done = $derived(doneDays(log, item.id));
   let due = $derived(view === "days" ? dueDays(item, new Date(year, month, 1), new Date(year, month + 1, 0), start, log, store.now) : new Set<string>());
   let todayKey = $derived(dayKey(store.now));
   let sum = $derived(summary(item, log, store.now.getTime()));
-  // Monday first, in both languages (as the repeat's days).
-  const order = [1, 2, 3, 4, 5, 6, 0];
 
   /** A year's weeks or months, each with how it went. */
   let cells = $derived(view === "weeks" ? weekCells(item, log, year, start, store.now) : view === "months" ? monthCells(item, log, year, start, store.now) : []);
@@ -206,28 +206,20 @@
   $effect(() => {
     void view;
     untrack(() => {
-      const cap = parseFloat(cardEl.style.maxHeight);
-      if (!(cap > 0)) return;
-      delete cardEl.dataset.squeezed;
-      let level = 0;
-      for (level of [0, 1, 2, 3]) {
-        cardEl.dataset.fit = String(level);
-        // (Its foot's padding is tighter past 0: its fade there, app.css `[data-capped]`, with it.)
-        cardEl.style.setProperty("--cap-pad-bottom", getComputedStyle(cardEl).paddingBottom);
-        if (cardEl.scrollHeight <= cap + 0.5) break;
-      }
-      fit = level;
-      squeezed = cardEl.scrollHeight > cap + 0.5;
+      const got = fitLevel(cardEl, 4);
+      if (!got) return;
+      fit = got.level;
+      squeezed = got.over;
       if (squeezed) cardEl.dataset.squeezed = "";
       if (!placed) {
         placed = true;
-        up = opensUp();
+        up = opensUp(cardEl, at);
         if (up) {
           cardEl.dataset.up = "";
           motion.y = 4;
         }
       }
-      reveal();
+      reveal(cardEl);
       void tick().then(() => {
         // (Squeezed: its days scrolled to show today, this week or this month.)
         const now = squeezed && viewsEl?.querySelector<HTMLElement>(".day.today, .sq.current");
@@ -240,35 +232,7 @@
       });
     });
   });
-  /** Under its ⋯ (not at the pointer): above the task instead, when all of it fits there and not
-   * under it. */
-  function opensUp(): boolean {
-    if (at) return false;
-    const sc = cardEl.closest<HTMLElement>(".scroll");
-    const host = cardEl.offsetParent as HTMLElement | null;
-    if (!sc || !host) return false;
-    const box = sc.getBoundingClientRect();
-    const r = host.getBoundingClientRect();
-    const z = host.offsetHeight ? r.height / host.offsetHeight : 1;
-    // (Under: from 30 px down the line, as its CSS puts it; above: up from 2 px into it.)
-    const below = box.bottom - 8 - (r.top + 30 * z);
-    const above = r.top + 2 * z - (box.top + 8);
-    const h = cardEl.offsetHeight * z;
-    return h > below && h <= above;
-  }
-  /** The board scrolls just enough to show all of it, 8 px clear of its edges (its top first). */
-  function reveal() {
-    const sc = cardEl.closest<HTMLElement>(".scroll");
-    const host = cardEl.offsetParent as HTMLElement | null;
-    if (!sc || !host || !cardEl.isConnected) return;
-    const box = sc.getBoundingClientRect();
-    const h = host.getBoundingClientRect();
-    const z = host.offsetHeight ? h.height / host.offsetHeight : 1;
-    const top = h.top + cardEl.offsetTop * z;
-    const bottom = top + cardEl.offsetHeight * z;
-    const by = top < box.top + 8 ? top - box.top - 8 : bottom > box.bottom - 8 ? Math.min(bottom - (box.bottom - 8), top - box.top - 8) : 0;
-    if (Math.abs(by) >= 1) sc.scrollBy({ top: by, behavior: reduced() ? "auto" : "smooth" });
-  }
+  // (Where it opens and how tight: lib/cardPlace, as the When calendar.)
   /** Squeezed: which edges of its days have more past them, for their fades (app.css). */
   function edges() {
     if (!viewsEl) return;
@@ -319,7 +283,6 @@
     const head = t(OF[sum.unit], { n: sum.done, of: sum.of });
     return sum.streak >= 2 ? [head, t(ROW[sum.unit], { n: sum.streak })] : [head];
   });
-  const dayLabel = (d: Date) => cap(`${dayName(d.getDay(), true)} ${dayMonthLong(d)}`);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -358,7 +321,7 @@
       <div class="view" in:stepIn={{ dir: 1 }} out:stepOut={{ dir: 1 }}>
         {#if view === "days"}
           <div class="days" aria-hidden="true">
-            {#each order as d (d)}<span>{dayName(d)}</span>{/each}
+            {#each WEEK_ORDER as d (d)}<span>{dayName(d)}</span>{/each}
           </div>
           <div class="stage">
             {#key shown}

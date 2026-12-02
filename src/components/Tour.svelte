@@ -22,6 +22,7 @@
   import { liveLine } from "../lib/keys";
   import { easeHeight, glide, reduced, rise, stepIn, stepOut, veil, type Box4 } from "../lib/motion";
   import { around, i18n, keysText, t, type Key } from "../lib/i18n.svelte";
+  import { topRoom } from "../lib/boardTop";
 
   const WORDS: Record<StepId, { title: Key; text: Key }> = {
     dump: { title: "Dump it, from anywhere", text: "Press {keys} in any app, type, Enter: it’s kept, and you’re back to work." },
@@ -156,15 +157,21 @@
 
   // ---- What each step points at (in the panel's coordinates) ----
   const scroller = () => document.querySelector<HTMLElement>(".shell .scroll");
+  /** The board: its top that stays in sight (the Inbox there) and the notes under it. */
+  const boardArea = () => document.querySelector<HTMLElement>(".shell .board-col");
   const rectOf = (el: Element | null | undefined): Box4 | null => {
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return r.width || r.height ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
   };
   const pad = (b: Box4, p: number): Box4 => ({ x: b.x - p, y: b.y - p, w: b.w + 2 * p, h: b.h + 2 * p });
-  /** On the board, only the part that shows under the top of the panel counts. */
-  const onBoard = (b: Box4 | null) => {
-    const s = rectOf(scroller());
+  /** On the board, only the part that shows under the top of the panel counts: on the notes
+   * (`els` all among them), the part in sight under the board's top that stays, never over it;
+   * else (the Inbox there) the whole board. */
+  const onBoard = (b: Box4 | null, ...els: (Element | null | undefined)[]) => {
+    const sc = scroller();
+    const notes = !!sc && els.some(Boolean) && els.every((e) => !e || sc.contains(e));
+    const s = rectOf(notes ? sc : boardArea());
     return b && s ? clip(b, s) : b;
   };
   /** The Inbox strip the sample line waits in. */
@@ -191,7 +198,7 @@
       const line = rectOf(sampleLineEl());
       if (!note) return null;
       // The strip's head and the new line (not the whole of a long Inbox).
-      const box = onBoard(line && line.y > note.y ? { ...note, h: line.y + line.h - note.y } : note);
+      const box = onBoard(line && line.y > note.y ? { ...note, h: line.y + line.h - note.y } : note, sampleNoteEl(), sampleLineEl());
       return box ? { a: pad(box, 6), b: null, r: 18 } : null;
     }
     if (step === "tidy") return one(document.querySelector("[data-tour=tidy]"), 4, 12);
@@ -203,16 +210,18 @@
       return { a: pad(hints ? union(field, { ...hints, x: field.x, w: field.w }) : field, 6), b: null, r: 18 };
     }
     if (step === "ruler") {
-      const line = onBoard(rectOf(sampleLineEl()));
+      const line = onBoard(rectOf(sampleLineEl()), sampleLineEl());
       const ruler = rectOf(document.querySelector(".shell .ruler"));
       if (!ruler) return line ? { a: pad(line, 4), b: null, r: 12 } : null;
       return { a: pad(ruler, 5), b: line ? pad(line, 4) : null, r: 18 };
     }
     if (step === "step") {
       // The bigger task (with its steps) and, while it is still on its own, the line above it.
-      const task = rectOf(parentEl());
-      const line = tour.sampleItem?.parent_id == null ? rectOf(sampleLineEl()) : null;
-      const box = onBoard(task && line ? union(task, line) : (task ?? line));
+      const taskEl = parentEl();
+      const lineEl = tour.sampleItem?.parent_id == null ? sampleLineEl() : null;
+      const task = rectOf(taskEl);
+      const line = rectOf(lineEl);
+      const box = onBoard(task && line ? union(task, line) : (task ?? line), taskEl, lineEl);
       return box ? { a: pad(box, 5), b: null, r: 16 } : null;
     }
     if (step === "style") {
@@ -500,12 +509,13 @@
     const note = sampleNoteEl();
     const line = (tour.step === "step" ? parentEl() : null) ?? sampleLineEl() ?? note;
     const sc = scroller();
-    if (!line || !sc) return;
+    // (At the board's top that stays, the Inbox is always in sight: nothing to scroll for it.)
+    if (!line || !sc || !sc.contains(line)) return;
     const r = line.getBoundingClientRect();
     const s = sc.getBoundingClientRect();
-    const top = Math.min(r.top, note?.getBoundingClientRect().top ?? r.top);
-    if (top >= s.top + 8 && r.bottom <= s.bottom - 160) return;
-    sc.scrollBy({ top: top - s.top - 12, behavior: reduced() ? "auto" : "smooth" });
+    const top = Math.min(r.top, note && sc.contains(note) ? note.getBoundingClientRect().top : r.top);
+    if (top >= s.top + topRoom(sc, 8) && r.bottom <= s.bottom - 160) return;
+    sc.scrollBy({ top: top - s.top - topRoom(sc, 12), behavior: reduced() ? "auto" : "smooth" });
   }
 
   /** Waits, unless the step is left first. */

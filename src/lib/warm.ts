@@ -9,7 +9,12 @@
 // (opened before that, the panel paints what it shows itself, first). Nothing here blocks startup
 // or anything the user does: the user acting pushes the rest further back.
 // Called again when the look changes (new styles, themes or mixes), it only does what's missing.
+// First of all, the looks of the boards in the space showing (each board's own, and the main
+// look): moving to one of them then crossfades with the slide at once, the first time too.
 import { look } from "./look.svelte";
+import { store } from "./store.svelte";
+import { ownLookKeys } from "./boardLooks";
+import { prepareSoftPicture, softMade, softRoom } from "./bgPicture";
 import { BACKGROUNDS, OUR_STYLES, OUR_THEMES, PATTERNS, WC_MOODS, WC_OURS, WC_PAINTS, type Look, type WcLook } from "./looks";
 import { paint, painted, swatchPaint, tileMade, tileReady, wcKey } from "./paint.svelte";
 import { isStored, prune } from "./paintStore";
@@ -92,6 +97,21 @@ export function boardPaintings(): WcLook[] {
   return out;
 }
 
+/** The styles the boards of the space showing would show now (each board's own look's, in the
+ * mode showing, and the main look's), the one showing first. */
+export function boardLooksAhead(): Look[] {
+  const spaces = store.view === "all" ? (["work", "personal"] as const) : [store.view];
+  const half = (b: { light: Look; dark: Look | null }) => (look.dark && b.dark ? b.dark : b.light);
+  const out: Look[] = [];
+  const seen = new Set<string>();
+  for (const b of [look.showing, look.main, ...ownLookKeys(look.boardLooks, store.places, spaces).map((k) => look.boardLooks[k])]) {
+    const l = half(b);
+    const k = JSON.stringify(l);
+    if (!seen.has(k)) (seen.add(k), out.push(l));
+  }
+  return out;
+}
+
 let running = false;
 let again = false;
 let pruned = false;
@@ -118,6 +138,31 @@ async function run() {
       // The first page's pieces; then (`later` from that index on) the rest.
       const pieces: Piece[] = [];
       const seenTiles = new Set<string>();
+      // The boards' looks (textures, paintings and pictures at the board's size), first.
+      const W0 = Math.round(look.boardW);
+      const H0 = Math.round(look.boardH);
+      const dark = look.dark;
+      // (Never more pictures than are kept: one made ahead never pushes out another, nor the one
+      // showing, the first of them.)
+      let pictures = W0 > 8 && H0 > 8 ? softRoom(W0, H0) : 0;
+      for (const l of boardLooksAhead()) {
+        if (l.bg === "watercolour" && l.wc) {
+          if (W0 <= 8 || H0 <= 8) continue;
+          const wc = l.wc;
+          const key = wcKey(wc, W0, H0, W0, H0);
+          // (Under URGENT: the painting's steps wait for calm moments too.)
+          pieces.push(async () => (painted(key) || (await isStored(key)) ? undefined : paint(wc, W0, H0, W0, H0, { priority: 0 }).done));
+        } else if (l.bg === "picture") {
+          const pic = l.picture;
+          if (pictures > 0 && look.usable(pic)) {
+            pictures--;
+            pieces.push(() => (softMade(pic, W0, H0, dark) ? undefined : prepareSoftPicture(pic, W0, H0, dark)));
+          }
+        } else {
+          seenTiles.add(JSON.stringify([l.bg, l.colour, l.custom ?? ""]));
+          pieces.push(() => (tileMade(l) ? undefined : tileReady(l)));
+        }
+      }
       for (const l of panelLooks()) {
         const k = JSON.stringify([l.bg, l.colour, l.custom ?? ""]);
         if (seenTiles.has(k)) continue;

@@ -40,7 +40,7 @@ const SOFT_DOTS: [&str; 10] = ["#B5B0A5", "#D9A928", "#E08A55", "#C9727A", "#8D7
 pub fn migrate(conn: &Connection) -> Result<(), String> {
     let version = db::get_setting(conn, "look_version").and_then(|v| v.as_i64()).unwrap_or(0);
     // Damaged values (not the shape they should have) go back to their default.
-    for (key, want_array) in [("look_styles", true), ("look_themes", true), ("look_mixes", true), ("your_colours", true), ("look_board", false), ("dark_mode", false), ("look_last_picture", false)] {
+    for (key, want_array) in [("look_styles", true), ("look_themes", true), ("look_mixes", true), ("your_colours", true), ("look_board", false), ("look_boards", false), ("dark_mode", false), ("look_last_picture", false), ("look_kept_pictures", true)] {
         if let Some(v) = db::get_setting(conn, key) {
             let ok = if want_array { v.is_array() } else { v.is_object() };
             if !ok {
@@ -444,11 +444,60 @@ pub(crate) fn background_dest(dir: &std::path::Path, ext: &str) -> std::path::Pa
     dir.join(format!("{}.{}", db::now_ms(), if ext == "jpeg" { "jpg" } else { ext }))
 }
 
-/// The settings that name background pictures (a `"picture"` inside them): the board's look,
-/// saved styles and themes, and your last picture (the picture tile's, `{ "picture": … }`,
-/// kept when you switch to another background or Undo). The clean-up keeps those files; a
-/// moved data folder or a restore points them at their copy (backup.rs).
-pub const PICTURE_KEYS: [&str; 4] = ["look_board", "look_styles", "look_themes", "look_last_picture"];
+/// The settings that name background pictures (a `"picture"` inside them): the main look, each
+/// board's own look (`look_boards`), saved styles and themes, your last picture (the picture
+/// tile's, `{ "picture": … }`, kept when you switch to another background or Undo), and the
+/// pictures kept from boards' own looks let go of (`look_kept_pictures`: `[{ "picture": … }]`,
+/// newest first, a few at most; Use the main look, a board deleted). The clean-up keeps those
+/// files; a moved data folder or a restore points them at their copy (backup.rs).
+pub const PICTURE_KEYS: [&str; 6] = ["look_board", "look_boards", "look_styles", "look_themes", "look_last_picture", "look_kept_pictures"];
+
+/// Each board's own look (`look_boards`: `main:work`, `main:personal`, or a board's id as text,
+/// each a whole look; a board without one shows the main look, `look_board`). At each start (and
+/// on a restored backup), after the places are tidied: the look of a board that isn't there any
+/// more goes. Never during a session: Undo of a board's delete brings its look back with it (a
+/// board's id is never given twice, so a look never lands on another board). Only the looks of
+/// boards known gone go; anything else in it (the main boards', a newer Dobo's keys) stays as it
+/// is. A setting that isn't an object is left to `migrate`.
+pub fn prune_board_looks(conn: &Connection) -> Result<(), String> {
+    let Some(serde_json::Value::Object(mut looks)) = db::get_setting(conn, "look_boards") else { return Ok(()) };
+    let ids: std::collections::HashSet<i64> = conn
+        .prepare("SELECT id FROM places")
+        .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+        .map_err(|e| e.to_string())?;
+    let before = looks.len();
+    looks.retain(|k, _| !(!k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()) && k.parse::<i64>().is_ok_and(|id| !ids.contains(&id))));
+    if looks.len() == before {
+        return Ok(());
+    }
+    db::set_setting(conn, "look_boards", &serde_json::Value::Object(looks))
+}
+
+/// The board's saved columns (`board_steps`) of boards and folders that are gone: "work@12:3" (a
+/// view, a place's id, a column count) whose place isn't in the file any more. At each start (and
+/// on a restored backup), with `prune_board_looks` and for the same reasons: read against every
+/// place's id as it is in the file (one the page can't read keeps its columns), never during a
+/// session (Undo of a delete brings its columns back). A view's own ("work:3") and anything else
+/// stay.
+pub fn prune_board_steps(conn: &Connection) -> Result<(), String> {
+    let Some(serde_json::Value::Object(mut steps)) = db::get_setting(conn, "board_steps") else { return Ok(()) };
+    let ids: std::collections::HashSet<i64> = conn
+        .prepare("SELECT id FROM places")
+        .and_then(|mut st| st.query_map([], |r| r.get(0))?.collect())
+        .map_err(|e| e.to_string())?;
+    let place_of = |k: &str| -> Option<i64> {
+        let (view, rest) = k.split_once('@')?;
+        let (id, cols) = rest.split_once(':')?;
+        let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+        (["all", "work", "personal"].contains(&view) && digits(id) && digits(cols)).then(|| id.parse().ok()).flatten()
+    };
+    let before = steps.len();
+    steps.retain(|k, _| place_of(k).is_none_or(|id| ids.contains(&id)));
+    if steps.len() == before {
+        return Ok(());
+    }
+    db::set_setting(conn, "board_steps", &serde_json::Value::Object(steps))
+}
 
 /// A background picture's path this long or longer is never used (as looks.ts reads them: its
 /// length in UTF-16 units, as the page counts).
@@ -567,6 +616,26 @@ mod tests {
         db::open(&dir.join("t.sqlite")).unwrap()
     }
 
+    /// The saved columns of places that are gone go at the start, read against every place in
+    /// the file, one the page can't read included (fixes' audit F8); a view's own stay.
+    #[test]
+    fn saved_columns_of_gone_places_go_at_the_start() {
+        let c = conn();
+        let site = crate::places::create(&c, "work", "board", None, "Website", None).unwrap();
+        c.execute("INSERT INTO places (space, kind, parent_id, name, sort, created_at) VALUES ('work', 'board', NULL, 'x', 'odd', 1)", []).unwrap();
+        let odd = c.last_insert_rowid();
+        let steps = serde_json::json!({
+            "work:3": [1], format!("work@{}:3", site.id): [2], format!("all@{odd}:2"): [3], "personal@999:4": [4], "work@12": [5], "later": [6]
+        });
+        db::set_setting(&c, "board_steps", &steps).unwrap();
+        prune_board_steps(&c).unwrap();
+        let kept = db::get_setting(&c, "board_steps").unwrap();
+        let keys: Vec<&String> = kept.as_object().unwrap().keys().collect();
+        assert_eq!(keys.len(), 5, "{keys:?}");
+        assert!(kept.get("personal@999:4").is_none());
+        assert!(kept.get(format!("all@{odd}:2")).is_some(), "a place the page can't read keeps its columns");
+    }
+
     #[test]
     fn an_old_folder_gets_the_new_settings_once_and_keeps_its_own() {
         let c = conn();
@@ -632,6 +701,75 @@ mod tests {
         let mut found = background_pictures(&c).unwrap().unwrap();
         found.sort();
         assert_eq!(found, vec!["C:/d/backgrounds/1.jpg", "C:/d/backgrounds/2.png", "C:/d/backgrounds/3.webp", "C:/d/backgrounds/4.jpg"]);
+    }
+
+    #[test]
+    fn a_picture_only_a_boards_own_look_uses_is_found() {
+        let c = conn();
+        assert!(PICTURE_KEYS.contains(&"look_boards"));
+        db::set_setting(&c, "look_board", &serde_json::json!({ "light": { "bg": "cork" } })).unwrap();
+        db::set_setting(
+            &c,
+            "look_boards",
+            &serde_json::json!({ "main:work": { "light": { "bg": "cork" }, "dark": { "bg": "picture", "picture": "C:/d/backgrounds/5.jpg" } }, "12": { "light": { "bg": "picture", "picture": "C:/d/backgrounds/6.png" } } }),
+        )
+        .unwrap();
+        let mut found = background_pictures(&c).unwrap().unwrap();
+        found.sort();
+        assert_eq!(found, vec!["C:/d/backgrounds/5.jpg", "C:/d/backgrounds/6.png"]);
+    }
+
+    #[test]
+    fn damaged_board_looks_go_back_to_none() {
+        let c = conn();
+        db::set_setting(&c, "look_boards", &serde_json::json!([{ "light": { "bg": "cork" } }])).unwrap();
+        migrate(&c).unwrap();
+        assert_eq!(db::get_setting(&c, "look_boards"), None);
+        // An object stays (the page reads each look carefully).
+        db::set_setting(&c, "look_boards", &serde_json::json!({ "main:work": 3 })).unwrap();
+        migrate(&c).unwrap();
+        assert!(db::get_setting(&c, "look_boards").is_some());
+    }
+
+    #[test]
+    fn the_look_of_a_board_that_is_gone_goes_at_start_only() {
+        let dir = std::env::temp_dir().join(format!("dobo-board-looks-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("t.sqlite");
+        let pic = |p: &str| serde_json::json!({ "light": { "bg": "picture", "picture": p } });
+        let (kept, gone) = {
+            let c = db::open(&file).unwrap();
+            let kept = crate::places::create(&c, "work", "board", None, "Website", None).unwrap();
+            let gone = crate::places::create(&c, "personal", "board", None, "Garden", None).unwrap();
+            let mut looks = serde_json::Map::new();
+            looks.insert("main:work".into(), pic("C:/d/backgrounds/1.jpg"));
+            looks.insert("main:personal".into(), pic("C:/d/backgrounds/2.jpg"));
+            looks.insert(kept.id.to_string(), pic("C:/d/backgrounds/3.jpg"));
+            looks.insert(gone.id.to_string(), pic("C:/d/backgrounds/4.jpg"));
+            looks.insert("999999".into(), pic("C:/d/backgrounds/5.jpg"));
+            looks.insert("later:kind".into(), pic("C:/d/backgrounds/6.jpg"));
+            db::set_setting(&c, "look_boards", &serde_json::Value::Object(looks)).unwrap();
+            // Deleted during a session, then brought back by Undo: its look is still there (the
+            // session never prunes), and the background pictures still count it.
+            let d = crate::places::delete(&c, gone.id).unwrap();
+            crate::places::put_back(&c, &d).unwrap();
+            assert!(background_pictures(&c).unwrap().unwrap().contains(&"C:/d/backgrounds/4.jpg".to_string()));
+            crate::places::delete(&c, gone.id).unwrap();
+            assert!(db::get_setting(&c, "look_boards").unwrap().get(gone.id.to_string()).is_some(), "not during a session");
+            (kept, gone)
+        };
+        // The next start: the looks of boards that are gone go; everything else stays.
+        let c = db::open(&file).unwrap();
+        let looks = db::get_setting(&c, "look_boards").unwrap();
+        let keys: std::collections::BTreeSet<String> = looks.as_object().unwrap().keys().cloned().collect();
+        let want: std::collections::BTreeSet<String> = ["main:work".to_string(), "main:personal".to_string(), kept.id.to_string(), "later:kind".to_string()].into();
+        assert_eq!(keys, want);
+        assert!(!keys.contains(&gone.id.to_string()));
+        // Nothing gone: nothing changed.
+        prune_board_looks(&c).unwrap();
+        assert_eq!(db::get_setting(&c, "look_boards").unwrap(), looks);
+        drop(c);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

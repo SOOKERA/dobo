@@ -11,6 +11,7 @@
   import Menu, { type MenuItem } from "./style/parts/Menu.svelte";
   import { askHelp, askTour, helpMenu } from "../lib/tour.svelte";
   import { store, SIZES, type NoteSize } from "../lib/store.svelte";
+  import { tree } from "../lib/tree.svelte";
   import { t, type Key } from "../lib/i18n.svelte";
   import { rise } from "../lib/motion";
 
@@ -53,7 +54,8 @@
   ]);
 </script>
 
-<div class="corner" class:hushed={!!itemDrag.item} bind:this={cornerEl}>
+<!-- (Under the tree over the board, it steps aside: it would be over the drawer.) -->
+<div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} bind:this={cornerEl}>
 {#if archived}
   <button class="to-archive" aria-label={t("Archive ({n})", { n: archived })} data-tip={narrow ? t("Archive ({n})", { n: archived }) : t("Open the archive")} onclick={() => store.openArchive("board")} transition:rise={{ y: 6, duration: 240 }}
     ><Icon name="archive" size={14} stroke={1.8} /><span class="words" aria-hidden="true">{t("Archive ({n})", { n: archived })}</span><span class="count" aria-hidden="true">{archived}</span></button

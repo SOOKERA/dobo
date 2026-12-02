@@ -69,13 +69,21 @@ function reveal() {
   el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-/** Where the stops sit on screen (null for one that isn't shown). */
+/** Where the stops sit on screen (null for one that isn't shown). At the board's top that stays
+ * (lib/boardTop.ts), the Inbox counts where it would be with the notes, right above the first of
+ * them, as when it scrolled with them: the arrows go through the board in the same order. */
 function boxesOf(list: Stop[]): (Box | null)[] {
   return list.map((s) => {
     const el = document.querySelector(s.inbox ? "[data-inbox-strip]" : liveNote(s.id));
     if (!el) return null;
     const r = el.getBoundingClientRect();
-    return r.width || r.height ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom } : null;
+    if (!(r.width || r.height)) return null;
+    const sc = s.inbox && !el.closest(".scroll") ? el.closest("[data-board-col]")?.querySelector(".scroll") : null;
+    if (sc) {
+      const top = sc.getBoundingClientRect().top - sc.scrollTop - r.height;
+      return { left: r.left, right: r.right, top, bottom: top + r.height };
+    }
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
   });
 }
 /** The middle height of a line on screen. */

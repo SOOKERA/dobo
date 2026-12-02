@@ -1,5 +1,25 @@
 # Nouveautés
 
+## 1.3.0
+
+Dobo 1.3.0 donne à vos projets des tableaux bien à eux, rangés dans des dossiers et, si vous le voulez, chacun avec son propre style, et vous laisse envoyer une ligne vers n’importe quel tableau en l’écrivant.
+
+### L’essentiel
+
+- **Tableaux et dossiers.** Donnez à un projet, à un client ou à un voyage son propre tableau, et regroupez vos tableaux dans des dossiers, sur autant de niveaux que vous voulez. Chaque espace garde son tableau principal, **Travail** ou **Perso**, où se trouvent déjà toutes vos notes : tant que vous ne créez pas de tableau, seul le bouton **Tableaux** est nouveau. Le bouton **Tableaux**, à gauche de **Tout · Travail · Perso** (ou **Ctrl+Maj+B**), ouvre l’arbre ; un chemin au-dessus des notes indique où vous êtes, avec **‹ Retour**. Voir [Tableaux et dossiers](boards-and-folders.md).
+- **Déplacer des notes d’un tableau à l’autre.** Glissez une note sur un tableau de l’arbre, maintenez-la sur le bouton **Tableaux** pour ouvrir l’arbre en chemin, ou choisissez **Déplacer vers un tableau…** dans son menu **⋯**. Faites glisser tableaux et dossiers pour les réordonner, et en supprimer un ne perd jamais de note : elles passent sur le tableau principal, et **Annuler** remet tout en place. Voir [Tableaux et dossiers](boards-and-folders.md).
+- **@tableau dans la ligne de saisie.** Tapez **@** et le nom d’un tableau pour y envoyer la ligne : « @site-web #acme » dans la note « acme » de Site web, « @site-web » seul dans une nouvelle note sur ce tableau. La liste montre chaque tableau avec son chemin, comme **#** pour les notes, et une **#note** cherche désormais d’abord sur le tableau où vous êtes. Voir [Tâches et idées](tasks-and-ideas.md).
+- **Un style pour chaque tableau.** Donnez à un tableau un fond bien à lui : choisissez **Ce tableau** en haut du panneau Style, ou **Personnaliser ce tableau…** dans le menu du tableau. D’un tableau à l’autre, le fond passe en fondu. Voir [Style et thèmes](style-and-themes.md).
+- **Savoir où tout se trouve.** La recherche trouve aussi les tableaux et les dossiers, et montre le tableau de chaque note ; Faire le tri regroupe les notes par tableau, celles du tableau ouvert d’abord ; les Archives indiquent d’où vient chaque note, et **Restaurer** l’y remet. Voir [Rechercher](search.md) et [Archives](archive.md).
+
+### Aussi
+
+- **Choisir une date et une heure sur un calendrier.** Dans le menu d’une tâche, cliquez sur son heure à côté de **Quand** pour ouvrir un mois : choisissez le jour, réglez l’heure en dessous, puis **Valider**. Voir [Heures et rappels](times-and-reminders.md).
+- **‹ Retour**, le chemin et « À trier » restent en haut pendant que vous faites défiler, et les notes s’estompent doucement en passant dessous, quel que soit le style du tableau. Voir [Tableaux et dossiers](boards-and-folders.md).
+- **L’ouverture au bord de l’écran** (**Ouvrir aussi quand la souris touche le bord droit**, ou gauche) se fait plus discrète. Elle laisse libres les coins du haut et du bas du bord, pour les boutons de vos fenêtres, les notifications et la barre des tâches. Elle ne se déclenche plus quand vous faites glisser une fenêtre contre ce bord pour que Windows l’y ancre, ni par-dessus un jeu, une vidéo ou une présentation en plein écran. Et **Attendre avant d’ouvrir** permet de demander ½ seconde ou 1 seconde au bord d’abord. Voir [Ancrée ou flottante](docked-and-floating.md).
+- Les nouvelles notes arrivent sur le tableau ouvert, depuis **Nouvelle note**, le clic droit sur le tableau, une ligne glissée ou un modèle.
+- La ligne Ensuite, les rappels, la carte du moment et le **Bilan du jour** couvrent toujours tout l’espace, quel que soit le tableau ouvert ; un rappel d’un autre tableau vous y emmène et propose de revenir.
+
 ## 1.2.2
 
 Dobo 1.2.2 rend votre propre image de fond plus facile à trouver, montre plus clairement ce que propose chaque fond, et s’en tient à ses propres dossiers.
@@ -8,7 +28,7 @@ Dobo 1.2.2 rend votre propre image de fond plus facile à trouver, montre plus c
 
 - **Importer une image.** La dernière vignette des fonds affiche désormais **Importer une image**, avec une icône d’import : cliquez dessus pour choisir une image à vous. Ensuite, la vignette montre votre image et affiche **Votre image**, et Dobo s’en souvient, même après un redémarrage. Voir [Style et thèmes](style-and-themes.md).
 - **Les choix d’un fond, réunis.** Ce que propose le fond choisi tient désormais dans un encadré juste sous les vignettes, qui porte son nom : **Papier · couleurs**, **Aquarelle · mélanges**, **Votre image**. Choisissez un autre fond et l’encadré change avec lui. Voir [Style et thèmes](style-and-themes.md).
-- **Dobo s’en tient à ses propres dossiers.** Vos images, les aperçus de liens et les fonds ne sont lus que dans le dossier de données de Dobo. Une image venue d’ailleurs (par exemple dans une sauvegarde faite sur un autre ordinateur) s’affiche comme un emplacement discret et n’est jamais chargée : Dobo ne contacte jamais un autre ordinateur de lui-même.
+- **Dobo s’en tient à ses propres dossiers.** Vos images, les aperçus de liens et les fonds ne sont lus que dans le dossier de données de Dobo. Une image venue d’ailleurs (par exemple dans une sauvegarde faite sur un autre ordinateur) s’affiche comme un emplacement discret et n’est jamais chargée : Dobo ne contacte jamais un autre ordinateur de lui-même.
 
 ## 1.2.1
 

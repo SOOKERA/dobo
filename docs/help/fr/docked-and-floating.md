@@ -12,7 +12,7 @@ Dobo se range au bord de l’écran et glisse d’une touche, ou reste sorti en 
 
 ### L’ouvrir à la souris
 
-**Ouvrir aussi quand la souris touche le bord droit** (ou gauche) : poussez le pointeur contre le bord un instant. Avec **D’abord un coup d’œil aux titres**, les titres de vos notes sortent comme des fiches : cliquez sur l’une d’elles pour ouvrir le panneau sur cette note, ou restez au bord pour tout ouvrir.
+**Ouvrir aussi quand la souris touche le bord droit** (ou gauche) : poussez le pointeur contre le bord un instant, ailleurs que dans ses coins du haut et du bas, laissés aux boutons de vos fenêtres, aux notifications et à la barre des tâches. **Attendre avant d’ouvrir** règle combien de temps : **Un instant** (par défaut), **½ seconde** ou **1 seconde**, pour qu’une souris qui passe ne l’ouvre pas. Il ne s’ouvre jamais pendant que vous faites glisser une fenêtre contre ce bord pour que Windows l’y ancre, ni par-dessus ce qui tourne en plein écran sur cet écran (un jeu, une vidéo, une présentation, un navigateur en F11). Un fichier ou une image glissés jusqu’au bord ouvrent toujours Dobo, pour que vous puissiez les déposer sur une note.
 
 ## Une fenêtre flottante
 

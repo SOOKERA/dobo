@@ -160,6 +160,20 @@ describe("which versions show", () => {
     expect(planAfterStart("1.1.0", "1.1.1", all)).toEqual({ kind: "show", entries: [all[1]], since: null });
   });
 
+  it("the next version's section, written before its release, shows nothing in the version running now", () => {
+    // (docs/help/whats-new.md may hold "## 1.3.0" while 1.2.2 runs: its own part, an update to it,
+    // and an update from an unknown version all leave it out until 1.3.0 runs.)
+    const next = [entry("1.3.0"), ...buildEntries(EN).filter((e) => e.version !== "1.3.0")];
+    for (const list of [next, bundled("en"), bundled("fr")]) {
+      expect(versions(ownSection(list, "1.2.2"))).toEqual(["1.2.2"]);
+      const plan = planAfterStart("1.2.1", "1.2.2", list);
+      expect(plan.kind === "show" && versions(plan.entries)).toEqual(["1.2.2"]);
+      const unknown = planAfterStart(UNKNOWN, "1.2.2", list);
+      expect(unknown.kind === "show" && versions(unknown.entries)).toEqual(["1.2.2"]);
+    }
+    expect(versions(ownSection(next, "1.3.0"))).toEqual(["1.3.0"]);
+  });
+
   it("first install, update from 1.1.x, update from an unknown version, already seen", () => {
     // A first install (nothing noted): nothing shows, the running version is noted.
     expect(planAfterStart(undefined, "1.2.0", all)).toEqual({ kind: "note" });

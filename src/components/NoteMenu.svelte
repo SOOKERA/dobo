@@ -17,6 +17,7 @@
   import { noteTitle } from "../lib/names";
   import { atPointer, type Point } from "../lib/rightclick.svelte";
   import { noteAsText } from "../lib/astext";
+  import { placeUi } from "../lib/placeUi.svelte";
 
   const papers: [Paper, "Plain" | "Ruled" | "Grid" | "Antique"][] = [
     ["plain", "Plain"],
@@ -198,6 +199,17 @@
       document.getElementById("capture")?.focus();
     }}><span>{t("Write into this note")}</span><Icon name="plus" size={14} /></button
   >
+  {#if !store.inboxIds.has(note.id) && store.hasBoards}
+    <!-- (The picker takes the menu's place.) -->
+    <button
+      class="item"
+      onclick={() => {
+        const r = menuEl.getBoundingClientRect();
+        placeUi.openPicker({ x: r.left, y: r.top }, { note: note.id });
+        onClose();
+      }}><span>{t("Move to board…")}</span><Icon name="board" size={14} /></button
+    >
+  {/if}
   <button
     class="item"
     onclick={() => {

@@ -17,8 +17,11 @@ Les rappels ne sonnent que si Dobo tourne. Fermer la fenêtre le laisse dans la 
 **Où est passée ma ligne ?**
 Une ligne sans **#note** va dans « À trier », le bandeau en haut du tableau. Cliquez dessus pour l’ouvrir.
 
+**Une note n’est plus sur le tableau.**
+Elle est peut-être sur un autre tableau : cherchez-la (**Ctrl+F**) et appuyez sur **Entrée** pour aller sur son tableau. Le chemin de son tableau s’affiche dans les résultats. Si elle reste introuvable, regardez dans les [Archives](archive.md). Voir [Tableaux et dossiers](boards-and-folders.md).
+
 **Comment ajouter quelque chose à une note existante ?**
-Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez la ligne avec **#** et le nom de la note dans la ligne de saisie.
+Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez la ligne avec **#** et le nom de la note dans la ligne de saisie (et **@** et le nom de son tableau, pour une note d’un autre tableau).
 
 **J’ai archivé une note. Comment la retrouver ?**
 Ouvrez les Archives (**Archives (2)** en bas à droite du tableau, ou le menu **?**) et cliquez sur **Restaurer**. Voir [Archives](archive.md).

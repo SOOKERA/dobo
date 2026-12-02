@@ -4,6 +4,7 @@
     { "accel": "Ctrl+Shift+S", "what": "style", "key": "S", "code": "KeyS", "ctrl": true, "shift": true },
     { "accel": "Ctrl+Shift+P", "what": "settings", "key": "P", "code": "KeyP", "ctrl": true, "shift": true },
     { "accel": "Ctrl+Comma", "what": "settings", "key": ",", "code": "Comma", "ctrl": true },
+    { "accel": "Ctrl+Shift+B", "what": "boards", "key": "B", "code": "KeyB", "ctrl": true, "shift": true },
     { "accel": "Ctrl+Z", "what": "undo", "key": "z", "code": "KeyZ", "ctrl": true },
     { "accel": "Ctrl+Y", "what": "undo", "key": "y", "code": "KeyY", "ctrl": true },
     { "accel": "Ctrl+Shift+Z", "what": "undo", "key": "Z", "code": "KeyZ", "ctrl": true, "shift": true },

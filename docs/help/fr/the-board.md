@@ -6,10 +6,11 @@ Vos notes sont posées sur le tableau, en colonnes, sous la ligne de saisie et l
 
 De haut en bas :
 
-- **L’en-tête** : **Tout · Travail · Perso**, le soleil/la lune (clair ou sombre), **Style**, **Nouvelle note**, **Faire le tri** (avec le nombre de lignes en attente), **Rechercher**, **Bilan du jour**, **Paramètres**, et les boutons de la fenêtre. Le menu **⋯** contient **Archives** et **Faire la visite**, et, dans une fenêtre étroite, les boutons qui ne tiennent pas.
+- **L’en-tête** : **Tableaux** (l’arbre de vos tableaux et dossiers), **Tout · Travail · Perso**, le soleil/la lune (clair ou sombre), **Style**, **Nouvelle note**, **Faire le tri** (avec le nombre de lignes en attente), **Rechercher**, **Bilan du jour**, **Paramètres**, et les boutons de la fenêtre. Le menu **⋯** contient **Archives** et **Faire la visite**, et, dans une fenêtre étroite, les boutons qui ne tiennent pas.
 - **La ligne de saisie**, où vous écrivez, avec une ligne d’aide dessous (et l’horloge).
 - **La ligne Ensuite** : vos prochaines tâches à heure fixe.
-- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
+- **Le chemin**, dès que vous avez ouvert un autre tableau que le tableau principal : où vous êtes (**Travail › Clients › Site web**), avec **‹ Retour** (voir [Tableaux et dossiers](boards-and-folders.md)). Il reste en haut pendant que vous faites défiler, avec « À trier » dessous.
+- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
 - **Vos notes**, en colonnes. Pendant que vous portez une ligne, une carte en pointillés, **+ Nouvelle note**, attend au bout : déposez-y la ligne pour en faire une nouvelle note au bout, ou sur un coin vide pour la créer juste là (voir [Tâches et idées](tasks-and-ideas.md)).
 - En bas à droite, **Archives (2)** tant que des notes sont archivées (son icône seule, avec le nombre dessus, dans une fenêtre étroite), puis **A A A** (taille des notes) et **?** (aide et visite rapide).
 
@@ -34,6 +35,7 @@ Les colonnes restent en place quand une note grandit ou rétrécit. Une nouvelle
 
 - **Couleur** : la palette **Douces** ou **Vives**, dix couleurs chacune, plus **Sur mesure**. Clic droit sur une couleur (ou **Modifier**) pour la changer et lui donner un nom.
 - **Espace** : **Travail** ou **Perso**.
+- **Déplacer vers un tableau…** (quand vous avez des tableaux) : la met sur un autre tableau, choisi dans une liste avec leur chemin (voir [Tableaux et dossiers](boards-and-folders.md)).
 - **Papier** : **Uni**, **Ligné**, **Quadrillé** ou **Ancien**.
 - **Écrire dans cette note** : la ligne de saisie affiche « Dans Courses » et écrit là jusqu’à ce que vous cliquiez sur son **×** (**Revenir à « À trier »**).
 - **Élargir** / **Largeur normale**, **Plier sur son titre** / **Déplier**.
@@ -52,9 +54,13 @@ Les colonnes restent en place quand une note grandit ou rétrécit. Une nouvelle
 - **Créez les vôtres** : **Enregistrer comme modèle** dans le menu **⋯** de n’importe quelle note. Vos modèles suivent ceux de Dobo dans la fenêtre Nouvelle note.
 - Ou écrivez une ligne avec **#** et un nouveau nom : « Réserver les billets #vacances » crée la note « vacances » quand aucune ne correspond.
 
+Une nouvelle note arrive sur le tableau ouvert. Quand un dossier est ouvert, elle va sur le tableau principal de l’espace, et un message le dit (voir [Tableaux et dossiers](boards-and-folders.md)).
+
 ## Travail et Perso
 
 Chaque note appartient à un espace, **Travail** ou **Perso**, et chaque espace a son propre « À trier ». **Tout · Travail · Perso** dans l’en-tête choisit ce que montre le tableau. Les nouvelles lignes vont dans l’espace affiché (dans Travail quand **Tout** est affiché).
+
+Chaque espace a son tableau principal, qui porte son nom, et peut avoir ses propres tableaux et dossiers : voir [Tableaux et dossiers](boards-and-folders.md).
 
 Pour changer selon l’heure, activez **Paramètres › Heures de travail › Passer de Travail à Perso selon l’heure**, et choisissez les jours et les heures (de 09:00 à 19:00 au départ). Les heures peuvent passer minuit, comme de 22:00 à 06:00 : elles finissent le lendemain matin et comptent pour le jour où elles commencent, donc samedi 02:00 fait encore partie de la nuit de vendredi. Les rappels de l’autre espace sonnent toujours : le tableau y passe le temps de ce rappel et propose d’y revenir. Vous pouvez toujours changer à la main.
 

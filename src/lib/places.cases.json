@@ -1,0 +1,1072 @@
+{
+  "about": "A tree of boards and folders (with places a newer Dobo might make: a 'smart' one, a board inside a board, and one of the other space left in a folder by a damaged file) and what deleting each place leaves: [id, parent_id, name, sort] of every other place, and the ids of the places changed. Then `names`: what may be made, renamed or moved where on that tree (`ok`); and `tidy`: small trees [id, space, kind, parent_id, name] and what the start's tidy leaves [id, parent_id, name]. Checked by both src/lib/places.test.ts and src-tauri/src/places.rs, so the two can't drift apart.",
+  "places": [
+    {
+      "id": 1,
+      "space": "work",
+      "kind": "board",
+      "parent_id": null,
+      "name": "Workshops",
+      "sort": 0
+    },
+    {
+      "id": 2,
+      "space": "work",
+      "kind": "folder",
+      "parent_id": null,
+      "name": "Admin",
+      "sort": 0
+    },
+    {
+      "id": 3,
+      "space": "work",
+      "kind": "folder",
+      "parent_id": null,
+      "name": "Clients",
+      "sort": 1
+    },
+    {
+      "id": 4,
+      "space": "work",
+      "kind": "folder",
+      "parent_id": null,
+      "name": "Zeta",
+      "sort": 2
+    },
+    {
+      "id": 5,
+      "space": "work",
+      "kind": "board",
+      "parent_id": 3,
+      "name": "Beta Studio",
+      "sort": 0
+    },
+    {
+      "id": 6,
+      "space": "work",
+      "kind": "board",
+      "parent_id": 3,
+      "name": "workshops",
+      "sort": 1
+    },
+    {
+      "id": 7,
+      "space": "work",
+      "kind": "folder",
+      "parent_id": 3,
+      "name": "Acme",
+      "sort": 0
+    },
+    {
+      "id": 8,
+      "space": "work",
+      "kind": "folder",
+      "parent_id": 3,
+      "name": "ADMIN",
+      "sort": 1
+    },
+    {
+      "id": 9,
+      "space": "work",
+      "kind": "board",
+      "parent_id": 7,
+      "name": "Website",
+      "sort": 0
+    },
+    {
+      "id": 10,
+      "space": "work",
+      "kind": "smart",
+      "parent_id": 3,
+      "name": "due",
+      "sort": 7
+    },
+    {
+      "id": 11,
+      "space": "personal",
+      "kind": "board",
+      "parent_id": null,
+      "name": "Trip",
+      "sort": 0
+    },
+    {
+      "id": 12,
+      "space": "personal",
+      "kind": "folder",
+      "parent_id": null,
+      "name": "Home",
+      "sort": 0
+    },
+    {
+      "id": 13,
+      "space": "work",
+      "kind": "board",
+      "parent_id": 9,
+      "name": "Pages",
+      "sort": 0
+    },
+    {
+      "id": 14,
+      "space": "personal",
+      "kind": "board",
+      "parent_id": 3,
+      "name": "Trip",
+      "sort": 3
+    }
+  ],
+  "cases": [
+    {
+      "delete": 3,
+      "after": [
+        [
+          1,
+          null,
+          "Workshops",
+          0
+        ],
+        [
+          2,
+          null,
+          "Admin",
+          0
+        ],
+        [
+          4,
+          null,
+          "Zeta",
+          3
+        ],
+        [
+          5,
+          null,
+          "Beta Studio",
+          1
+        ],
+        [
+          6,
+          null,
+          "workshops (2)",
+          2
+        ],
+        [
+          7,
+          null,
+          "Acme",
+          1
+        ],
+        [
+          8,
+          null,
+          "ADMIN (2)",
+          2
+        ],
+        [
+          9,
+          7,
+          "Website",
+          0
+        ],
+        [
+          10,
+          null,
+          "due",
+          7
+        ],
+        [
+          11,
+          null,
+          "Trip",
+          0
+        ],
+        [
+          12,
+          null,
+          "Home",
+          0
+        ],
+        [
+          13,
+          9,
+          "Pages",
+          0
+        ],
+        [
+          14,
+          null,
+          "Trip (2)",
+          3
+        ]
+      ],
+      "moved": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        10,
+        14
+      ]
+    },
+    {
+      "delete": 7,
+      "after": [
+        [
+          1,
+          null,
+          "Workshops",
+          0
+        ],
+        [
+          2,
+          null,
+          "Admin",
+          0
+        ],
+        [
+          3,
+          null,
+          "Clients",
+          1
+        ],
+        [
+          4,
+          null,
+          "Zeta",
+          2
+        ],
+        [
+          5,
+          3,
+          "Beta Studio",
+          0
+        ],
+        [
+          6,
+          3,
+          "workshops",
+          1
+        ],
+        [
+          8,
+          3,
+          "ADMIN",
+          0
+        ],
+        [
+          9,
+          3,
+          "Website",
+          2
+        ],
+        [
+          10,
+          3,
+          "due",
+          7
+        ],
+        [
+          11,
+          null,
+          "Trip",
+          0
+        ],
+        [
+          12,
+          null,
+          "Home",
+          0
+        ],
+        [
+          13,
+          9,
+          "Pages",
+          0
+        ],
+        [
+          14,
+          3,
+          "Trip",
+          3
+        ]
+      ],
+      "moved": [
+        8,
+        9
+      ]
+    },
+    {
+      "delete": 5,
+      "after": [
+        [
+          1,
+          null,
+          "Workshops",
+          0
+        ],
+        [
+          2,
+          null,
+          "Admin",
+          0
+        ],
+        [
+          3,
+          null,
+          "Clients",
+          1
+        ],
+        [
+          4,
+          null,
+          "Zeta",
+          2
+        ],
+        [
+          6,
+          3,
+          "workshops",
+          1
+        ],
+        [
+          7,
+          3,
+          "Acme",
+          0
+        ],
+        [
+          8,
+          3,
+          "ADMIN",
+          1
+        ],
+        [
+          9,
+          7,
+          "Website",
+          0
+        ],
+        [
+          10,
+          3,
+          "due",
+          7
+        ],
+        [
+          11,
+          null,
+          "Trip",
+          0
+        ],
+        [
+          12,
+          null,
+          "Home",
+          0
+        ],
+        [
+          13,
+          9,
+          "Pages",
+          0
+        ],
+        [
+          14,
+          3,
+          "Trip",
+          3
+        ]
+      ],
+      "moved": []
+    },
+    {
+      "delete": 12,
+      "after": [
+        [
+          1,
+          null,
+          "Workshops",
+          0
+        ],
+        [
+          2,
+          null,
+          "Admin",
+          0
+        ],
+        [
+          3,
+          null,
+          "Clients",
+          1
+        ],
+        [
+          4,
+          null,
+          "Zeta",
+          2
+        ],
+        [
+          5,
+          3,
+          "Beta Studio",
+          0
+        ],
+        [
+          6,
+          3,
+          "workshops",
+          1
+        ],
+        [
+          7,
+          3,
+          "Acme",
+          0
+        ],
+        [
+          8,
+          3,
+          "ADMIN",
+          1
+        ],
+        [
+          9,
+          7,
+          "Website",
+          0
+        ],
+        [
+          10,
+          3,
+          "due",
+          7
+        ],
+        [
+          11,
+          null,
+          "Trip",
+          0
+        ],
+        [
+          13,
+          9,
+          "Pages",
+          0
+        ],
+        [
+          14,
+          3,
+          "Trip",
+          3
+        ]
+      ],
+      "moved": []
+    },
+    {
+      "delete": 9,
+      "after": [
+        [
+          1,
+          null,
+          "Workshops",
+          0
+        ],
+        [
+          2,
+          null,
+          "Admin",
+          0
+        ],
+        [
+          3,
+          null,
+          "Clients",
+          1
+        ],
+        [
+          4,
+          null,
+          "Zeta",
+          2
+        ],
+        [
+          5,
+          3,
+          "Beta Studio",
+          0
+        ],
+        [
+          6,
+          3,
+          "workshops",
+          1
+        ],
+        [
+          7,
+          3,
+          "Acme",
+          0
+        ],
+        [
+          8,
+          3,
+          "ADMIN",
+          1
+        ],
+        [
+          10,
+          3,
+          "due",
+          7
+        ],
+        [
+          11,
+          null,
+          "Trip",
+          0
+        ],
+        [
+          12,
+          null,
+          "Home",
+          0
+        ],
+        [
+          13,
+          7,
+          "Pages",
+          0
+        ],
+        [
+          14,
+          3,
+          "Trip",
+          3
+        ]
+      ],
+      "moved": [
+        13
+      ]
+    }
+  ],
+  "names": [
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "  workshops  ",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "Clients ",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "work",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "TRAVAIL",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "personal",
+      "parent": null,
+      "name": "Perso",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "personal",
+      "parent": null,
+      "name": "Work",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 3,
+      "name": "Work",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 3,
+      "name": "DUE",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 3,
+      "name": "Website",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 9,
+      "name": "X",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 12,
+      "name": "X",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": 99,
+      "name": "X",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "   ",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "personal",
+      "parent": null,
+      "name": "Workshops",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "ok": false
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "ok": true
+    },
+    {
+      "do": "create",
+      "space": "work",
+      "parent": null,
+      "name": "Écoles",
+      "ok": true
+    },
+    {
+      "do": "rename",
+      "id": 5,
+      "name": "beta studio",
+      "ok": true
+    },
+    {
+      "do": "rename",
+      "id": 5,
+      "name": "Acme",
+      "ok": false
+    },
+    {
+      "do": "rename",
+      "id": 5,
+      "name": "due",
+      "ok": false
+    },
+    {
+      "do": "rename",
+      "id": 7,
+      "name": "website",
+      "ok": true
+    },
+    {
+      "do": "rename",
+      "id": 1,
+      "name": "Work",
+      "ok": false
+    },
+    {
+      "do": "rename",
+      "id": 1,
+      "name": "",
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 7,
+      "parent": null,
+      "ok": true
+    },
+    {
+      "do": "move",
+      "id": 8,
+      "parent": null,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 3,
+      "parent": 7,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 3,
+      "parent": 3,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 9,
+      "parent": 12,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 9,
+      "parent": 5,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 6,
+      "parent": null,
+      "ok": false
+    },
+    {
+      "do": "move",
+      "id": 9,
+      "parent": 2,
+      "ok": true
+    },
+    {
+      "do": "move",
+      "id": 2,
+      "parent": 4,
+      "ok": true
+    }
+  ],
+  "tidy": [
+    {
+      "places": [
+        [
+          1,
+          "work",
+          "folder",
+          3,
+          "Loop A"
+        ],
+        [
+          2,
+          "work",
+          "folder",
+          1,
+          "Loop B"
+        ],
+        [
+          3,
+          "work",
+          "folder",
+          2,
+          "Loop C"
+        ],
+        [
+          4,
+          "work",
+          "board",
+          99,
+          "loop a"
+        ],
+        [
+          5,
+          "work",
+          "board",
+          null,
+          "Top"
+        ],
+        [
+          6,
+          "personal",
+          "board",
+          1,
+          "Top"
+        ],
+        [
+          7,
+          "work",
+          "board",
+          6,
+          "Inside"
+        ],
+        [
+          8,
+          "work",
+          "smart",
+          null,
+          "x"
+        ],
+        [
+          9,
+          "work",
+          "board",
+          8,
+          "y"
+        ],
+        [
+          10,
+          "work",
+          "board",
+          null,
+          "Inside"
+        ]
+      ],
+      "after": [
+        [
+          1,
+          null,
+          "Loop A (2)"
+        ],
+        [
+          2,
+          1,
+          "Loop B"
+        ],
+        [
+          3,
+          2,
+          "Loop C"
+        ],
+        [
+          4,
+          null,
+          "loop a"
+        ],
+        [
+          5,
+          null,
+          "Top"
+        ],
+        [
+          6,
+          null,
+          "Top"
+        ],
+        [
+          7,
+          null,
+          "Inside (2)"
+        ],
+        [
+          8,
+          null,
+          "x"
+        ],
+        [
+          9,
+          8,
+          "y"
+        ],
+        [
+          10,
+          null,
+          "Inside"
+        ]
+      ]
+    },
+    {
+      "places": [
+        [
+          1,
+          "work",
+          "board",
+          null,
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ],
+        [
+          2,
+          "work",
+          "board",
+          null,
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ],
+        [
+          3,
+          "work",
+          "folder",
+          null,
+          "F"
+        ],
+        [
+          4,
+          "work",
+          "board",
+          3,
+          "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+        ]
+      ],
+      "after": [
+        [
+          1,
+          null,
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz (2)"
+        ],
+        [
+          2,
+          null,
+          "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ],
+        [
+          3,
+          null,
+          "F"
+        ],
+        [
+          4,
+          3,
+          "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+        ]
+      ]
+    },
+    {
+      "places": [
+        [
+          1,
+          "work",
+          "folder",
+          2,
+          "A"
+        ],
+        [
+          2,
+          "work",
+          "folder",
+          1,
+          "B"
+        ],
+        [
+          3,
+          "work",
+          "folder",
+          4,
+          "C"
+        ],
+        [
+          4,
+          "work",
+          "folder",
+          3,
+          "D"
+        ],
+        [
+          5,
+          "work",
+          "board",
+          4,
+          "E"
+        ]
+      ],
+      "after": [
+        [
+          1,
+          null,
+          "A"
+        ],
+        [
+          2,
+          1,
+          "B"
+        ],
+        [
+          3,
+          null,
+          "C"
+        ],
+        [
+          4,
+          3,
+          "D"
+        ],
+        [
+          5,
+          4,
+          "E"
+        ]
+      ]
+    },
+    {
+      "places": [
+        [
+          1,
+          "work",
+          "board",
+          99,
+          "Work"
+        ],
+        [
+          2,
+          "personal",
+          "folder",
+          99,
+          "perso"
+        ],
+        [
+          3,
+          "work",
+          "folder",
+          null,
+          "F"
+        ],
+        [
+          4,
+          "work",
+          "board",
+          3,
+          "travail"
+        ]
+      ],
+      "after": [
+        [
+          1,
+          null,
+          "Work (2)"
+        ],
+        [
+          2,
+          null,
+          "perso (2)"
+        ],
+        [
+          3,
+          null,
+          "F"
+        ],
+        [
+          4,
+          3,
+          "travail"
+        ]
+      ]
+    }
+  ]
+}

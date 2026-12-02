@@ -33,6 +33,8 @@
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   {:else if name === "plus"}
     <path d="M12 5v14M5 12h14" />
+  {:else if name === "calendar"}
+    <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4" />
   {:else if name === "clock"}
     <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
   {:else if name === "flip"}
@@ -109,5 +111,20 @@
     <path d="M10.5 3.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" /><path d="M18 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   {:else if name === "flag"}
     <path d="M5.5 21V4" /><path d="M5.5 4.5c4-2 6.5 1.8 13 .3v8.4c-6.5 1.5-9-2.3-13-.3" />
+  {:else if name === "boards"}
+    <!-- Boards and folders: a folder with what it holds branching off it. -->
+    <rect x="3.5" y="3.5" width="7.5" height="5.5" rx="1.4" /><path d="M7.2 9v7.6a2 2 0 0 0 2 2h3.6" /><path d="M7.2 12.8h5.6" /><rect x="12.8" y="10.6" width="7.7" height="4.4" rx="1.3" /><rect x="12.8" y="16.4" width="7.7" height="4.4" rx="1.3" />
+  {:else if name === "board"}
+    <!-- A board: notes in columns. -->
+    <rect x="3.5" y="3.5" width="17" height="17" rx="3" /><rect x="7.3" y="7.3" width="3.9" height="4.2" rx="0.9" fill="currentColor" stroke="none" /><rect x="12.8" y="7.3" width="3.9" height="6.6" rx="0.9" fill="currentColor" stroke="none" /><rect x="7.3" y="13.1" width="3.9" height="3.6" rx="0.9" fill="currentColor" stroke="none" />
+  {:else if name.startsWith("folder")}
+    <path d="M3.5 7.3a1.8 1.8 0 0 1 1.8-1.8h3.9l2.1 2.3h7.4a1.8 1.8 0 0 1 1.8 1.8v8.1a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8z" />
+    {#if name === "folder-boards"}
+      <rect x="9" y="11.2" width="2.7" height="3" rx="0.6" fill="currentColor" stroke="none" /><rect x="12.3" y="11.2" width="2.7" height="4.8" rx="0.6" fill="currentColor" stroke="none" />
+    {:else if name === "folder-folders"}
+      <path d="M9.2 12.3h2l.8.8h2.8v3.4H9.2z" stroke-width="1.4" />
+    {:else if name === "folder-both"}
+      <rect x="7.4" y="11.2" width="2.5" height="2.9" rx="0.6" fill="currentColor" stroke="none" /><rect x="10.4" y="11.2" width="2.5" height="4.6" rx="0.6" fill="currentColor" stroke="none" /><path d="M14 12.3h1.4l.7.7h1.4v2.8H14z" stroke-width="1.3" />
+    {/if}
   {/if}
 </svg>

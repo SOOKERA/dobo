@@ -8,7 +8,7 @@
 /** Other words for each section (by its title), lower case, accents optional. */
 export const SYNONYMS: Record<string, string[]> = {
   appearance: ["dark", "light", "theme", "night", "day mode", "dark mode", "colour", "color", "black", "sombre", "clair", "nuit", "jour", "theme", "apparence", "mode sombre", "mode clair", "couleur", "noir", "language", "langue", "francais", "french", "english", "anglais", "lang"],
-  window: ["width", "wide", "narrow", "dock", "docked", "floating", "float", "on top", "always on top", "edge", "side", "left", "right", "peek", "panel", "fenetre", "largeur", "bord", "cote", "flottant", "ancre", "au-dessus", "premier plan", "panneau", "gauche", "droite"],
+  window: ["width", "wide", "narrow", "dock", "docked", "floating", "float", "on top", "always on top", "edge", "side", "left", "right", "peek", "panel", "wait", "delay", "timer", "fenetre", "largeur", "bord", "cote", "flottant", "ancre", "au-dessus", "premier plan", "panneau", "gauche", "droite", "attendre", "delai", "minuterie"],
   notes: ["size", "zoom", "bigger", "smaller", "small", "normal", "large", "compact", "comfortable", "text", "font", "date", "dates", "smart", "taille", "police", "texte", "plus grand", "petite", "petites", "normale", "normales", "grande", "grandes", "compacte", "compactes", "confortable", "confortables", "date"],
   archive: ["archive", "archived", "archives", "archiver", "archivee", "archivees", "archive note", "put away", "hidden notes", "old notes", "deleted notes", "trash", "bin", "notes rangees", "ranger", "anciennes notes", "notes cachees", "corbeille"],
   "my day": ["day", "morning", "evening", "night", "start", "end", "bedtime", "journee", "matin", "soir", "debut", "fin", "ma journee"],

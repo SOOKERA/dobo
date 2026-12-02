@@ -23,9 +23,12 @@
   import { swatchOf } from "../lib/palette";
   import { toastAbove } from "../lib/toastroom.svelte";
   import { look } from "../lib/look.svelte";
-  import type { Item, Kind, Note } from "../lib/types";
+  import type { Item, Kind, Note, Space } from "../lib/types";
   import { keysText, t } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
+  import { flatTree, pathParts } from "../lib/places";
+  import { noteLanding } from "../lib/placeEdit";
+  import PathText from "./places/PathText.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -62,7 +65,40 @@
   /** Same word, give or take an ending ("hangar" and "hangars"). */
   const same = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= 2);
 
-  let notes = $derived(store.notes.filter((n) => !n.archived && !store.inboxIds.has(n.id) && (store.view === "all" || n.space === store.view)));
+  let live = $derived(store.notes.filter((n) => !n.archived && !store.inboxIds.has(n.id) && (store.view === "all" || n.space === store.view)));
+  /** The notes it can go into, by board while the space has boards: the open board's first (a
+   * folder open: the boards inside it), then the others in the tree's order, the main board
+   * first; each board's path over its notes. Without boards, one list, as before. */
+  let groups = $derived.by((): { key: string; path: string[]; notes: Note[] }[] => {
+    if (!store.hasBoards) return [{ key: "all", path: [], notes: live }];
+    const spaces: Space[] = store.view === "all" ? [store.space, store.space === "work" ? "personal" : "work"] : [store.view];
+    const boards = spaces.flatMap((space) => [
+      { space, board: null as number | null },
+      ...flatTree(store.places, space)
+        .filter((r) => r.place.kind === "board" && store.shown.has(r.place.id))
+        .map((r) => ({ space, board: r.place.id as number | null })),
+    ]);
+    const open = store.openPlace;
+    const inside = open?.kind === "folder" ? new Set(store.inside(open.id).map((p) => p.id)) : null;
+    const here = (b: { space: Space; board: number | null }) =>
+      !open ? b.board == null && (store.view === "all" || b.space === store.view) : open.kind === "board" ? b.board === open.id : b.board != null && !!inside?.has(b.board);
+    return [...boards.filter(here), ...boards.filter((b) => !here(b))]
+      .map((b) => ({
+        key: `${b.space}:${b.board ?? "main"}`,
+        path: pathParts(store.places, b.board, b.space),
+        notes: live.filter((n) => n.space === b.space && store.noteBoard(n) === b.board),
+      }))
+      .filter((g) => g.notes.length);
+  });
+  let notes = $derived(groups.flatMap((g) => g.notes));
+  /** Where "+ New note" makes its note (the board open; a folder open: the main board): its chip
+   * sits with that board's notes, or on its own under that board's path. */
+  let landing = $derived.by(() => {
+    if (!store.hasBoards) return { key: "all", path: [] as string[] };
+    const l = noteLanding(store.openPlace, store.space);
+    return { key: `${l.space}:${l.board ?? "main"}`, path: pathParts(store.places, l.board, l.space) };
+  });
+  let addAlone = $derived(!groups.some((g) => g.key === landing.key));
 
   // Each text's words worked out once (the same lines come back card after card), and each
   // note's words with how often they come, gathered in one pass over the lines.
@@ -319,19 +355,31 @@
             {#if suggestion}<span class="hint" transition:fadeQuick={{ duration: 180 }}>{t("Suggested: {note}, it mentions {word}", { note: noteTitle(suggestion.note), word: suggestion.word })}</span>{/if}
           </div>
           <div class="notes">
-            {#each notes as n, k (n.id)}
-              <!-- (The note's own paper; in dark mode its dark one, so the light ink stays readable on it.) -->
-              {@const sw = swatchOf(n, store.custom)[look.dark ? "dark" : "light"]}
-              <button class="note" class:on={noteId === n.id && !naming} aria-pressed={noteId === n.id && !naming} style:--tint={sw.bg} onclick={() => ((noteId = n.id), (naming = false), (place = 0))}>
-                {#if k < 9}<span class="num">{k + 1}</span>{/if}
-                <span class="ndot" style:background={sw.dot}></span>{noteTitle(n)}
-              </button>
+            {#each groups as g, gi (g.key)}
+              <!-- (With boards: each board's path over its notes.) -->
+              {#if g.path.length}<span class="group" class:first={gi === 0}><PathText parts={g.path} /></span>{/if}
+              {#each g.notes as n (n.id)}
+                <!-- (The note's own paper; in dark mode its dark one, so the light ink stays readable on it.) -->
+                {@const sw = swatchOf(n, store.custom)[look.dark ? "dark" : "light"]}
+                {@const k = notes.indexOf(n)}
+                <button class="note" class:on={noteId === n.id && !naming} aria-pressed={noteId === n.id && !naming} style:--tint={sw.bg} onclick={() => ((noteId = n.id), (naming = false), (place = 0))}>
+                  {#if k < 9}<span class="num">{k + 1}</span>{/if}
+                  <span class="ndot" style:background={sw.dot}></span>{noteTitle(n)}
+                </button>
+              {/each}
+              {#if g.key === landing.key}{@render add()}{/if}
             {/each}
-            {#if naming}
-              <input class="new-name" in:fadeQuick={{ duration: 180 }} bind:value={newName} placeholder={t("New note’s name")} aria-label={t("New note’s name")} />
-            {:else}
-              <button class="note add" in:fadeQuick={{ duration: 180 }} onclick={() => (naming = true)}>+ {t("New note")}</button>
+            {#if addAlone}
+              {#if landing.path.length}<span class="group" class:first={!groups.length}><PathText parts={landing.path} /></span>{/if}
+              {@render add()}
             {/if}
+            {#snippet add()}
+              {#if naming}
+                <input class="new-name" in:fadeQuick={{ duration: 180 }} bind:value={newName} placeholder={t("New note’s name")} aria-label={t("New note’s name")} />
+              {:else}
+                <button class="note add" in:fadeQuick={{ duration: 180 }} onclick={() => (naming = true)}>+ {t("New note")}</button>
+              {/if}
+            {/snippet}
           </div>
         </div>
 
@@ -672,6 +720,18 @@
     font-size: var(--t-md);
     color: var(--ink);
     cursor: pointer;
+  }
+  /* A board's path over its notes: quiet, on its own line, close to the notes it names. */
+  .group {
+    flex: 0 0 100%;
+    display: flex;
+    min-width: 0;
+    margin: var(--s2) 0 -2px 2px;
+    font-size: var(--t-xs);
+    color: var(--muted);
+  }
+  .group.first {
+    margin-top: 0;
   }
   .note.on {
     border: 2px solid var(--ink);

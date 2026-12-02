@@ -47,7 +47,7 @@ Refaites-la quand vous voulez : **Faire la visite** dans le menu **?** (ou **F1
 
 ## Vos premières lignes
 
-Cliquez dans la ligne de saisie en haut (elle est prête dès que Dobo s’ouvre), écrivez, puis **Entrée** pour une tâche ou **Maj+Entrée** pour une idée. Sans **#note**, la ligne arrive dans « À trier ». Voir [Tâches et idées](tasks-and-ideas.md) et [À trier et dépôt rapide](inbox-and-dump.md).
+Cliquez dans la ligne de saisie en haut (elle est prête dès que Dobo s’ouvre), écrivez, puis **Entrée** pour une tâche ou **Maj+Entrée** pour une idée. Sans **#note**, la ligne arrive dans « À trier ». Voir [Tâches et idées](tasks-and-ideas.md) et [À trier et dépôt rapide](inbox-and-dump.md). Quand un seul tableau ne suffit plus, voir [Tableaux et dossiers](boards-and-folders.md).
 
 ## L’aide dans Dobo
 

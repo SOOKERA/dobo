@@ -28,6 +28,35 @@ export interface Note {
   archived_at?: number | null;
   /** Its done tasks show after the open ones (else where they are: the default). */
   done_last?: boolean;
+  /** The board it is on (a `Place`); null: its space's main board. Kept while archived. */
+  board_id?: number | null;
+}
+
+export type PlaceKind = "board" | "folder";
+
+/** A board (it holds notes) or a folder (it holds boards and folders, never notes), in a space
+ * (src-tauri/src/places.rs). A space's main board isn't one: a note whose `board_id` is null is
+ * on it. */
+export interface Place {
+  id: number;
+  /** Always its folder's. */
+  space: Space;
+  kind: PlaceKind;
+  /** The folder it is in (null: its space's top level). */
+  parent_id: number | null;
+  name: string;
+  /** Its order among its siblings of its own kind (a folder shows its boards first, then its
+   * folders, each by this). */
+  sort: number;
+  created_at: number;
+}
+
+/** What deleting a place changed, for its Undo (places.rs `Deleted`): the place as it was, the
+ * other places it changed as they were, the notes it held (now on the main board). */
+export interface DeletedPlace {
+  place: Place;
+  moved: Place[];
+  notes: number[];
 }
 
 export type Paper = "plain" | "ruled" | "grid" | "antique";
@@ -141,6 +170,8 @@ export interface Everything {
   settings: Record<string, unknown>;
   /** Repeating tasks' history (older previews' saved boards have none). */
   done_log?: Done[];
+  /** Boards and folders (older previews' saved boards have none). */
+  places?: Place[];
 }
 
 export interface WindowInfo {

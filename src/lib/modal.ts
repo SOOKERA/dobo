@@ -10,6 +10,8 @@
 //   line takes it; when it was nowhere (the board's own keys), it goes back to nowhere.
 // Views beside the board (the Style panel) use it with `trap: false`: they take the keyboard and
 // give it back, and Tab may go on to the board.
+import { ROOM, fixedRoom, topRoom } from "./boardTop";
+import { roomUnder, untouched, zoomOf } from "./cardPlace";
 
 export interface ModalOpts {
   /** What takes the keyboard on open: a selector inside the view, "self" (the view itself, with
@@ -221,23 +223,32 @@ export function closeOnLeave(node: HTMLElement, close: () => void) {
  * with doesn't change; the board's zoom scales it.) */
 export function keepInView(node: HTMLElement, _grows?: unknown) {
   const check = () => {
-    const sc = node.closest<HTMLElement>(".scroll");
+    const sc = node.closest<HTMLElement>(ROOM);
     const host = node.offsetParent as HTMLElement | null;
-    if (!sc || !host || !node.isConnected) return;
+    // (A line in the Inbox at the top that stays: nothing scrolls there; it was made to fit, and
+    // what grows in it scrolls inside it: rightclick `atPointer`.)
+    if (!sc || !host || !node.isConnected || fixedRoom(sc)) return;
     const box = sc.getBoundingClientRect();
     const h = host.getBoundingClientRect();
-    const z = host.offsetHeight ? h.height / host.offsetHeight : 1;
+    const z = zoomOf(host, h);
     const top = h.top + node.offsetTop * z;
     const bottom = top + node.offsetHeight * z;
-    const by = Math.min(bottom - (box.bottom - 16), top - box.top - 12);
+    const by = Math.min(bottom - (box.bottom - 16), top - box.top - topRoom(sc, 12));
+    if (by > 0) roomUnder(sc, node, by);
     if (by > 0) sc.scrollBy({ top: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const frame = requestAnimationFrame(check);
-  let later = 0;
+  // (Once more when it has settled in: what is around it may still have moved a few px. Not if
+  // the board was scrolled by hand meanwhile: it never pulls it back.)
+  const again = (ms: number) => {
+    const left = untouched(node.closest<HTMLElement>(ROOM));
+    return window.setTimeout(() => left() && check(), ms);
+  };
+  let later = again(320);
   return {
     update() {
       clearTimeout(later);
-      later = window.setTimeout(check, 300);
+      later = again(300);
     },
     destroy() {
       cancelAnimationFrame(frame);

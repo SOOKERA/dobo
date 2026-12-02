@@ -8,6 +8,7 @@
   import Icon from "./Icon.svelte";
   import ItemMenu from "./ItemMenu.svelte";
   import RepeatHistory from "./RepeatHistory.svelte";
+  import WhenCalendar from "./WhenCalendar.svelte";
   import ItemRow from "./ItemRow.svelte";
   import LinkCard from "./LinkCard.svelte";
   import FileCard from "./FileCard.svelte";
@@ -33,22 +34,26 @@
   let editing = $state(false);
   let draft = $state("");
   let menuOpen = $state(false);
-  /** A repeating task's History card, opened from its menu (in the menu's place). */
-  let historyOpen = $state(false);
+  /** A card opened from its menu, in the menu's place: a repeating task's History, or the When
+   * calendar that picks its date and time. */
+  let cardOpen = $state<"history" | "calendar" | null>(null);
   /** Where its menu was right-clicked open (null: under its ⋯). */
   let menuAt = $state.raw<Point | null>(null);
-  // The menu and its History take each other's place (History…, Back): the one leaving steps
-  // aside, then the other comes in (motion `popSwap`, read as each starts: 1 on to History, -1
-  // back). Before, the keyboard goes to the ⋯, so either one closing gives it back there, never to
-  // the entry line.
+  // The menu and its History or its calendar take each other's place (History…, the calendar
+  // button, Back): the one leaving steps aside, then the other comes in (motion `popSwap`, read
+  // as each starts: 1 on to the card, -1 back). Before, the keyboard goes to the ⋯, so either one
+  // closing gives it back there, never to the entry line.
   let swapDir = 0;
   const swapping = () => swapDir;
   let menuBtn = $state<HTMLButtonElement>();
-  function swapTo(history: boolean) {
+  /** The card the menu is coming back from (its keyboard goes back to what opened it). */
+  let backFrom = $state<"history" | "calendar" | null>(null);
+  function swapTo(to: "history" | "calendar" | null) {
     menuBtn?.focus({ preventScroll: true });
-    swapDir = history ? 1 : -1;
-    menuOpen = !history;
-    historyOpen = history;
+    backFrom = to ? null : cardOpen;
+    swapDir = to ? 1 : -1;
+    menuOpen = !to;
+    cardOpen = to;
     // (Once both have started.)
     setTimeout(() => (swapDir = 0));
   }
@@ -182,7 +187,7 @@
       const got = takeMenu("line", item.id);
       if (!got) return;
       menuAt = got.at;
-      historyOpen = false;
+      cardOpen = null;
       menuOpen = true;
     });
   });
@@ -198,7 +203,7 @@
     class="row"
     class:done={item.done_at != null}
     class:drop={dropHere}
-    class:menu-open={menuOpen || historyOpen}
+    class:menu-open={menuOpen || cardOpen != null}
     class:focused
     class:tint
     data-drop-item={item.id}
@@ -255,7 +260,7 @@
     {#if item.due_at != null && item.done_at == null && !editing}
       {@const pillTip = [item.alarm === "deadline" ? t("Deadline") : t("Reminder"), item.repeat ? repeatLabel(item.repeat) : ""].filter(Boolean).join(" · ")}
       <span class="pill" transition:widen={{ gap: 10 }} class:late class:ringing data-tip={pillTip}>
-        <span class="visually-hidden">{pillTip}: </span>
+        <span class="visually-hidden">{t("{tip}:", { tip: pillTip })} </span>
         {#if item.alarm === "deadline"}<Icon name="hourglass" size={11} stroke={2.2} />{/if}
         {formatDue(item.due_at, store.now)}
         {#if item.repeat}<Icon name="repeat" size={11} stroke={2.2} />{/if}
@@ -272,7 +277,7 @@
       </span>
     {/if}
     <span class="acts">
-      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip={t("Time, repeat, reminder, steps…")} aria-label={t("Menu for “{name}”", { name: item.text })} aria-expanded={menuOpen} onclick={() => (historyOpen ? (historyOpen = false) : ((menuAt = null), (menuOpen = !menuOpen)))}
+      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip={t("Time, repeat, reminder, steps…")} aria-label={t("Menu for “{name}”", { name: item.text })} aria-expanded={menuOpen} onclick={() => (cardOpen ? (cardOpen = null) : ((menuAt = null), (menuOpen = !menuOpen)))}
         ><Icon name="more" size={15} /></button
       >
     </span>
@@ -283,11 +288,16 @@
         onClose={() => (menuOpen = false)}
         onAddStep={() => (addingStep = true)}
         swap={swapping}
-        onHistory={() => swapTo(true)}
+        {backFrom}
+        onHistory={() => swapTo("history")}
+        onCalendar={() => swapTo("calendar")}
       />
     {/if}
-    {#if historyOpen && item.repeat}
-      <RepeatHistory {item} at={menuAt} swap={swapping} onBack={() => swapTo(false)} onClose={() => (historyOpen = false)} />
+    {#if cardOpen === "history" && item.repeat}
+      <RepeatHistory {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
+    {/if}
+    {#if cardOpen === "calendar"}
+      <WhenCalendar {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
     {/if}
   </div>
 

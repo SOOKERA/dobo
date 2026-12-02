@@ -426,6 +426,39 @@ export function stepIn(_node: Element, { dir = 1 }: { dir?: number } = {}) {
   return { delay: 110, duration: 300, easing: glide, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateX(${(dir * u * 22).toFixed(2)}px)` };
 }
 
+// ---- Boards and folders ----
+
+/** The board's content between places: going deeper (`dir` 1) the old content slides a little
+ * to the left and fades, and is mostly gone before the new one comes in from the right; going up
+ * (-1), the other way. Both sit in one grid cell. */
+export function placeOut(_node: Element, { dir = 1 }: { dir?: number } = {}) {
+  if (reduced()) return { duration: 90, css: (t: number) => `opacity:${t}` };
+  return { duration: 170, easing: cubicOut, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateX(${(-dir * u * 26).toFixed(2)}px)` };
+}
+/** A move between places, whole: the old one slides out (170 ms) as the new one slides in (from
+ * 120 ms to 440 ms). The board's look crossfades across all of it (BoardBackground.svelte). */
+export const MOVE_MS = 440;
+export function placeIn(_node: Element, { dir = 1 }: { dir?: number } = {}) {
+  if (reduced()) return { delay: 60, duration: 140, css: (t: number) => `opacity:${t}` };
+  return { delay: 120, duration: 320, easing: glide, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateX(${(dir * u * 32).toFixed(2)}px)` };
+}
+
+/** The tree's room at the board's left, opening (the board pushed aside as it goes) and closing
+ * the same way back. */
+export function pushRoom(_node: Element, { width = 256, duration = 340 }: { width?: number; duration?: number } = {}, opts?: { direction?: "in" | "out" | "both" }) {
+  if (reduced()) return { duration: 0 };
+  const out = opts?.direction === "out";
+  return { duration: out ? Math.round(duration * 0.85) : duration, easing: out ? cubicInOut : glide, css: (t: number) => `width:${(width * t).toFixed(2)}px` };
+}
+
+/** The tree over the board (no room to push it): it slides in from the board's left edge, whole,
+ * and back out the same way. */
+export function drawer(_node: Element, { duration = 300 }: { duration?: number } = {}, opts?: { direction?: "in" | "out" | "both" }) {
+  const out = opts?.direction === "out";
+  if (reduced()) return { duration: out ? 100 : 140, css: (t: number) => `opacity:${t}` };
+  return { duration: out ? Math.round(duration * 0.8) : duration, easing: out ? cubicInOut : glide, css: (_t: number, u: number) => `transform:translateX(${(-u * 100).toFixed(3)}%)` };
+}
+
 export interface Box4 {
   x: number;
   y: number;

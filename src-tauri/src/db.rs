@@ -42,6 +42,10 @@ pub struct Note {
     /// Its done tasks move to the end of its list (else they stay where they are, the default).
     #[serde(default)]
     pub done_last: bool,
+    /// The board it is on (`places`), None: its space's main board. Kept while it is archived:
+    /// it comes back to that board (or to the main board, when that board is gone).
+    #[serde(default)]
+    pub board_id: Option<i64>,
 }
 
 fn paper_default() -> String {
@@ -131,6 +135,24 @@ pub struct Done {
     pub done_at: i64,
 }
 
+/// A board (it holds notes) or a folder (it holds boards and folders, never notes), in a space
+/// (places.rs). A space's main board isn't one: a note whose `board_id` is None is on it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Place {
+    pub id: i64,
+    /// "work" or "personal" (always its folder's).
+    pub space: String,
+    /// "board" or "folder".
+    pub kind: String,
+    /// The folder it is in (None: its space's top level).
+    pub parent_id: Option<i64>,
+    pub name: String,
+    /// Its order among its siblings of its own kind (in a folder, its boards come first, then its
+    /// folders, each by this).
+    pub sort: f64,
+    pub created_at: i64,
+}
+
 #[derive(Serialize)]
 pub struct Everything {
     pub notes: Vec<Note>,
@@ -138,6 +160,7 @@ pub struct Everything {
     pub pictures: Vec<Picture>,
     pub settings: serde_json::Map<String, serde_json::Value>,
     pub done_log: Vec<Done>,
+    pub places: Vec<Place>,
 }
 
 pub fn now_ms() -> i64 {
@@ -252,8 +275,9 @@ pub fn open(path: &Path) -> Result<Connection> {
 }
 
 /// The tables whose ids are pointed at (by lines, pictures, the board's saved columns, undo):
-/// an id must never be given twice.
-const ID_TABLES: [&str; 3] = ["notes", "items", "pictures"];
+/// an id must never be given twice. (`places` too: made with AUTOINCREMENT from the start, so
+/// never one to rebuild; listed so it stays so.)
+const ID_TABLES: [&str; 4] = ["notes", "items", "pictures", "places"];
 
 fn table_sql(conn: &Connection, table: &str) -> Result<Option<String>> {
     conn.query_row("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| r.get(0)).optional().map_err(err)
@@ -264,11 +288,25 @@ fn table_sql(conn: &Connection, table: &str) -> Result<Option<String>> {
 fn tables_reusing_ids(conn: &Connection) -> Result<Vec<&'static str>> {
     let mut out = vec![];
     for t in ID_TABLES {
-        if table_sql(conn, t)?.is_some_and(|sql| !sql.to_ascii_uppercase().contains("AUTOINCREMENT")) {
+        if table_sql(conn, t)?.is_some_and(|sql| !autoincrements(&sql)) {
             out.push(t);
         }
     }
     Ok(out)
+}
+
+/// Whether a table made by `sql` (its `CREATE TABLE`, as sqlite_master keeps it) never gives an id
+/// twice (AUTOINCREMENT on its id), as SQLite itself reads it, not by the word appearing somewhere
+/// in it (a default value, a column's name): made in an empty database of its own, it brings
+/// SQLite's sqlite_sequence, which only such a table does. One that can't be made there (or
+/// isn't one `CREATE TABLE`) doesn't.
+pub fn autoincrements(sql: &str) -> bool {
+    let Ok(c) = Connection::open_in_memory() else { return false };
+    let t = sql.trim_start();
+    if !t.get(..12).is_some_and(|w| w.eq_ignore_ascii_case("CREATE TABLE")) || c.execute(sql, []).is_err() {
+        return false;
+    }
+    c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence')", [], |r| r.get(0)).unwrap_or(false)
 }
 
 /// Rows whose note (or line) isn't there: counted before and after the rebuild, which must never
@@ -346,6 +384,18 @@ fn rebuild_with_unique_ids(conn: &Connection, todo: &[&str]) -> Result<()> {
 pub fn migrate(conn: &Connection) -> Result<()> {
     add_columns(conn)?;
     add_tables(conn)?;
+    // (Never in the way of opening the notes: a note on a board that isn't there shows on its
+    // main board anyway, and this is tried again at the next start.)
+    if let Err(e) = tidy_places(conn) {
+        eprintln!("Boards and folders couldn't be tidied: {e}");
+    }
+    // (The looks of boards that are gone: at start only, never in the way of the notes either.)
+    if let Err(e) = crate::look::prune_board_looks(conn) {
+        eprintln!("The looks of boards that are gone couldn't be tidied: {e}");
+    }
+    if let Err(e) = crate::look::prune_board_steps(conn) {
+        eprintln!("The columns of boards that are gone couldn't be tidied: {e}");
+    }
     // A repeating task unticked by 1.2.0 (started after 1.2.1, then 1.2.1 again) is open with
     // what unticking gives back still on it: open, it waits for nothing. (Never in the way of
     // opening the notes either: `not_stale` copes with one left.)
@@ -386,6 +436,10 @@ fn add_columns(conn: &Connection) -> Result<()> {
     add_column(conn, "notes", "archived_at", "INTEGER")?;
     // Done tasks moved to the end of their note (1.2.1; before, they always were).
     add_column(conn, "notes", "done_last", "INTEGER NOT NULL DEFAULT 0")?;
+    // The board a note is on (None: its space's main board, where every note of an older file
+    // is). No link to `places` (ON DELETE): nothing that happens to a board may take a note
+    // with it.
+    add_column(conn, "notes", "board_id", "INTEGER")?;
     Ok(())
 }
 
@@ -404,7 +458,28 @@ fn add_tables(conn: &Connection) -> Result<()> {
          CREATE INDEX IF NOT EXISTS done_log_item ON done_log(item_id);
          DELETE FROM done_log WHERE item_id NOT IN (SELECT id FROM items);",
     )
+    .map_err(err)?;
+    // Boards and folders (places.rs). No links (ON DELETE) here either: a place's notes and
+    // contents are moved by Dobo itself, all or nothing, and `tidy_places` sees to anything left
+    // pointing at what isn't there.
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS places (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            space TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            parent_id INTEGER,
+            name TEXT NOT NULL,
+            sort REAL NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS places_parent ON places(space, parent_id);",
+    )
     .map_err(err)
+}
+
+/// At each start (and on a restored backup): places.rs `tidy`.
+fn tidy_places(conn: &Connection) -> Result<()> {
+    crate::places::tidy(conn)
 }
 
 fn note_from_row(r: &rusqlite::Row) -> rusqlite::Result<Note> {
@@ -422,6 +497,7 @@ fn note_from_row(r: &rusqlite::Row) -> rusqlite::Result<Note> {
         paper: r.get(10)?,
         archived_at: r.get(11)?,
         done_last: r.get::<_, i64>(12)? != 0,
+        board_id: r.get(13)?,
     })
 }
 
@@ -462,7 +538,7 @@ fn picture_from_row(r: &rusqlite::Row) -> rusqlite::Result<Picture> {
     Ok(Picture { id: r.get(0)?, note_id: r.get(1)?, item_id: r.get(2)?, path: r.get(3)?, sort: r.get(4)?, created_at: r.get(5)?, thumb: None })
 }
 
-const NOTE_COLS: &str = "id, title, space, palette, color, sort, archived, created_at, wide, folded, paper, archived_at, done_last";
+const NOTE_COLS: &str = "id, title, space, palette, color, sort, archived, created_at, wide, folded, paper, archived_at, done_last, board_id";
 pub const ITEM_COLS: &str = "id, note_id, kind, text, due_at, done_at, sort, created_at, parent_id, alarm, rhythm, link, file, \
      ring_state, rings, last_ring_at, snooze_until, on_it_at, check_at, repeat";
 const PICTURE_COLS: &str = "id, note_id, item_id, path, sort, created_at";
@@ -483,7 +559,13 @@ pub fn load_all(conn: &Connection) -> Result<Everything> {
     }
     let mut st = conn.prepare("SELECT id, item_id, due_at, done_at FROM done_log ORDER BY done_at, id").map_err(err)?;
     let done_log = st.query_map([], done_from_row).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?;
-    Ok(Everything { notes, items, pictures, settings, done_log })
+    // (Never in the way of the notes: without the boards, every note shows on its main board, and
+    // keeps its own.)
+    let places = crate::places::list(conn).unwrap_or_else(|e| {
+        eprintln!("The boards and folders can’t be read: {e}");
+        vec![]
+    });
+    Ok(Everything { notes, items, pictures, settings, done_log, places })
 }
 
 /// One time a line was done leaves its history (Undo of a "Done").
@@ -538,10 +620,17 @@ fn next_sort(conn: &Connection, sql: &str, p: impl rusqlite::Params) -> Result<f
 }
 
 pub fn create_note(conn: &Connection, title: &str, space: &str, palette: &str, color: &str) -> Result<Note> {
+    create_note_on(conn, title, space, palette, color, None)
+}
+
+/// The same on a board of the space (`board`; None, or one that isn't a board of that space any
+/// more: its main board).
+pub fn create_note_on(conn: &Connection, title: &str, space: &str, palette: &str, color: &str, board: Option<i64>) -> Result<Note> {
     let sort = next_sort(conn, "SELECT MAX(sort) FROM notes", [])?;
     conn.execute(
-        "INSERT INTO notes (title, space, palette, color, sort, archived, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6)",
-        params![title, space, palette, color, sort, now_ms()],
+        "INSERT INTO notes (title, space, palette, color, sort, archived, created_at, board_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, (SELECT p.id FROM places p WHERE p.id = ?7 AND p.kind = 'board' AND p.space = ?2))",
+        params![title, space, palette, color, sort, now_ms(), board],
     )
     .map_err(err)?;
     get_note(conn, conn.last_insert_rowid())
@@ -549,15 +638,20 @@ pub fn create_note(conn: &Connection, title: &str, space: &str, palette: &str, c
 
 /// Saves what the person can change. The archive time follows `archived`: set when the note
 /// goes into the archive (now, or the time it had, when an undo puts it back in), kept while
-/// it stays there, cleared when it comes out.
+/// it stays there, cleared when it comes out. Its board is kept only while it is a place of the
+/// note's space that holds notes (not a folder): moved to the other space, or out of the archive
+/// after its board went, a note is on its space's main board. A newer Dobo's place that isn't a
+/// folder counts (an Undo puts a note back on it), and so does the place it is on already,
+/// whatever its kind: what this version doesn't know is never taken from it.
 pub fn update_note(conn: &Connection, n: &Note) -> Result<Note> {
     conn.execute(
         "UPDATE notes SET title = ?2, space = ?3, palette = ?4, color = ?5, sort = ?6, archived = ?7, wide = ?8, folded = ?9, paper = ?10, done_last = ?13,
             archived_at = CASE WHEN ?7 = 0 THEN NULL
                                WHEN archived = 0 THEN COALESCE(?12, ?11)
-                               ELSE COALESCE(archived_at, ?12, ?11) END
+                               ELSE COALESCE(archived_at, ?12, ?11) END,
+            board_id = (SELECT p.id FROM places p WHERE p.id = ?14 AND p.space = ?3 AND (p.kind <> 'folder' OR p.id IS notes.board_id))
          WHERE id = ?1",
-        params![n.id, n.title, n.space, n.palette, n.color, n.sort, n.archived as i64, n.wide as i64, n.folded as i64, n.paper, now_ms(), n.archived_at, n.done_last as i64],
+        params![n.id, n.title, n.space, n.palette, n.color, n.sort, n.archived as i64, n.wide as i64, n.folded as i64, n.paper, now_ms(), n.archived_at, n.done_last as i64, n.board_id],
     )
     .map_err(err)?;
     get_note(conn, n.id)
@@ -1140,14 +1234,16 @@ pub fn restore_rows(tx: &Connection, notes: &[Note], items: &[Item], pictures: &
     for n in notes {
         // An upsert, never INSERT OR REPLACE: replacing a note that still exists deletes it
         // first, and its lines and pictures would go with it (ON DELETE CASCADE).
+        // (Back on its place while that is still there, in its space (as `tidy` keeps it), else on
+        // the main board.)
         tx.execute(
-            "INSERT INTO notes (id, title, space, palette, color, sort, archived, created_at, wide, folded, paper, archived_at, done_last)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            "INSERT INTO notes (id, title, space, palette, color, sort, archived, created_at, wide, folded, paper, archived_at, done_last, board_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, (SELECT p.id FROM places p WHERE p.id = ?14 AND p.space = ?3))
              ON CONFLICT(id) DO UPDATE SET title = excluded.title, space = excluded.space, palette = excluded.palette,
                 color = excluded.color, sort = excluded.sort, archived = excluded.archived, created_at = excluded.created_at,
                 wide = excluded.wide, folded = excluded.folded, paper = excluded.paper, archived_at = excluded.archived_at,
-                done_last = excluded.done_last",
-            params![n.id, n.title, n.space, n.palette, n.color, n.sort, n.archived as i64, n.created_at, n.wide as i64, n.folded as i64, n.paper, n.archived_at, n.done_last as i64],
+                done_last = excluded.done_last, board_id = excluded.board_id",
+            params![n.id, n.title, n.space, n.palette, n.color, n.sort, n.archived as i64, n.created_at, n.wide as i64, n.folded as i64, n.paper, n.archived_at, n.done_last as i64, n.board_id],
         )
         .map_err(err)?;
     }
@@ -1334,7 +1430,7 @@ pub fn note_count(conn: &Connection) -> i64 {
 /// Each space's Inbox: its first note called "Inbox" that isn't in the archive (a second one is a
 /// plain note). The one rule `ensure_inbox`, the tray's count and the board (src/lib/inboxes.ts)
 /// all follow.
-const FIRST_INBOXES: &str = "SELECT MIN(id) AS id, space FROM notes WHERE title = 'Inbox' AND archived = 0 GROUP BY space";
+pub(crate) const FIRST_INBOXES: &str = "SELECT MIN(id) AS id, space FROM notes WHERE title = 'Inbox' AND archived = 0 GROUP BY space";
 
 /// The Inbox of a space, when it has one. (A failed read is an error, never "none": a second
 /// Inbox would be made.)
@@ -1603,6 +1699,58 @@ mod tests {
             assert!(old.archived);
             assert_eq!(old.archived_at, None, "archived before the time was kept: no made-up date");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A notes file as a Dobo before boards made it (no `places`, no `board_id`; 1.2.2), its WAL
+    /// as the real one's: it opens with boards, every note on its space's main board, the same at
+    /// every start; and it opens in an older Dobo again afterwards (only added things, which it
+    /// doesn't read), its notes all there.
+    #[test]
+    fn an_older_notes_file_gets_boards_once_and_keeps_its_notes() {
+        let dir = std::env::temp_dir().join(format!("dobo-boards-{}-{:?}", now_ms(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ztodo.sqlite");
+        let before = {
+            let c = open(&path).unwrap();
+            let hub = create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+            let trip = create_note(&c, "Trip", "personal", "soft", "Sky").unwrap();
+            update_note(&c, &Note { archived: true, ..trip.clone() }).unwrap();
+            create_item(&c, new_item(hub.id, "Call", Some(5))).unwrap();
+            c.execute_batch("DROP INDEX places_parent; DROP TABLE places; ALTER TABLE notes DROP COLUMN board_id;").unwrap();
+            let shape: Vec<(i64, String, String, bool)> = c
+                .prepare("SELECT id, title, space, archived FROM notes ORDER BY id")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))
+                .unwrap()
+                .map(|r| r.unwrap())
+                .collect();
+            shape
+        };
+        assert!(table_sql(&Connection::open(&path).unwrap(), "places").unwrap().is_none());
+        for _ in 0..3 {
+            let c = open(&path).unwrap();
+            let all = load_all(&c).unwrap();
+            let now: Vec<(i64, String, String, bool)> = all.notes.iter().map(|n| (n.id, n.title.clone(), n.space.clone(), n.archived)).collect();
+            assert_eq!(now, before);
+            assert!(all.notes.iter().all(|n| n.board_id.is_none()), "on their main boards");
+            assert!(all.places.is_empty());
+            assert_eq!(all.items.len(), 1);
+            assert!(table_sql(&c, "places").unwrap().unwrap().contains("AUTOINCREMENT"));
+            assert!(tables_reusing_ids(&c).unwrap().is_empty());
+            assert_eq!(c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
+        }
+        // Boards made, then the file read the way an older Dobo reads it (its own columns only):
+        // every note is there.
+        {
+            let c = open(&path).unwrap();
+            let site = crate::places::create(&c, "work", "board", None, "Website", None).unwrap();
+            let hub = load_all(&c).unwrap().notes.into_iter().find(|n| n.title == "Hub").unwrap();
+            crate::places::set_note_board(&c, hub.id, Some(site.id)).unwrap();
+        }
+        let old = Connection::open(&path).unwrap();
+        let titles: Vec<String> = old.prepare("SELECT title FROM notes ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(titles, ["Hub", "Trip"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

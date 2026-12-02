@@ -15,6 +15,7 @@
   import EditTheme from "./pages/EditTheme.svelte";
   import Share from "./pages/Share.svelte";
   import { look, type PanelPage } from "../../lib/look.svelte";
+  import { store } from "../../lib/store.svelte";
   import { pushLayer } from "../../lib/layers";
   import { modal, tabbables } from "../../lib/modal";
   import { isWindowDrag } from "../../lib/windrag";
@@ -122,7 +123,10 @@
   const SUBS: Partial<Record<PanelPage, Key>> = { more: "Watercolour", customise: "Watercolour", themes: "A Light style and a Dark style, kept together" };
   let crumbs = $derived<Crumb[]>([...nav.trail.map((p, i) => ({ label: t(NAMES[p]), go: () => upToLevel(i) })), { label: t(NAMES[look.page]) }]);
   let sub = $derived.by(() => {
-    if (look.page === "edit-theme") return look.themeNameOf(look.board.theme) ?? t("This board");
+    // (No theme: the look being changed, a board's own by its name, else every board's.)
+    // (Every board only where the panel offers the choice, MainPage: without boards, as 1.2.2.)
+    const choice = look.showKey != null && (store.hasBoards || look.hasOwn(look.showKey) || look.scopePicked);
+    if (look.page === "edit-theme") return look.themeNameOf(look.board.theme) ?? (look.editKey ? look.boardName(look.editKey) : choice ? t("Every board") : t("This board"));
     const s = SUBS[look.page];
     return s ? t(s) : "";
   });

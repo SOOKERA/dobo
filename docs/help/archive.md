@@ -18,9 +18,9 @@ Open the note's menu (its coloured dot or **⋯**) › **Archive note**. The not
 
 ## In the Archive
 
-Each archived note shows as a card with its space, a few of its lines, what it holds ("3 to do · 2 ideas · 1 picture") and when it was archived ("Archived yesterday", "Archived on 3 November").
+Each archived note shows as a card with its space (or, when it came from another board, that board's path, such as **Work › Clients › Website**), a few of its lines, what it holds ("3 to do · 2 ideas · 1 picture") and when it was archived ("Archived yesterday", "Archived on 3 November").
 
-- **Restore**: back on the board, at its place. Its reminders ring again.
+- **Restore**: back on its board, at its place, and the message names that board (with **Show** when it isn't the one on screen). Its reminders ring again. A board you delete gives its archived notes to the space's main board too, so they come back there.
 - **Delete** (the bin): deletes it. **Undo** can still bring it back.
 - **Empty archive…**: asks "Delete all 5 archived notes?" first (**Keep them** / **Delete all**). Undo can bring them back until Dobo closes.
 

@@ -12,6 +12,17 @@ Cliquez sur **Style** dans l’en-tête (**Ctrl+Maj+S**), ou faites un clic droi
 - **Notes fixées par** : **Auto** (ce qui va avec le fond), **Punaises**, **Ruban** ou **Rien**.
 - **Taille des notes**, et **Nouvelles notes** : une couleur, ou **Tour à tour** (chaque nouvelle note prend la couleur suivante).
 
+## Un style pour chaque tableau
+
+Tous les tableaux ont le même style, jusqu’à ce que vous donniez à l’un d’eux un style bien à lui. Dès que l’espace a d’autres tableaux que son tableau principal, le panneau Style affiche tout en haut **Appliquer à** quand un tableau est ouvert (dans un dossier, le tableau principal de son espace), avec deux choix :
+
+- **Tous les tableaux** modifie le style principal, celui de tous les tableaux qui n’ont pas leur propre style.
+- **Ce tableau** modifie le style du tableau ouvert, et de lui seul. Il part du style principal : dès votre premier changement, le tableau a son propre style, et les autres gardent le leur.
+
+Juste en dessous, le nom du tableau indique quel style il affiche ; **Reprendre le style principal** lui retire le sien. Le menu d’un tableau (clic droit dans l’arbre, ou sur le chemin au-dessus des notes) propose **Personnaliser ce tableau…**, qui ouvre le tableau et le panneau Style sur **Ce tableau** (sur un tableau principal, il donne à **Travail** ou à **Perso** son propre style, même sans autres tableaux), et, s’il a son propre style, **Reprendre le style principal**. Dans l’arbre, un tableau qui a son propre style en montre un petit aperçu.
+
+Le style d’un tableau, comme le style principal, a sa version claire et sa version sombre. Un dossier affiche le style du tableau principal de son espace, et **Tout** le style principal. Vos styles, thèmes et mélanges servent à tous les tableaux. D’un tableau à l’autre, le fond passe en fondu pendant que les notes glissent. **Annuler** un changement fait sur un autre tableau rouvre d’abord ce tableau, pour que vous le voyiez. Supprimer un tableau emporte son style, et **Annuler** les rend tous les deux.
+
 ## Vos propres styles
 
 Changez n’importe quoi et le panneau affiche « Modifié d’après Panneau liège ». Donnez-lui un nom et cliquez sur **Garder ce style** : il rejoint **Vos styles**. **Réinitialiser** revient au point de départ. Sur l’un des vôtres, **Mettre à jour « Mon bureau »** y garde le changement. Son petit menu le renomme, le duplique ou le supprime (**F2** ou un double-clic le renomme aussi).

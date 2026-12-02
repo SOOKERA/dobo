@@ -17,8 +17,11 @@ Reminders only ring while Dobo runs. Closing the window keeps it in the tray; **
 **Where did my line go?**
 A line without a **#note** goes to the Inbox, the strip at the top of the board. Click the strip to open it.
 
+**A note isn't on the board any more.**
+It may be on another board: search for it (**Ctrl+F**) and press **Enter** to go to its board. Its board's path shows in the results. If it isn't found, look in the [Archive](archive.md). See [Boards and folders](boards-and-folders.md).
+
 **How do I add something to a note I already have?**
-Click **+ Add** at the end of the note (or its empty space), or type the line with **#** and the note's name in the entry line.
+Click **+ Add** at the end of the note (or its empty space), or type the line with **#** and the note's name in the entry line (and **@** and its board's name, for a note on another board).
 
 **I archived a note. How do I get it back?**
 Open the Archive (**Archive (2)** at the bottom right of the board, or the **?** menu) and click **Restore**. See [Archive](archive.md).

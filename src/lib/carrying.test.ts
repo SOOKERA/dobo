@@ -35,6 +35,12 @@ describe("the board's edge scrolling a carried line", () => {
     expect(edgeStep(110, area, 48, dock)).toBeLessThan(0);
     expect(edgeStep(110, area, 48, { ...dock, dockTop: null })).toBe(0);
   });
+  it("never over the Inbox at the top that stays: it is there to drop on", () => {
+    // (Above the board's edge, where the top stays in sight.)
+    expect(edgeStep(80, area, 48, { ...off, overInbox: true })).toBe(0);
+    // Above it, past the Inbox (Back and the path, the header): up it goes.
+    expect(edgeStep(40, area, 48, off)).toBeLessThan(0);
+  });
 });
 
 describe("the slip's side away from the hours", () => {

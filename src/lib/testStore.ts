@@ -4,14 +4,15 @@
 // browser's globals it reads are stood in for, in memory.
 import { vi } from "vitest";
 
-export async function testStore() {
+/** `search`: the preview's flags (`?boards=sample`). */
+export async function testStore(search = "") {
   const mem: Record<string, string> = {};
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => mem[k] ?? null,
     setItem: (k: string, v: string) => void (mem[k] = String(v)),
     removeItem: (k: string) => void delete mem[k],
   });
-  vi.stubGlobal("location", { search: "" });
+  vi.stubGlobal("location", { search });
   vi.stubGlobal("window", { addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) });
   vi.stubGlobal("document", { documentElement: {}, querySelector: () => null, hasFocus: () => true });
   const { store } = await import("./store.svelte");

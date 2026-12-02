@@ -217,6 +217,20 @@ export const style = {
   "Export & import": "Partager",
   "A Light style and a Dark style, kept together": "Un style clair et un sombre, ensemble",
   "This board": "Ce tableau",
+  // A look per board: what the panel changes, every board's look or this board's own.
+  "Apply to": "Appliquer à",
+  "Every board": "Tous les tableaux",
+  // (In French a whole look is a « style », as everywhere else in the panel.)
+  "Every board without a look of its own": "Tous les tableaux qui n’ont pas leur propre style",
+  "Only {name}": "Seulement le tableau {name}",
+  "Its own look": "Son propre style",
+  "Starts from the main look": "Part du style principal",
+  "Keeps its own look": "Garde son propre style",
+  "Shows the main look": "Affiche le style principal",
+  "Use the main look": "Reprendre le style principal",
+  "{name} uses the main look again": "Le tableau {name} reprend le style principal",
+  // An Undo step for one board's own look: "Style: Cork board (on Workshops)".
+  "{change} (on {board})": "{change} (sur {board})",
   "Same as light": "Comme le clair",
   custom: "sur mesure",
   "one of yours": "l’un des vôtres",

@@ -5,8 +5,8 @@ Find a note, a task or an idea in a few letters, and jump straight to it.
 ## Find something
 
 1. Press **Ctrl+F**, or **/** on the board (or click **Search** in the header).
-2. Type a few letters. Notes, tasks and ideas show up, with your word marked.
-3. **↑** / **↓** move through them. **Enter** jumps to the note and makes it glow; on a task or an idea, the board's keyboard lands on that line (its note unfolds if it was folded), and **↑** / **↓** go on from there. **Esc** closes.
+2. Type a few letters. Notes, tasks and ideas show up, with your word marked. Each one says where it is: once you have boards, its board's path (**Clients › Website**), with its space in front when it isn't the one on screen. Your boards and folders come first, under **Boards**.
+3. **↑** / **↓** move through them. **Enter** jumps to the note and makes it glow; on a task or an idea, the board's keyboard lands on that line (its note unfolds if it was folded), and **↑** / **↓** go on from there. On a board or a folder, **Enter** opens it. **Esc** closes.
 
 **Search in**: **All spaces** or **This space**.
 

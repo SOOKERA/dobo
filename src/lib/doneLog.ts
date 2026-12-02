@@ -192,17 +192,8 @@ export function doneDays(log: readonly Done[], itemId: number): Set<string> {
   return new Set(log.filter((r) => r.item_id === itemId).map((r) => dayKey(r.due_at ?? r.done_at)));
 }
 
-/** A month as the calendar shows it: its weeks, Monday first, each day null outside it. */
-export function monthGrid(year: number, month: number): (Date | null)[][] {
-  const first = new Date(year, month, 1, 12);
-  const lead = (first.getDay() + 6) % 7;
-  const cells: (Date | null)[] = Array.from({ length: lead }, () => null);
-  for (let d = 1; d <= daysIn(year, month); d++) cells.push(new Date(year, month, d, 12));
-  while (cells.length % 7) cells.push(null);
-  const weeks: (Date | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-  return weeks;
-}
+/** A month as the calendar shows it (shared with the When calendar: ./calendar). */
+export { monthGrid } from "./calendar";
 
 // ---- A year of weeks or months (weekly and monthly tasks) ----
 

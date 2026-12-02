@@ -88,6 +88,8 @@ export const app = {
   "Back to the Inbox": "Revenir à « À trier »",
   "Add a time like “3pm” or “tomorrow 9am”, and #note to pick where it goes": "Une heure comme « 15h » ou « demain 9h », #note pour la ranger",
   "“3pm”, “tomorrow 9am”, #note": "« 15h », « demain 9h », #note",
+  "Add a time like “3pm” or “tomorrow 9am”, and #note or @board to pick where it goes": "Une heure comme « 15h » ou « demain 9h », #note ou @tableau pour la ranger",
+  "“3pm”, “tomorrow 9am”, #note, @board": "« 15h », « demain 9h », #note, @tableau",
   Now: "Maintenant",
 
   // ---- View header ----

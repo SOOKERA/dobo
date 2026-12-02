@@ -43,6 +43,7 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
         : k.what === "settings" ? e.ctrlKey && (latinKey(e) === "p" || e.key === ",")
         : k.what === "move" ? e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")
         : k.what === "back" ? e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")
+        : k.what === "boards" ? e.ctrlKey && e.shiftKey && latinKey(e) === "b"
         : false;
       expect(used, k.accel).toBe(true);
     }

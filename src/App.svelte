@@ -19,10 +19,12 @@
   import { updates, watchUpdates } from "./lib/updates.svelte";
   import { bundled, ownSection, planAfterStart, whatsNewStep, type Shown } from "./lib/whatsnew";
   import SizeControl from "./components/SizeControl.svelte";
+  import Later from "./components/places/Later.svelte";
   import Toast from "./components/Toast.svelte";
   import LookBack from "./components/LookBack.svelte";
   import Templates from "./components/Templates.svelte";
   import RepeatHistory from "./components/RepeatHistory.svelte";
+  import WhenCalendar from "./components/WhenCalendar.svelte";
   import Archive from "./components/Archive.svelte";
   import Report from "./components/Report.svelte";
   import WhatsNew from "./components/WhatsNew.svelte";
@@ -31,6 +33,16 @@
   import BoardBackground from "./components/style/BoardBackground.svelte";
   import StylePanel from "./components/style/StylePanel.svelte";
   import Tour from "./components/Tour.svelte";
+  import TreePanel from "./components/places/TreePanel.svelte";
+  import FolderView from "./components/places/FolderView.svelte";
+  import PlaceBar from "./components/places/PlaceBar.svelte";
+  import PlaceMenu from "./components/places/PlaceMenu.svelte";
+  import PlacePicker from "./components/places/PlacePicker.svelte";
+  import CarryChip from "./components/places/CarryChip.svelte";
+  import { placeUi } from "./lib/placeUi.svelte";
+  import { tree, PUSH_MS, TREE_W } from "./lib/tree.svelte";
+  import { scrollForPlace, slideWay, treeRows } from "./lib/placeNav";
+  import { keepTop } from "./lib/boardTop";
   import { helpMenu, tour } from "./lib/tour.svelte";
   import { inMemory } from "./lib/sample";
   import { look } from "./lib/look.svelte";
@@ -53,9 +65,9 @@
   import { warmStyle } from "./lib/warm";
   import { rehearse } from "./lib/rehearse";
   import { installWindowDrag } from "./lib/windrag";
-  import { arrive, fadeQuick, pop } from "./lib/motion";
+  import { arrive, card, drawer, fadeQuick, placeIn, placeOut, pop, pushRoom, veil, GLIDE } from "./lib/motion";
   import { i18n, keysText, t, type Key } from "./lib/i18n.svelte";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   /** A word from the recovery screen on what it did ("Your notes are back."), or none. */
   let { welcome = null }: { welcome?: string | null } = $props();
@@ -98,6 +110,21 @@
   });
   let captureInput = $state<HTMLInputElement>();
   let scroller = $state<HTMLElement>();
+  // The board's top that stays in sight (lib/boardTop.ts): whether it stays (`pinTop`: the board
+  // tall enough, the top taking no more than its share; the look back opens at the top of the
+  // notes, under it), and whether the notes are scrolled (their fade under it shows only then,
+  // and a moment after, while it goes).
+  let boardCol = $state<HTMLElement>();
+  let topEl = $state<HTMLElement>();
+  let pinTop = $state(true);
+  let scrolled = $state(false);
+  let unfading = $state(false);
+  // Where the path bar and the Inbox go: at the top that stays, or among the notes.
+  let barAtTop = $state<HTMLElement>();
+  let barAmongNotes = $state<HTMLElement>();
+  let inboxAtTop = $state<HTMLElement>();
+  let inboxAmongNotes = $state<HTMLElement>();
+  let inboxHost = $state<HTMLElement>();
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
   let hoverNote: number | null = null;
 
@@ -191,7 +218,7 @@
   // and again when what it shows changes.
   $effect(() => {
     if (!store.loaded) return;
-    void [look.styles, look.themes, look.mixes, look.wc, look.board, look.boardW, look.boardH];
+    void [look.styles, look.themes, look.mixes, look.wc, look.board, look.main, look.aheadKeys, look.dark, look.boardW, look.boardH];
     warmStyle();
   });
 
@@ -211,11 +238,20 @@
           [Report, { from: "board", onBack: none, onClose: none }],
           [WhatsNew, { from: "board", shown: { entries: bundled(i18n.lang).slice(0, 2), since: "1.0.0" }, onBack: none, onClose: none }],
           [Templates, { onClose: none }],
+          // (Boards and folders: the tree, a folder's cards and the path over the board.)
+          [TreePanel, {}],
+          [FolderView, { folder: store.places.find((p) => p.kind === "folder" && store.shown.has(p.id)) ?? { id: -1, space: "work", kind: "folder", parent_id: null, name: "", sort: 0, created_at: 0 } }],
+          [PlaceBar, { place: store.places.find((p) => store.shown.has(p.id)) ?? { id: -1, space: "work", kind: "board", parent_id: null, name: "", sort: 0, created_at: 0 } }],
+          // (…a place's menu and the Move to… picker, for a note that is nowhere.)
+          [PlaceMenu, { at: { x: 0, y: 0 }, what: { kind: "empty", space: "work", parent: null, at: "tree" } }],
+          [PlacePicker, { at: { x: 0, y: 0 }, what: { note: -1 } }],
           // (A repeating task's History card, for a line that is nowhere: only built.)
           [RepeatHistory, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now(), repeat: { freq: "day", interval: 1, ends: { kind: "never" } } }), onBack: none, onClose: none }],
           // (…and a weekly and a monthly one's: a year of weeks, a year of months.)
           [RepeatHistory, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now(), repeat: { freq: "week", interval: 2, days: [1, 4], ends: { kind: "never" } } }), onBack: none, onClose: none }],
           [RepeatHistory, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now(), repeat: { freq: "month", interval: 1, monthday: 1, ends: { kind: "never" } } }), onBack: none, onClose: none }],
+          // (A task's When calendar, for a line that is nowhere: only built.)
+          [WhenCalendar, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now() }), onBack: none, onClose: none }],
         ]),
       1500,
     );
@@ -368,10 +404,12 @@
   // and Backspace (outside a text field) go one level back or forward in what is open; with
   // nothing open they leave the board alone.
   function step(dir: "back" | "forward", source: NavSource): boolean {
-    // (Nor in the middle of carrying a line: nothing closes under the slip.)
-    if (onboarding || termsOpen || itemDrag.item) return false;
+    // (Nor in the middle of carrying a line or a note: nothing closes or moves under it.)
+    if (onboarding || termsOpen || itemDrag.item || store.carrying) return false;
     if (!once(source, dir, performance.now())) return true;
-    return dir === "back" ? layerBack() : layerForward();
+    // (With nothing open over the board, the boards and folders: one level up, or forward again.)
+    if (dir === "back") return layerBack() || store.placeBack();
+    return layerForward() || (layerCount() === 0 && store.placeForward());
   }
   $effect(() => {
     // WebView2 would treat the side buttons as history navigation: the page takes them instead.
@@ -512,7 +550,7 @@
     // Backspace on the board keeps its own meaning (task ↔ idea); it goes back only in what is open
     // (a card beside the board, like Look back, leaves a focused board line its Backspace; so does
     // the Style panel when a board line is selected and the keyboard isn't inside the panel).
-    if (e.key === "Backspace" && !e.altKey && layerCount() > 0 && !boardOwnsBackspace()) {
+    if (e.key === "Backspace" && !e.altKey && (layerCount() > 0 || !!store.openPlace) && !boardOwnsBackspace()) {
       if (!e.repeat) step("back", "key");
       return true;
     }
@@ -565,11 +603,15 @@
     store.archiveOpen = from;
   }
   /** Back to the board. Notes just put back that belong to the other space: the board shows
-   * their space, so their cards are seen settling in. */
+   * their space, so their cards are seen settling in (only when one shows there, at the place
+   * open in it: one back on another board stays where it is, its toast said which; the board
+   * open never changes). */
   function closeArchive() {
     store.archiveOpen = null;
     const back = store.arriving.map((id) => store.notes.find((n) => n.id === id)).filter((n) => !!n);
-    if (back.length && store.view !== "all" && !back.some((n) => n.space === store.view)) void store.setView(back[0].space);
+    if (!back.length || store.view === "all" || back.some((n) => n.space === store.view)) return;
+    const there = back.find((n) => store.showsIn(n, n.space));
+    if (there) void store.setView(there.space);
   }
   /** Back one level: to Settings › Archive when it was opened from there, else the board. */
   function archiveBack() {
@@ -761,6 +803,12 @@
       store.archiveOpen = null;
     }
   }
+  /** The tree of boards and folders (not under a view over the whole board: it would open
+   * unseen). From the keyboard, it takes the keyboard. */
+  function toggleTree() {
+    if (onboarding || termsOpen || store.over) return;
+    tree.toggle(true);
+  }
   function toggleSettings() {
     if (onboarding || termsOpen) return;
     settingsAt = null;
@@ -820,6 +868,12 @@
       e.preventDefault();
       if (latinKey(e) === "s") toggleStyle();
       else toggleSettings();
+      return;
+    }
+    // Ctrl+Shift+B: the boards and folders (again: closed).
+    if (ctrl && e.shiftKey && latinKey(e) === "b") {
+      e.preventDefault();
+      if (!e.repeat) toggleTree();
       return;
     }
     if (ctrl && !e.shiftKey && e.key === ",") {
@@ -931,6 +985,12 @@
     }
     if (t.closest(".slot, input, textarea, [contenteditable], a, button")) return none();
     e.preventDefault();
+    // In a folder, its empty space: New board, New folder (there are no notes to make here).
+    if (folderOpen) {
+      none();
+      placeUi.openMenu({ x: e.clientX, y: e.clientY }, { kind: "empty", space: folderOpen.space, parent: folderOpen.id, at: "cards" }, keys);
+      return;
+    }
     boardSpot = keys ? null : (store.board?.point({ x: e.clientX, y: e.clientY }) ?? null);
     boardMenuAt = { x: e.clientX, y: e.clientY };
   }
@@ -1096,6 +1156,319 @@
   }
 
   const edges = ["North", "South", "East", "West", "NorthEast", "NorthWest", "SouthEast", "SouthWest"];
+
+  // ---- Boards and folders: the tree at the board's left, and the board's place ----
+  // With room, the tree pushes the board aside (its room opening, the board narrowing with it);
+  // without (less than MIN_BOARD left for the board), it opens over the board.
+  let stageW = $state(0);
+  $effect(() => {
+    tree.setRoom(stageW);
+  });
+  // (While the tree's room opens or closes, the board knows the width it is going to; never longer
+  // than that.)
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  function hold(e: Event | null, opening = false) {
+    if (holdTimer) clearTimeout(holdTimer);
+    const w = e ? (e.currentTarget as HTMLElement).getBoundingClientRect().width : 0;
+    // (Opening, its room starts from nothing, or from where a closing left it.)
+    const by = !e ? 0 : opening ? -(TREE_W - (w >= TREE_W - 1 ? 0 : w)) : w;
+    holdTimer = by ? setTimeout(() => (store.boardHold = 0), PUSH_MS + 300) : null;
+    store.boardHold = by;
+  }
+  // A board whose notes are held by pins or tape has a little more room above them (`.held`).
+  // Moving to one from a board without (or the Style panel changing it), what is on the board
+  // glides by that much instead of jumping: a transform only, never laid out again each frame.
+  let held = $derived(heldBy(look.showActive) !== "none");
+  let heldTop = 0;
+  const padTop = (el: HTMLElement) => parseFloat(getComputedStyle(el).paddingTop) || 0;
+  // (The room is at the board's very top: over the top that stays when there is one, and the
+  // notes under it move by as much.)
+  const heldBox = () => untrack(() => (pinTop ? topEl : scroller));
+  $effect.pre(() => {
+    void held;
+    const s = heldBox();
+    if (s) heldTop = padTop(s);
+  });
+  $effect(() => {
+    void held;
+    const s = heldBox();
+    if (!s) return;
+    const d = heldTop - padTop(s);
+    heldTop = padTop(s);
+    if (!d || reduce.matches) return;
+    const moved = [...(s === scroller ? [] : boxesIn(untrack(() => scroller))), ...boxesIn(s)];
+    for (const c of moved)
+      if (c instanceof HTMLElement) c.animate([{ transform: `translateY(${d}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: GLIDE, composite: "add" });
+  });
+
+  /** What is in `el` that can move (a transform): its children, and what is in the slots among
+   * them (`.slot`: no box of their own, the path bar's and the Inbox's places). */
+  function boxesIn(el: Element | undefined): Element[] {
+    return el ? [...el.children].flatMap((c) => (c.classList.contains("slot") ? boxesIn(c) : [c])) : [];
+  }
+
+  /** Moves the path bar or the Inbox to where it goes (`to`), the same elements, never made again:
+   * what is open in them, their glide, the keyboard on them, all go with them (`moveBefore` keeps
+   * even the focus; else a plain move). */
+  function moveTo(node: HTMLElement, to: HTMLElement | undefined) {
+    const go = (t: HTMLElement | undefined) => {
+      if (!t || node.parentNode === t) return;
+      const keep = (t as HTMLElement & { moveBefore?: (n: Node, c: Node | null) => void }).moveBefore;
+      try {
+        if (keep) return void keep.call(t, node, null);
+      } catch {
+        // (Not where it can keep things: a plain move.)
+      }
+      t.appendChild(node);
+    };
+    go(to);
+    return { update: go };
+  }
+  /** How tall the top would be, at the top or among the notes: its room above, the path bar, the
+   * Inbox (an open one with its lines). */
+  function topNeed(): number {
+    const col = boardCol;
+    if (!col || !topEl) return 0;
+    const bar = col.querySelector<HTMLElement>(".placebar");
+    const inbox = inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]");
+    const pad = parseFloat(getComputedStyle(topEl).paddingTop) || 0;
+    const barH = bar ? bar.getBoundingClientRect().height + (parseFloat(getComputedStyle(bar).marginBottom) || 0) : 0;
+    return pad + barH + (inbox?.getBoundingClientRect().height ?? 0);
+  }
+  // Whether the top stays: looked at again as the board's height changes and as the top's own
+  // does (the Inbox opening or folding, a line added, the path bar coming or going). (As Dobo
+  // starts, while what is above the board comes in, with the share it must take to come back:
+  // never on the line, whatever it was before.)
+  let startedAt = 0;
+  $effect(() => {
+    const c = boardCol;
+    const host = inboxHost;
+    void store.openPlace;
+    // (From the notes read: the first look is theirs.)
+    if (!c || !host || !started) return;
+    startedAt ||= performance.now();
+    const inbox = host.querySelector("[data-inbox-strip]");
+    // (Its lines on their way in or out: opening, folding.)
+    let waiting = false;
+    const moving = () => {
+      const body = inbox?.querySelector(":scope > .body");
+      if (!body) return null;
+      const runs = body.getAnimations().filter((a) => a.playState === "running");
+      return runs.length ? runs : !store.inboxShown ? [] : null;
+    };
+    const look = () => {
+      const was = untrack(() => pinTop);
+      const fresh = performance.now() - startedAt < 2000;
+      const now = keepTop(fresh ? false : was, c.getBoundingClientRect().height, topNeed());
+      if (now === was) return;
+      // (An Inbox folding, or opening, comes back to the top once it has, where it is: never in
+      // the middle of it. Then it is looked at again, its lines gone or all in.)
+      const runs = now ? moving() : null;
+      if (runs) {
+        if (runs.length && !waiting) {
+          waiting = true;
+          void Promise.allSettled(runs.map((a) => a.finished)).then(() => requestAnimationFrame(() => ((waiting = false), look())));
+        }
+        return;
+      }
+      flip(now);
+    };
+    const sizes = new ResizeObserver(look);
+    sizes.observe(c);
+    if (inbox) sizes.observe(inbox);
+    const bar = c.querySelector(".placebar");
+    if (bar) sizes.observe(bar);
+    const lines = new MutationObserver(look);
+    if (inbox) lines.observe(inbox, { childList: true });
+    return () => (sizes.disconnect(), lines.disconnect());
+  });
+  /** The top goes to stay in sight (`now`), or among the notes. The board keeps its place: the
+   * notes on screen stay where they are, whatever moved above them. Two exceptions: coming back
+   * to the top, it never hides the first row of notes under it (they come down whole under it,
+   * gliding); and an Inbox just opened by hand, too long for the top, the board goes up to it, as
+   * it was opened to be seen. What has to move glides, never jumps. */
+  /** When another place last scrolled the board to its top (its Back and path in sight). */
+  let placeScrollAt = -Infinity;
+  function flip(now: boolean) {
+    const s = scroller;
+    const c = boardCol;
+    const stage = s?.querySelector<HTMLElement>(".place-stage");
+    // (While another place's own scroll to its top runs, that scroll is the move: nothing kept,
+    // nothing glided on top of it.)
+    if (!s || !c || !stage || performance.now() - placeScrollAt < 700) return void (pinTop = now);
+    const colTop = c.getBoundingClientRect().top;
+    const strip = inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]");
+    const bar = c.querySelector<HTMLElement>(".placebar");
+    const at = (el: Element | null | undefined) => el?.getBoundingClientRect().top ?? null;
+    const before = { stage: stage.getBoundingClientRect().top, strip: at(strip), bar: at(bar) };
+    // (The first row in sight, from its top: the notes' top on the board.)
+    const firstShown = before.stage >= colTop - 1;
+    const opened = !now && performance.now() - store.inboxOpenedAt < 700;
+    pinTop = now;
+    void tick().then(() => {
+      if (!s.isConnected) return;
+      const max = s.scrollHeight - s.clientHeight;
+      let to = s.scrollTop + (stage.getBoundingClientRect().top - before.stage);
+      if (now && firstShown) to = 0;
+      to = Math.max(0, Math.min(max, to));
+      if (Math.abs(to - s.scrollTop) >= 0.5) s.scrollTop = to;
+      if (opened && s.scrollTop > 0) return void s.scrollTo({ top: 0, behavior: reduce.matches ? "auto" : "smooth" });
+      if (reduce.matches) return;
+      // (What moved after all glides there from where it was: what shows, then or now.)
+      const colBottom = c.getBoundingClientRect().bottom;
+      const glide = (el: HTMLElement | null | undefined, from: number | null) => {
+        const to = at(el);
+        if (!el || from == null || to == null || Math.abs(to - from) < 0.5) return;
+        const h = el.getBoundingClientRect().height;
+        const seen = (y: number) => y + h > colTop && y < colBottom;
+        if (!seen(from) && !seen(to)) return;
+        // (Never what the board holds its place by while it glides: seen where it isn't, it
+        // would keep the board from following what grows above the notes.)
+        el.style.overflowAnchor = "none";
+        const a = el.animate([{ transform: `translateY(${from - to}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: GLIDE, composite: "add" });
+        void a.finished.catch(() => {}).finally(() => (el.style.overflowAnchor = ""));
+      };
+      glide(stage, before.stage);
+      glide(strip, before.strip);
+      glide(bar, before.bar);
+    });
+  }
+  // The evening's look back, coming (or going) by itself while the board is scrolled: the notes
+  // on screen hold still as it unfolds above them (or folds away), the board scrolling with it,
+  // frame by frame. (Done here: the browser's own way of keeping the place loses it under the
+  // top that stays, and throws the board back to its top.) Opened by hand, it goes up to it.
+  let lookHost = $state<HTMLElement>();
+  let lookKeep: number | null = null;
+  let lookFree: ReturnType<typeof setTimeout> | undefined;
+  $effect.pre(() => {
+    void store.lookback;
+    untrack(() => {
+      const s = scroller;
+      const stage = s?.querySelector(".place-stage");
+      lookKeep = s && stage && s.scrollTop > 0 && !store.lookbackOpen ? stage.getBoundingClientRect().top : null;
+      if (lookKeep == null || !s) return;
+      s.style.overflowAnchor = "none";
+      clearTimeout(lookFree);
+      lookFree = setTimeout(() => ((s.style.overflowAnchor = ""), (lookKeep = null)), 900);
+    });
+  });
+  $effect(() => {
+    const host = lookHost;
+    const s = scroller;
+    if (!host || !s) return;
+    const keep = () => {
+      const stage = s.querySelector(".place-stage");
+      if (lookKeep == null || !stage || store.lookbackOpen) return;
+      const d = stage.getBoundingClientRect().top - lookKeep;
+      if (Math.abs(d) >= 0.5) s.scrollTop += d;
+    };
+    untrack(keep);
+    const sizes = new ResizeObserver(() => untrack(keep));
+    sizes.observe(host);
+    // (Scrolled by hand meanwhile: the board is theirs, never taken back.)
+    const mine = () => (lookKeep = null);
+    const kinds = ["wheel", "pointerdown", "touchstart"] as const;
+    for (const k of kinds) s.addEventListener(k, mine, { passive: true });
+    window.addEventListener("keydown", mine, true);
+    // (Gone: the last of its room too.)
+    return () => {
+      sizes.disconnect();
+      for (const k of kinds) s.removeEventListener(k, mine);
+      window.removeEventListener("keydown", mine, true);
+      queueMicrotask(() => untrack(keep));
+    };
+  });
+  // Scrolled: the notes fade under the top that stays (at rest, the first row's pins show whole).
+  // The fade (a mask) is only there while it shows, and while it goes.
+  $effect(() => {
+    const s = scroller;
+    if (!s) return;
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    const see = () => {
+      const on = s.scrollTop > 0.5;
+      if (on === scrolled) return;
+      scrolled = on;
+      clearTimeout(gone);
+      unfading = !on;
+      if (!on) gone = setTimeout(() => (unfading = false), 300);
+    };
+    untrack(see);
+    s.addEventListener("scroll", see, { passive: true });
+    return () => (clearTimeout(gone), s.removeEventListener("scroll", see));
+  });
+  // The wheel over the top that stays scrolls the notes, as it does anywhere on the board (not
+  // over a menu scrolling inside itself), never in the way of scrolling (a passive listener). A
+  // touchpad's small steps move the notes as they come, as under it; a mouse wheel's big ones
+  // glide, each turn adding to where the last one was going (until the notes are scrolled under
+  // it, or a moment passes).
+  function topWheel(node: HTMLElement, notes: HTMLElement | undefined) {
+    let wheelTo: number | null = null;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const wheel = (e: WheelEvent) => {
+      const s = scroller;
+      if (!s || e.ctrlKey || !pinTop || (e.target as HTMLElement).closest("[data-capped]")) return;
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? s.clientHeight : 1;
+      const dy = e.deltaY * k;
+      if (!dy) return;
+      if ((e.deltaMode === 0 && Math.abs(e.deltaY) < 50) || reduce.matches) {
+        wheelTo = null;
+        return void s.scrollBy({ top: dy, behavior: "instant" });
+      }
+      const max = s.scrollHeight - s.clientHeight;
+      wheelTo = Math.max(0, Math.min(max, (wheelTo ?? s.scrollTop) + dy));
+      s.scrollTo({ top: wheelTo, behavior: "smooth" });
+      clearTimeout(idle);
+      idle = setTimeout(() => (wheelTo = null), 250);
+    };
+    // (The wheel under it, on the notes: the next turn here starts from where they are. The
+    // notes come after the top: given as they are, `under`.)
+    const own = () => (wheelTo = null);
+    let s: HTMLElement | undefined;
+    const under = (to: HTMLElement | undefined) => {
+      if (to === s) return;
+      s?.removeEventListener("wheel", own);
+      s = to;
+      s?.addEventListener("wheel", own, { passive: true });
+    };
+    under(notes);
+    node.addEventListener("wheel", wheel, { passive: true });
+    return {
+      update: under,
+      destroy() {
+        clearTimeout(idle);
+        node.removeEventListener("wheel", wheel);
+        under(undefined);
+      },
+    };
+  }
+
+  /** The place open: its id (null: the main board, both in All). */
+  let placeId = $derived(store.openPlace?.id ?? null);
+  let folderOpen = $derived(store.openPlace?.kind === "folder" ? store.openPlace : null);
+  /** Which way the board slides to the place opened: 1 deeper (in from the right), -1 up. */
+  let slide = $state(1);
+  let lastPlace: number | null = null;
+  /** Until the first place has been shown (the ones after come in a frame late: Later.svelte). */
+  const firstPlace = { now: true };
+  $effect(() => void (firstPlace.now = false));
+  /** The places' slides between them have started (their first frame drawn: Animation.ready). */
+  const slideStarted = () => Promise.all([...document.querySelectorAll(".place-stage > .place")].flatMap((el) => el.getAnimations().map((a) => a.ready)));
+  $effect.pre(() => {
+    const to = placeId;
+    untrack(() => {
+      if (to === lastPlace) return;
+      const order = treeRows(store.places, ["work", "personal"], new Set(), store.shown).map((r) => r.key);
+      slide = slideWay(store.places, lastPlace, to, order) || 1;
+      // Another place opens at its top, its Back and path in sight (the old one scrolls up as it
+      // leaves).
+      const top = scroller ? scrollForPlace(lastPlace, to, scroller.scrollTop) : null;
+      if (top != null) {
+        placeScrollAt = performance.now();
+        scroller!.scrollTo({ top, behavior: reduce.matches ? "auto" : "smooth" });
+      }
+      lastPlace = to;
+    });
+  });
 
   /** A slip dropped on an hour shrinks into that hour's dot (DragAnim). */
   /** The carried slip's size, as laid out, and the width its words need (up to its 260 px; more
@@ -1264,34 +1637,102 @@
       <NextLine />
     </div>
     <div class="under" inert={boardInert} data-cover>
+      <div class="stage" bind:clientWidth={stageW}>
+      {#if tree.open && tree.canPush}
+        <div
+          class="tree-room"
+          transition:pushRoom={{ width: TREE_W, duration: PUSH_MS }}
+          onintrostart={(e) => hold(e, true)}
+          onintroend={() => hold(null)}
+          onoutrostart={(e) => hold(e)}
+          onoutroend={() => hold(null)}
+        >
+          <TreePanel />
+        </div>
+      {/if}
+      <!-- The board: its top (Back and the path, the Inbox) stays in sight over the notes as they
+           scroll, which fade into the board's own look under it (lib/boardTop.ts). When it would
+           take too much of the board (a short board, a long open Inbox), it goes
+           back among the notes, where it always was: the same Inbox and path bar, moved, never
+           made again (`moveTo`), so nothing in them is lost on the way. -->
       <!-- svelte-ignore a11y_no_static_element_interactions (right-click: a shortcut to the Style panel, which also has its own button) -->
       <div
-        class="scroll"
-        bind:this={scroller}
-        data-carry-scroll
-        data-drop-empty
+        class="board-col"
+        bind:this={boardCol}
+        data-board-col
         class:file-over={fileDrop.over && fileDrop.note == null}
         class:textured={!["plain", "paper", "dotted"].includes(look.shown.bg)}
         class:dark-board={lookIsDark(look.shown)}
-        class:held={heldBy(look.active) !== "none"}
+        class:held
+        class:barred={!!store.openPlace}
+        style:--zoom={store.zoom}
         oncontextmenu={boardMenu}
       >
-        <!-- The evening's look back (or today's, from its button): whole, at the top of the board,
-             which makes room under it (the page scrolls). -->
-        {#if store.lookback}<LookBack day={store.lookback} {scroller} />{/if}
+      <!-- (The wheel over it scrolls the notes, as anywhere on the board: `topWheel`.) -->
+      <div class="top" class:on={pinTop} bind:this={topEl} use:topWheel={scroller}>
+        <div class="slot" bind:this={barAtTop}>
+          <!-- Where you are, on a board or in a folder other than the main board (on the main
+               board, nothing: Dobo looks as it always has). -->
+          <div class="slot" use:moveTo={pinTop ? barAtTop : barAmongNotes}>
+            {#if store.openPlace}
+              <div class="placebar" transition:card={{ y: -4, duration: 300 }}><PlaceBar place={store.openPlace} dir={slide} /></div>
+            {/if}
+          </div>
+        </div>
+        <div class="zoom" style:zoom={store.zoom} data-lang-later>
+          <div class="slot" bind:this={inboxAtTop}>
+            <!-- The Inbox: a strip across the board's width, above the notes. Today's hours, just
+                 under it, over the notes (taking no room): a strip while a task is carried, the
+                 hours when it is carried onto it or picked from a task's menu. -->
+            <div class="slot" bind:this={inboxHost} use:moveTo={pinTop ? inboxAtTop : inboxAmongNotes}>
+              <InboxStrip />
+              <HoursRuler pinned={pinTop} />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="scroll" class:pinned={pinTop} class:masked={pinTop && (scrolled || unfading)} class:faded={pinTop && scrolled} bind:this={scroller} data-carry-scroll data-drop-empty>
+        <div class="slot" bind:this={barAmongNotes}></div>
         <div class="zoom" style:zoom={store.zoom} data-lang-later data-drop-empty>
-          <!-- The Inbox: a strip across the board's width, above the notes. -->
-          <InboxStrip />
-          <!-- Today's hours, just under it, over the notes (taking no room): a strip while a task is
-               carried, the hours when it is carried onto it or picked from a task's menu. -->
-          <HoursRuler />
-          <Board notes={store.boardNotes} {scroller} />
+          <div class="slot" bind:this={inboxAmongNotes}></div>
+          <!-- The evening's look back (or today's, from its button): whole, at the top of the
+               notes, right under the Inbox (the top stays), and they make room under it (the page
+               scrolls). At the window's own size, not the notes'. -->
+          {#if store.lookback}<div style:zoom={1 / store.zoom} bind:this={lookHost}><LookBack day={store.lookback} {scroller} /></div>{/if}
+          <!-- The open board's notes, or a folder's boards and folders. Between places, the old
+               content slides away as the new one comes in (deeper: from the right). -->
+          <div class="place-stage" data-drop-empty>
+            {#key placeId}
+              <div class="place" in:placeIn={{ dir: slide }} out:placeOut={{ dir: slide }} data-drop-empty>
+                <!-- (A frame after the old place starts leaving: its slide never waits for the
+                     new one to be built.) -->
+                <Later now={firstPlace.now} started={slideStarted}>
+                  {#if folderOpen}
+                    <FolderView folder={folderOpen} />
+                  {:else}
+                    <Board notes={store.boardNotes} {scroller} />
+                  {/if}
+                </Later>
+              </div>
+            {/key}
+          </div>
         </div>
         <!-- (While a line is carried, the "+ New note" card takes its place.) -->
-        {#if !store.boardNotes.length && !itemDrag.item}
-          <p class="nothing" in:arrive={{ delay: 160, duration: 280, y: 6 }} out:fadeQuick={{ duration: 120 }}>{t("No notes here yet. Type a line with #name to start one.")}</p>
+        {#if !folderOpen && !store.boardNotes.length && !itemDrag.item}
+          {#key placeId}
+            <p class="nothing" in:arrive={{ delay: 160, duration: 280, y: 6 }} out:fadeQuick={{ duration: 120 }}>
+              {store.openPlace ? t("No notes on this board yet.") : t("No notes here yet. Type a line with #name to start one.")}
+            </p>
+          {/key}
         {/if}
         <!-- (The way to the notes put away sits by the note sizes, at the corner: SizeControl.) -->
+      </div>
+      </div>
+      {#if tree.over && tree.overOpen}
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (Esc closes it too) -->
+        <div class="tree-veil" transition:veil={{ duration: 220 }} onpointerdown={() => tree.close(true)}></div>
+        <div class="tree-over" transition:drawer={{ duration: PUSH_MS - 40 }}><TreePanel over /></div>
+      {/if}
       </div>
       <SizeControl />
     </div>
@@ -1317,6 +1758,14 @@
         <button role="menuitem" onclick={() => ((boardMenuAt = null), startTour())}>{t("Take the tour")}</button>
       </div>
     {/if}
+    <!-- (Each one opened is its own: another right-click opens a new one where it was clicked, the
+         old one leaving as it came.) -->
+    {#each placeUi.menu ? [placeUi.menu] : [] as m (m)}
+      <PlaceMenu at={m.at} what={m.for} ask={m.ask} />
+    {/each}
+    {#each placeUi.picker ? [placeUi.picker] : [] as m (m)}
+      <PlacePicker at={m.at} what={m.for} />
+    {/each}
     {#if ideaMenu && ideaItem}
       {@const idea = ideaItem}
       <!-- (Each choice takes the idea before it closes the menu: once closed, it is gone.) -->
@@ -1453,6 +1902,9 @@
     {itemDrag.item.text}
   </div>
 {/if}
+{#if placeUi.chip}
+  <CarryChip chip={placeUi.chip} />
+{/if}
 {#each itemDrag.backs as b (b.key)}
   <div class="slip back" class:idea={b.idea} style:max-width={b.cap ? `${b.cap}px` : null} aria-hidden="true" use:goBack={b}>
     {b.text}
@@ -1552,33 +2004,162 @@
   .under {
     display: contents;
   }
+  /* The board, with the tree of boards and folders at its left when it is open. */
+  .stage {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .tree-room {
+    position: relative;
+    flex: none;
+    width: 256px;
+    overflow: hidden;
+  }
+  .tree-over {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 21;
+    width: min(256px, calc(100% - 48px));
+  }
+  .tree-veil {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: rgba(28, 22, 14, 0.14);
+  }
+  :global([data-mode="dark"]) .tree-veil {
+    background: rgba(0, 0, 0, 0.26);
+  }
+  /* (Its room opens and closes with it: the board glides down and back up.) */
+  .placebar {
+    margin-bottom: var(--s4);
+  }
+  /* The board: its top that stays in sight, then the notes scrolling under it (lib/boardTop.ts).
+     Nothing of it paints: the look shows through (BoardBackground, behind everything). Cut at its
+     edges: the hours' dim (HoursRuler) and the notes' menus never go past them. */
+  .board-col {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: clip;
+    transition: background-color 0.2s;
+  }
+  .board-col.file-over {
+    background: var(--hover);
+  }
+  /* The top: in line with the notes under it (their padding, and the scroll bar's gutter at the
+     right), over them (an Inbox line's menu, the hours, open over the notes). */
+  .top {
+    position: relative;
+    z-index: 2;
+    flex: none;
+    padding: var(--s5) calc(var(--s6) + var(--gutter)) 0 var(--s6);
+  }
+  /* (Its path bar and Inbox gone among the notes: nothing left of it.) */
+  .top:not(.on) {
+    display: none;
+  }
+  /* Where the path bar and the Inbox go, and what carries them there: no box of their own, so
+     the Inbox and the hours lay out (and stick) as if they were right there. */
+  .slot {
+    display: contents;
+  }
+  /* (The Inbox's gap under it is the notes' own room at their top: their pins show whole there.) */
+  .top :global(.inbox) {
+    margin-bottom: 0;
+  }
+  /* The old place and the new one share the cell while one leaves and the other comes in. */
+  .place-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .place {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
   .scroll {
     position: relative;
     z-index: 1;
     flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
     padding: var(--s5) var(--s6) var(--s6);
     scrollbar-gutter: stable;
-    transition: background-color 0.2s;
   }
-  .scroll.file-over {
-    background: var(--hover);
+  /* Under the top that stays: the Inbox's gap (18 px at the notes' size, as InboxStrip's own) is
+     the notes' room at their top. Scrolled, they fade into the look over FADE px there (the
+     scroll bar keeps its whole length), and what is brought into view lands clear of it. The
+     mask is only there while the fade shows or goes (`masked`): at rest, nothing is drawn through
+     it. */
+  .scroll.pinned {
+    padding-top: calc(18px * var(--zoom));
+    scroll-padding-top: 30px;
+    transition: --fade 0.22s var(--ease-out);
   }
-  .zoom {
+  .scroll.pinned.masked {
+    mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.25) calc(var(--fade) * 0.3), rgb(0 0 0 / 0.75) calc(var(--fade) * 0.65), #000 var(--fade)), linear-gradient(#000, #000);
+    mask-size:
+      calc(100% - var(--gutter)) 100%,
+      var(--gutter) 100%;
+    mask-position:
+      0 0,
+      100% 0;
+    mask-repeat: no-repeat;
+  }
+  .scroll.pinned.faded {
+    --fade: 24px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scroll.pinned {
+      transition: none;
+    }
+  }
+  /* (That room going as it closes, the board glides back up with it, never snapping.) */
+  .scroll > .zoom {
     padding-bottom: 44px;
+    transition: padding-bottom 0.3s var(--ease-out);
+  }
+  /* (A menu or a card open on one of the last lines: room under it, to show it clear of the
+     board's foot: lib/cardPlace `roomUnder`. At once, before the board scrolls into it.) */
+  .scroll:has(> .zoom :global([data-room-under])) > .zoom {
+    padding-bottom: calc(44px + var(--room-under, 0px));
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .scroll > .zoom {
+      transition: none;
+    }
   }
   /* Notes stay opaque cards; on a texture or a dark board their shadow grows to lift them off it. */
-  .scroll.textured {
+  .board-col.textured {
     --card-shadow: 0 2px 4px rgba(40, 24, 8, 0.16), 0 8px 20px rgba(40, 24, 8, 0.14);
   }
-  .scroll.dark-board {
+  .board-col.dark-board {
     --card-shadow: 0 2px 5px rgba(0, 0, 0, 0.32), 0 12px 26px rgba(0, 0, 0, 0.32);
   }
-  /* Room for the pins and tape above the first row. */
-  .scroll.held {
+  /* Room for the pins and tape above the first row, at the board's very top. (Under the place
+     bar, which stays level with the tree's head: the room goes under it.) */
+  .held .top,
+  .held .scroll:not(.pinned) {
     padding-top: calc(var(--s5) + 8px);
+  }
+  .held.barred .top,
+  .held.barred .scroll:not(.pinned) {
+    padding-top: var(--s5);
+  }
+  .held .placebar {
+    margin-bottom: calc(var(--s4) + 8px);
   }
   .ctx-veil {
     position: absolute;

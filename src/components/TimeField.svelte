@@ -14,6 +14,7 @@
     value,
     label,
     onChange,
+    onEnter,
     variant = "field",
   }: {
     /** "HH:MM", 24-hour. */
@@ -21,8 +22,11 @@
     /** What the field is, for screen readers ("Work from"). */
     label: string;
     onChange: (v: string) => void;
-    /** Settings' field (34 px), the one inside a sentence (30 px), or the Style panel's. */
-    variant?: "field" | "inline" | "panel";
+    /** Enter, once the time is saved (the When calendar: Set). */
+    onEnter?: () => void;
+    /** Settings' field (34 px), the one inside a sentence (30 px), the Style panel's, or a task
+     * menu's (28 px, as the repeat's Last day: the When calendar). */
+    variant?: "field" | "inline" | "panel" | "menu";
   } = $props();
 
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -125,8 +129,10 @@
     if (!/^\d$/.test(k)) endWait();
     if (k === "ArrowLeft" || k === "ArrowRight") move(seg, k === "ArrowRight" ? 1 : -1);
     else if (/^\d$/.test(k) && seg !== "p") digit(seg, Number(k));
-    else if (k === "Enter") commit();
-    else {
+    else if (k === "Enter") {
+      commit();
+      onEnter?.();
+    } else {
       const next = keyTime(seg, k, shown, twelve);
       if (next) set(next);
       // (Space on the hours or the minutes: nothing, and the sheet doesn't scroll.)
@@ -234,6 +240,12 @@
     border-radius: 8px;
     font-size: 12.5px;
     font-weight: 600;
+  }
+  .tf.menu {
+    height: 28px;
+    padding: 0 7px;
+    border-radius: var(--r-sm);
+    font-size: var(--t-md);
   }
   /* The ring on the whole field, as on a text field; the part being changed is lit inside. */
   .tf:focus-within {

@@ -1,5 +1,25 @@
 # What's new
 
+## 1.3.0
+
+Dobo 1.3.0 gives your projects boards of their own, gathered in folders and each with its own look if you like, and lets you send a line to any board as you type it.
+
+### Highlights
+
+- **Boards and folders.** Give a project, a client or a trip its own board, and gather boards into folders, as deep as you like. Each space keeps its main board, **Work** or **Personal**, where all your notes already are: until you make a board, only the **Boards** button is new. The **Boards** button left of **All · Work · Personal** (or **Ctrl+Shift+B**) opens the tree; a path over the notes says where you are, with **‹ Back**. See [Boards and folders](boards-and-folders.md).
+- **Move notes between boards.** Drag a note onto a board in the tree, hold it over the **Boards** button to open the tree on the way, or choose **Move to board…** in its **⋯** menu. Drag boards and folders to reorder them, and deleting one never loses a note: they go to the main board, and **Undo** puts everything back. See [Boards and folders](boards-and-folders.md).
+- **@board in the entry line.** Type **@** and a board's name to send the line there: "@website #acme" into the note "acme" on Website, "@website" alone into a new note there. The list shows each board with its path, as **#** does for notes, and a **#note** now looks on the board you're on first. See [Tasks and ideas](tasks-and-ideas.md).
+- **A look for each board.** Give a board a background of its own: choose **This board** at the top of the Style panel, or **Customise this board…** in the board's menu. Moving between boards crossfades from one look to the next. See [Style and themes](style-and-themes.md).
+- **Know where everything is.** Search finds boards and folders too, and shows each note's board; Tidy groups the notes by board, the open board's first; the Archive shows where each note came from, and **Restore** puts it back there. See [Search](search.md) and [Archive](archive.md).
+
+### Also
+
+- **Pick a date and time on a calendar.** In a task's menu, click its time beside **When** to open a month: pick the day, set the time under it, then **Set**. See [Times and reminders](times-and-reminders.md).
+- **‹ Back**, the path and the Inbox stay at the top while you scroll, and the notes fade softly away under them, whatever the board's look. See [Boards and folders](boards-and-folders.md).
+- **Opening at the screen edge** (**Also open when the mouse reaches the right edge**, or left) is calmer. It leaves the edge's top and bottom corners free for your windows' buttons, notifications and the taskbar. It no longer opens while you drag a window there for Windows to snap it, or over a game, a video or a presentation running full screen. And **Wait before opening** can ask for ½ second or 1 second at the edge first. See [Docked or floating](docked-and-floating.md).
+- New notes land on the board that's open, from **New note**, the board's right-click menu, a line dragged out or a template.
+- The Next line, reminders, the Now card and **Look back** still cover the whole space, whatever board is open; a reminder from another board takes you there and offers to go back.
+
 ## 1.2.2
 
 Dobo 1.2.2 makes your own background picture easier to find, shows more clearly what each background offers, and keeps Dobo to its own folders.

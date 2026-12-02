@@ -3,12 +3,15 @@
 <script lang="ts">
   // The board's background: fixed behind the notes (they scroll over it). Textures are small
   // ready-made tiles; a watercolour is painted once per board size into a picture (off-screen,
-  // kept, and kept across launches too); your picture is softened and dimmed once. A new look
-  // crossfades in (~300 ms) once it is complete.
+  // kept, and kept across launches too); your picture is softened and dimmed once (bgPicture.ts).
+  // A new look crossfades in (~300 ms) once it is complete. Moving to a board with a look of its
+  // own, the crossfade goes with the place's slide (as long, the same ease), both ways: its look
+  // was made ready ahead (warm.ts), so it starts with the slide.
   import { untrack } from "svelte";
   import { look } from "../../lib/look.svelte";
-  import { store } from "../../lib/store.svelte";
   import { paint, textureCss, tileReady, type Painting } from "../../lib/paint.svelte";
+  import { softPicture } from "../../lib/bgPicture";
+  import { MOVE_MS } from "../../lib/motion";
   import { baseHex, type Look } from "../../lib/looks";
 
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -20,7 +23,11 @@
     css: string;
     canvas: HTMLCanvasElement | null;
     shown: boolean;
+    /** Came with a move to another board: fades as long as the place's slide. */
+    moved: boolean;
   }
+  // (A move between boards: the board's look crossfades across the whole slide, motion.ts
+  // `MOVE_MS`.)
   let layers = $state<Layer[]>([]);
   let el: HTMLDivElement;
   let n = 0;
@@ -65,48 +72,35 @@
     return JSON.stringify(l) + veil + sz;
   }
 
-  /** Your picture: covered, softened and dimmed once into a still picture. */
-  async function softPicture(path: string, W: number, H: number, dark: boolean): Promise<HTMLCanvasElement> {
-    const img = new Image();
-    img.src = store.src(path);
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d")!;
-    const s = Math.max((W + 40) / img.naturalWidth, (H + 40) / img.naturalHeight);
-    const iw = img.naturalWidth * s;
-    const ih = img.naturalHeight * s;
-    g.filter = "blur(7px) saturate(0.85)";
-    g.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
-    g.filter = "none";
-    g.fillStyle = dark ? "rgba(22,21,25,0.5)" : "rgba(250,248,243,0.38)";
-    g.fillRect(0, 0, W, H);
-    return c;
-  }
-
   function show(layer: Layer) {
     layer.shown = true;
     const id = layer.id;
     // Older layers go once the new one has faded in.
-    setTimeout(() => (layers = layers.filter((x) => x.id >= id)), reduce.matches ? 160 : 340);
+    setTimeout(() => (layers = layers.filter((x) => x.id >= id)), reduce.matches ? 160 : layer.moved ? MOVE_MS + 40 : 340);
   }
 
+  /** The board whose look showed last (a new look for another board: a move). */
+  let lastBoard: string | null | undefined;
   $effect(() => {
     // (A picture background whose picture can't be shown: a plain board, look.svelte.ts `shown`.)
     const l = look.shown;
+    const board = look.showKey;
     const W = size.w;
     const H = size.h;
     if (!W || !H) return;
     const key = keyOf(l);
-    untrack(() => place(l, key, W, H));
+    untrack(() => {
+      const moved = lastBoard !== undefined && board !== lastBoard;
+      lastBoard = board;
+      place(l, key, W, H, moved);
+    });
   });
 
-  function place(l: Look, key: string, W: number, H: number) {
+  function place(l: Look, key: string, W: number, H: number, moved = false) {
     if (layers.length && layers[layers.length - 1].key === key) return;
     painting?.cancel();
     painting = null;
-    const layer: Layer = { id: ++n, key, look: l, css: baseHex(l), canvas: null, shown: false };
+    const layer: Layer = { id: ++n, key, look: l, css: baseHex(l), canvas: null, shown: false, moved };
 
     if (l.bg === "watercolour" && l.wc) {
       // Painted out of sight (or read back from the paintings kept from before), then the whole
@@ -162,7 +156,7 @@
 
 <div class="bg" bind:this={el} aria-hidden="true">
   {#each layers as layer, i (layer.id)}
-    <div class="layer" class:shown={layer.shown || i === 0} style:background={layer.css} use:mount={layer.canvas}></div>
+    <div class="layer" class:shown={layer.shown || i === 0} class:moved={layer.moved} style:background={layer.css} use:mount={layer.canvas}></div>
   {/each}
 </div>
 
@@ -186,6 +180,10 @@
   .layer.shown {
     opacity: 1;
   }
+  /* Moving to another board: as long as the place's slide, easing in and out with it. */
+  .layer.moved {
+    transition: opacity 0.44s cubic-bezier(0.45, 0, 0.25, 1);
+  }
   .layer :global(canvas) {
     position: absolute;
     inset: 0;
@@ -194,7 +192,8 @@
     display: block;
   }
   @media (prefers-reduced-motion: reduce) {
-    .layer {
+    .layer,
+    .layer.moved {
       transition-duration: 0.14s;
     }
   }

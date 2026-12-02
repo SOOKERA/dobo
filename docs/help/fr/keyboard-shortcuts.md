@@ -17,14 +17,16 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 | Maj+Entrée | Ajouter la ligne comme idée |
 | ! à la fin d’une ligne | En faire une échéance |
 | # et un nom | Envoyer la ligne dans une note (↑ / ↓ pour choisir, Espace complète) |
+| @ et un nom | Envoyer la ligne vers un tableau, quand l’espace a des tableaux (↑ / ↓ pour choisir, Espace complète) |
 | Ctrl+F · / | Rechercher (Ctrl+F est modifiable ; dans les Paramètres, il cherche parmi les réglages ; / ne fait rien dans Trier, les Archives, la visionneuse et Nouvelle note, que Ctrl+F ferme d’abord) |
+| Ctrl+Maj+B | L’arbre des tableaux et dossiers (une seconde fois : le fermer) |
 | Ctrl+Maj+S | Style (une seconde fois : le fermer) |
 | Ctrl+Maj+P · Ctrl+, | Paramètres (une seconde fois : les fermer) |
 | F1 | Le menu ? : la visite, les touches, les Archives, les nouveautés, l’aide (une seconde fois : Paramètres › Aide) |
 | Ctrl+Z · Ctrl+Y (ou Ctrl+Maj+Z) | Annuler · rétablir |
 | Ctrl + · Ctrl − · Ctrl 0 | Taille des notes : plus grande, plus petite, retour à Normale |
 | Échap | Fermer ce qui est ouvert, retour direct au tableau ; si rien n’est ouvert, masquer le panneau ancré |
-| Alt+Gauche · Retour arrière · bouton Précédent | Revenir d’un niveau (Retour arrière seulement quand une vue est ouverte : sur le tableau, il fait passer une ligne de tâche à idée et inversement) |
+| Alt+Gauche · Retour arrière · bouton Précédent | Revenir d’un niveau, aussi d’un tableau à son dossier (sur une ligne sélectionnée du tableau, Retour arrière la fait plutôt passer de tâche à idée et inversement) |
 | Alt+Droite · bouton Suivant | Retourner là où vous étiez |
 
 ## Sur le tableau
@@ -58,6 +60,21 @@ Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note o
 | L | Plus tard |
 | D | Supprimer |
 
+## L’arbre des tableaux
+
+| Touches | Effet |
+|---|---|
+| Haut / Bas · Début / Fin | Se déplacer dans l’arbre |
+| Droite / Gauche | Déplier ou replier un dossier, ou aller à sa première ligne / revenir à son dossier |
+| Entrée · Espace | Ouvrir le tableau ou le dossier |
+| F2 | Le renommer |
+| Alt+Haut / Alt+Bas | Le monter ou le descendre parmi ceux de son type |
+| Maj+F10 · touche Menu | Son menu : Ouvrir, Personnaliser ce tableau…, Renommer, Déplacer vers…, Supprimer… (celui d’un dossier : Nouveau tableau ici, Nouveau dossier ici, Renommer, Déplacer vers…, Supprimer…) |
+| Suppr | Le supprimer (demande d’abord quand il contient quelque chose ; Annuler ramène tout) |
+| Échap | Par-dessus le tableau : fermer l’arbre. À côté : revenir au tableau |
+
+Voir [Tableaux et dossiers](boards-and-folders.md).
+
 ## Ailleurs
 
 | Touches | Effet |
@@ -67,6 +84,7 @@ Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note o
 | Gauche / Droite (Maj), Début / Fin, Entrée, Échap | Choisir sur les heures du jour : 15 minutes (une heure) plus tôt ou plus tard, première / dernière heure, fixer, fermer |
 | Haut / Bas, Pg préc / Pg suiv, Début / Fin, chiffres, Gauche / Droite, A / P, Entrée | Une heure dans les Paramètres (Ma journée, heures de travail, rappel de tri, mode sombre selon l’heure) : une de plus ou de moins, 3 heures ou 10 minutes, la première ou la dernière, la taper (« 930 » donne 09:30), entre heures, minutes et AM/PM, AM ou PM, enregistrer tout de suite (elle s’enregistre aussi quand vous vous arrêtez ou la quittez) |
 | Haut / Bas, Pg préc / Pg suiv, Début / Fin, chiffres, Gauche / Droite, Entrée | Le **Dernier jour** d’une répétition (menu de la tâche › Répéter › Fin › À une date) : un de plus ou de moins, une semaine, un trimestre ou 5 ans, le premier ou le dernier, le taper (« 19 », « 3 » pour mars, « 2027 »), entre jour, mois et année, enregistrer tout de suite (il s’enregistre aussi quand vous vous arrêtez ou le quittez) |
+| Flèches, Début / Fin, Pg préc / Pg suiv, Entrée ou Espace, Échap | Le calendrier d’une tâche (menu de la tâche › son heure à côté de **Quand**) : d’un jour à l’autre (jusque dans le mois d’avant ou d’après), le lundi ou le dimanche de la semaine, le mois d’avant ou d’après (avec Maj, l’année), choisir le jour (Entrée une seconde fois, ou Entrée dans l’heure : **Valider**) ; fermer |
 | Pg préc / Pg suiv, flèches, Début / Fin, Échap | L’**Historique** d’une tâche qui se répète : le mois (ou l’année) d’avant ou d’après ; dans une année de semaines ou de mois, d’un carré à l’autre (jusque dans l’année d’avant ou d’après, aux deux bouts), le premier ou le dernier carré de sa rangée ; fermer |
 | → ou Entrée, ←, Échap | Visite rapide : suivant, retour, fermer |
 | Maj (en déposant sur les heures) | La minute exacte au lieu du quart d’heure |
@@ -94,6 +112,11 @@ Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note o
 | Glisser une ligne sur une tâche | En faire une de ses étapes (sur une idée : sa première étape) |
 | Glisser une tâche sur la bande juste sous « À trier » | Y ouvrir les heures du jour ; la déposer sur l’une d’elles pour lui donner cette heure, ou rester sur Demain pour les heures de demain |
 | Glisser la barre de titre d’une note | Déplacer la note dans sa colonne |
+| Glisser une note sur un tableau de l’arbre, ou sur la première partie du chemin | La déplacer vers ce tableau (ou vers le tableau principal) |
+| Maintenir une note portée sur le bouton Tableaux | Ouvrir l’arbre, pour la déposer sur un tableau d’un seul geste |
+| Glisser un tableau ou un dossier dans l’arbre | Le déplacer, ou le déposer sur un dossier pour l’y ranger |
+| Double-cliquer sur un tableau ou un dossier | Le renommer |
+| Clic droit sur un tableau ou un dossier | Son menu |
 | Glisser le bord droit d’une note | L’élargir, ou la remettre normale |
 | Glisser le bord intérieur du panneau ancré | Changer sa largeur |
 | Glisser le haut de n’importe quelle vue (flottante) | Déplacer la fenêtre |
