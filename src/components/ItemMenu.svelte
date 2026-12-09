@@ -16,6 +16,7 @@
   import { repeatLabel } from "../lib/repeat";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, keepInView, modal } from "../lib/modal";
+  import { raiseSlot } from "../lib/raiseSlot";
   import { settling } from "../lib/cardPlace";
   import type { Item, PresetName, Rhythm } from "../lib/types";
   import { fadeQuick, fold, popSwap, widen } from "../lib/motion";
@@ -30,7 +31,11 @@
   // (`onHistory`: a repeating task's History card, `onCalendar`: the When calendar, each opened
   // in the menu's place; `swap`: which way they are taking each other's place, for its motion;
   // `backFrom`: which of the two it is coming back from.)
-  let { item, onClose, onAddStep, onHistory, onCalendar, swap, backFrom = null, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; onCalendar?: () => void; swap?: () => number; backFrom?: "history" | "calendar" | null; at?: Point | null } = $props();
+  // (`onShow`, Calendar K2b-a: a line of the Calendar's "Show on its board", first. There, the
+  // board's hints for "Add a step" and "Make it an idea" aren't shown: a drop on a Calendar line
+  // moves it to that day, and Backspace means Back. "Make it an idea" says so in a message, with
+  // Undo: the line leaves the Calendar.)
+  let { item, onClose, onAddStep, onHistory, onCalendar, onShow, swap, backFrom = null, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; onCalendar?: () => void; onShow?: () => void; swap?: () => number; backFrom?: "history" | "calendar" | null; at?: Point | null } = $props();
   /** How it comes in: from above, or from below when it opens above the pointer. */
   const motion = { y: -4 };
 
@@ -97,7 +102,12 @@
 </script>
 
 <!-- (The keyboard comes in, to When, and goes back to the line's button when it closes.) -->
-<div class="menu" use:atPointer={{ at, motion }} transition:popSwap|global={{ motion, swap }} bind:this={menuEl} role="dialog" aria-label={item.parent_id == null ? t("Task options") : t("Step options")} use:modal={{ initial: backTo, trap: false }} use:closeOnLeave={onClose} use:keepInView={[repeatOpen, item.due_at != null, item.alarm, preset]}>
+<div class="menu" use:atPointer={{ at, motion }} transition:popSwap|global={{ motion, swap }} bind:this={menuEl} role="dialog" aria-label={item.parent_id == null ? t("Task options") : t("Step options")} use:modal={{ initial: backTo, trap: false }} use:closeOnLeave={onClose} use:raiseSlot use:keepInView={[repeatOpen, item.due_at != null, item.alarm, preset]}>
+  <!-- (In the Calendar: its board first, where it lives.) -->
+  {#if onShow}
+    <button class="item show-btn" onclick={onShow}><span>{t("Show on its board")}</span><Icon name="chev-right" size={14} stroke={2.2} /></button>
+    <div class="divider show-div"></div>
+  {/if}
   <!-- (Its time, or "No time", opens the When calendar in the menu's place: a calendar beside it,
        as Repeat's chevron beside its rule.) -->
   {#if onCalendar}
@@ -201,7 +211,7 @@
       onclick={() => {
         onClose();
         onAddStep();
-      }}><span>{t("Add a step")}</span><span class="keys">{t("or drop a line on it")}</span></button
+      }}><span>{t("Add a step")}</span>{#if !onShow}<span class="keys">{t("or drop a line on it")}</span>{/if}</button
     >
   {/if}
   <button
@@ -211,13 +221,25 @@
       onClose();
     }}><span>{t("Copy text")}</span></button
   >
+  <!-- (Only a line of its own becomes an idea: a step stays a step, drawn as a task under its
+       task; the board's Backspace already refuses it. App audit board M1.) -->
+  {#if item.parent_id == null}
   <button
     class="item"
     onclick={() => {
-      store.flipKind(item);
+      // (From the Calendar, the line goes: an idea has no time. A message says what became of it,
+      // with Undo; on the board it stays in sight. Agenda L9, Calendar fix F3. Read before the menu
+      // closes: closed, it holds no line.)
+      const calendar = !!onShow;
+      const text = item.text.length > 40 ? item.text.slice(0, 38) + "…" : item.text;
+      const made = store.flipKind(item);
       onClose();
-    }}><span>{t("Make it an idea")}</span><span class="keys">{keysText("Backspace")}</span></button
+      if (calendar) {
+        void made.then(() => store.showToast(() => t("{what}: “{text}”", { what: t("Made an idea"), text }), { label: () => t("Undo"), run: () => void store.undo() }));
+      }
+    }}><span>{t("Make it an idea")}</span>{#if !onShow}<span class="keys">{keysText("Backspace")}</span>{/if}</button
   >
+  {/if}
   {#if !inMemory(item.id)}
     <button
       class="item"
@@ -449,9 +471,15 @@
     color: inherit;
     opacity: 0.75;
   }
+  /* (The two links wrap as whole links: « Retirer l’heure » goes under the other rather than each
+     breaking over two lines, at 380 in French. App audit board L6.) */
   .links {
     display: flex;
-    gap: var(--s3);
+    flex-wrap: wrap;
+    column-gap: var(--s3);
+  }
+  .links .link {
+    white-space: nowrap;
   }
   .head-btn {
     width: 100%;
@@ -474,11 +502,35 @@
     top: -2px;
     padding-bottom: calc(var(--s2) - 2px);
   }
-  /* (The time's calendar: quiet as Repeat's chevron, in ink once pointed at.) */
-  .when-btn :global(svg) {
+  /* (The Calendar's "Show on its board", first: from the menu's top as its other lines are from
+     its foot; its arrow as quiet as Repeat's chevron. When's head, under it, as under any divider.) */
+  .show-btn {
+    margin-top: -4px;
+  }
+  /* (Its arrow's ink handed down by the button, not `.show-btn:hover svg`: a `:hover` rule's
+     parts are looked for in everything the pointer comes into, every icon of a note on entering
+     it. Smooth round, S13.) */
+  .show-btn :global(svg) {
+    color: var(--show-ink, var(--muted));
     transition: color 0.12s ease;
   }
-  .when-btn:hover :global(svg) {
-    color: var(--ink);
+  .show-btn:hover {
+    --show-ink: var(--ink);
+  }
+  .show-div {
+    margin-top: 6px;
+    margin-bottom: var(--s3);
+  }
+  .show-div + .when-btn {
+    top: 0;
+    padding-bottom: var(--s2);
+  }
+  /* (The time's calendar: quiet as Repeat's chevron, in ink once pointed at.) */
+  .when-btn :global(svg) {
+    color: var(--when-ink, currentColor);
+    transition: color 0.12s ease;
+  }
+  .when-btn:hover {
+    --when-ink: var(--ink);
   }
 </style>

@@ -22,6 +22,7 @@ const G: Group[] = [
   { section: "Start", text: "Start Dobo with Windows Reminders only ring while it runs" },
   { section: "About", text: "Dobo 1.0.0 Portable Data folder Open folder" },
   { section: "Archive", text: "Archived notes Open the archive" },
+  { section: "Calendar", text: "Open or close it Ctrl+Shift+A Opens on Last used Agenda Week Month Names on each line" },
 ];
 const sections = (q: string) => [...new Set(G.filter((_, i) => matchSettings(q, G).show[i]).map((g) => g.section))];
 
@@ -114,5 +115,10 @@ describe("Settings search", () => {
     expect(matchSettings("the inbox", G).marks).toEqual(["inbox"]);
     expect(terms("Dark, mode")).toEqual(["dark", "mode"]);
     expect(fold("Écran Démarrage")).toBe("ecran demarrage");
+    expect(fold("Pense‑bêtes")).toBe("pense-betes");
+  });
+
+  it("finds the Calendar by the words people use for it, English and French alike (Calendar fix F6)", () => {
+    for (const q of ["vues", "vue", "deadlines", "échéances", "emploi du temps", "retard", "overdue", "late", "planner"]) expect(sections(q), q).toContain("Calendar");
   });
 });

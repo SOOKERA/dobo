@@ -9,11 +9,13 @@
   import { store } from "../lib/store.svelte";
   import { parseCapture } from "../lib/capture";
   import { formatDueLong } from "../lib/time";
+  import { repeatLabel } from "../lib/repeat";
   import { arrive, leave, widen } from "../lib/motion";
   import { keysText, t } from "../lib/i18n.svelte";
   import { composing } from "../lib/compose";
   import { takeFocus } from "../lib/modal";
   import type { Kind } from "../lib/types";
+  import { Changing } from "../lib/changing.svelte";
 
   let {
     noteId,
@@ -40,7 +42,10 @@
   let busy = $state(false);
   let input = $state<HTMLInputElement>();
   let parsed = $derived(draft.trim() ? parseCapture(draft, "task", store.now, { tags: false }) : null);
-  let due = $derived(parsed?.due ? { at: parsed.due.getTime(), deadline: parsed.deadline } : null);
+  let due = $derived(parsed?.due ? { at: parsed.due.getTime(), deadline: parsed.deadline, repeat: parsed.repeat } : null);
+  // (Its tint eases in and out as ideas come above it or go, never on a look change: smooth
+  // round, S4.)
+  const tinting = new Changing(() => !!tint);
 
   // The field takes the keys as it opens (also when opened again while still leaving).
   $effect(() => {
@@ -86,7 +91,7 @@
   }
 </script>
 
-<div class="add-row after-{after}" class:lined class:tinted={!!tint} style:--add-tint={tint}>
+<div class="add-row after-{after}" class:lined class:tinted={!!tint} class:changing={tinting.on} style:--add-tint={tint}>
   <span class="swap">
     {#if active}
       <span class="field" in:arrive={{ delay: 40, duration: 200, y: 0 }} out:leave={{ duration: 110, y: 0 }}>
@@ -102,14 +107,15 @@
           onkeydown={onKey}
           onblur={close}
         />
+        <!-- (A repeat read in it shows too, as on the line's own pill: app audit board L9.) -->
         {#if due}
-          <span class="chip" class:deadline={due.deadline} transition:widen={{ gap: 6 }}
-            ><Icon name={due.deadline ? "hourglass" : "clock"} size={11} stroke={2.2} /><span>{formatDueLong(due.at, store.now)}</span></span
+          <span class="chip" class:deadline={due.deadline} transition:widen={{ gap: 6 }} data-tip={due.repeat ? repeatLabel(due.repeat) : null}
+            ><Icon name={due.deadline ? "hourglass" : "clock"} size={11} stroke={2.2} /><span>{formatDueLong(due.at, store.now)}</span>{#if due.repeat}<Icon name="repeat" size={11} stroke={2.2} /><span class="visually-hidden">{repeatLabel(due.repeat)}</span>{/if}</span
           >
         {/if}
       </span>
     {:else}
-      <button class="add" use:takeFocus={byKey} onfocus={() => (byKey = false)} in:arrive={{ delay: 40, duration: 200, y: 0 }} out:leave={{ duration: 110, y: 0 }} aria-label={t("Add a line to {name}", { name })} data-tip={t("Add a task or an idea here")} onclick={() => (active = true)}
+      <button class="add" use:takeFocus={byKey} onfocus={() => (byKey = false)} in:arrive={{ delay: 40, duration: 200, y: 0 }} out:leave={{ duration: 110, y: 0 }} aria-label={t("Add a line to {name}", { name })} data-tip-key="Add a task or an idea here" onclick={() => (active = true)}
         ><span class="mark"><Icon name="plus" size={14} stroke={2} /></span><span>{t("Add")}</span></button
       >
     {/if}
@@ -122,6 +128,11 @@
     padding: 0 var(--s2) 6px;
     border-radius: 0 0 11px 11px;
     background-color: transparent;
+  }
+  /* (Its colours ease only as they mean something: the tint as ideas come or go, the words and
+     their ground as it is pointed at. A look change, which changes them on every note at once,
+     eases none. Smooth round, S4.) */
+  .add-row.changing {
     transition: background-color 0.24s var(--ease-out);
   }
   /* After the ideas, the row carries their tint to the card's bottom edge. */
@@ -166,6 +177,9 @@
     color: var(--muted);
     font-size: var(--t-md);
     cursor: text;
+    /* Its colours ease in and out (the pointer or the keyboard leaving it too): one per note, so a
+       look change easing them costs nothing to speak of. (Given only while pointed at, the ease
+       went with the pointer: the colours snapped back. Breakage fix round, board L1.) */
     transition:
       opacity 0.15s,
       color 0.15s,
@@ -202,6 +216,12 @@
   }
   input::placeholder {
     color: var(--muted);
+  }
+  /* (Opened near the board's foot, the field is scrolled clear of the note sizes' corner, never
+     left under it. App audit board M4.) */
+  .add,
+  input {
+    scroll-margin-bottom: 64px;
   }
   .chip {
     flex-shrink: 0;

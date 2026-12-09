@@ -25,7 +25,7 @@
   // keyboard goes back where it was.
   import Icon from "../../Icon.svelte";
   import { pushLayer } from "../../../lib/layers";
-  import { takeFocus } from "../../../lib/modal";
+  import { openedFrom, takeFocus } from "../../../lib/modal";
   import { t } from "../../../lib/i18n.svelte";
   import { tick } from "svelte";
   type Item = MenuItem;
@@ -51,6 +51,8 @@
     // Closed by Esc or Back, or by a choice that left the keyboard nowhere (an On / Off item): the
     // keyboard goes back to where it was (the button that opened it).
     was = document.activeElement as HTMLElement | null;
+    // (A view opened from an item gives the keyboard back to that button too.)
+    openedFrom(el, was);
     const pop = pushLayer(() => close(true));
     setTimeout(() => window.addEventListener("pointerdown", away, true));
     el.querySelector<HTMLElement>("button")?.focus();

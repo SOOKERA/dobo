@@ -10,6 +10,7 @@
   import { store } from "../lib/store.svelte";
   import { pushLayer } from "../lib/layers";
   import { modal } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
   import { sheet } from "../lib/motion";
   import { APP_NAME } from "../lib/app";
   import { linkTarget, linkTip, titleOf, whatsNewPage, type Inline, type Shown } from "../lib/whatsnew";
@@ -30,7 +31,7 @@
 <!-- One line on purpose: a line break between the parts would show as a space. -->
 {#snippet line(parts: Inline[])}{#each parts as p, i (i)}{#if p.kind === "bold"}<strong>{p.text}</strong>{:else if p.kind === "code"}<code>{p.text}</code>{:else if p.kind === "link"}{@const url = target(p.href)}{#if url}<button class="link" data-tip={linkTip(url)} onclick={() => open(url)}>{p.text}</button>{:else}{p.text}{/if}{:else}{p.text}{/if}{/each}{/snippet}
 
-<div class="sheet" role="dialog" aria-label={title} tabindex="-1" transition:sheet|global use:modal={{ initial: "self" }}>
+<div class="sheet" role="dialog" aria-label={title} tabindex="-1" transition:sheet|global use:quietOut use:modal={{ initial: "self" }}>
   <div class="top">
     <!-- (A step smaller under "Settings ›", so the version still fits at the narrowest panel.) -->
     <ViewHeader {crumbs} {onBack} {onClose} big={from === "settings" ? 18 : 20} />

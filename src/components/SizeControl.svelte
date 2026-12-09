@@ -14,6 +14,7 @@
   import { tree } from "../lib/tree.svelte";
   import { t, type Key } from "../lib/i18n.svelte";
   import { rise } from "../lib/motion";
+  import { cornerAside } from "../lib/cornerAside.svelte";
 
   const names: Record<NoteSize, Key> = { compact: "Small notes", comfortable: "Normal notes", large: "Large notes" };
   const keys: Record<NoteSize, string> = { compact: "Ctrl −", comfortable: "Ctrl 0", large: "Ctrl +" };
@@ -55,7 +56,7 @@
 </script>
 
 <!-- (Under the tree over the board, it steps aside: it would be over the drawer.) -->
-<div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} bind:this={cornerEl}>
+<div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} class:aside={cornerAside.on} bind:this={cornerEl}>
 {#if archived}
   <button class="to-archive" aria-label={t("Archive ({n})", { n: archived })} data-tip={narrow ? t("Archive ({n})", { n: archived }) : t("Open the archive")} onclick={() => store.openArchive("board")} transition:rise={{ y: 6, duration: 240 }}
     ><Icon name="archive" size={14} stroke={1.8} /><span class="words" aria-hidden="true">{t("Archive ({n})", { n: archived })}</span><span class="count" aria-hidden="true">{archived}</span></button
@@ -107,7 +108,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    transition: opacity 0.18s;
+    transition: opacity 0.18s, visibility 0s;
   }
   .sizes,
   .to-archive {
@@ -188,13 +189,24 @@
     opacity: 1;
   }
   /* While a note's or a task's menu is open, the sizes step aside: the menu may reach down to
-     this corner. */
+     this corner (`aside`: a count the menus hold, lib/cornerAside; `.under:has(.menu-open)` made
+     each restyle of the corner look through the whole board). */
   /* While a line is carried, the "+ New note" card may reach down to this corner (Board.svelte):
      it steps aside, without moving. */
-  .corner.hushed,
-  :global(.under:has(.menu-open)) .corner {
+  /* (Out of the keyboard's way too, once faded: `visibility`, never a Tab stop no one sees. Two
+     rules, never one list: the build would join them in an `:is()` that every element of the
+     board is tried against on each restyle.) */
+  .corner.hushed {
     opacity: 0;
     pointer-events: none;
+    visibility: hidden;
+    transition: opacity 0.18s, visibility 0s 0.18s;
+  }
+  .corner.aside:not(.hushed) {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s, visibility 0s 0.18s;
   }
   .size {
     width: 28px;

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // A time setting ("HH:MM"): hours and minutes (and AM/PM when Windows uses a 12-hour clock),
+  // A time setting ("HH:MM"): hours and minutes (and AM/PM on the 12-hour clock, Settings › Appearance › Clock),
   // each a spin button. Up/Down change it, Page Up/Down by 10 minutes or 3 hours, Home/End go to
   // its ends, Left/Right move between them, and digits type it ("9" "3" "0" is 09:30). The
   // browser's own time field followed the region of Windows, not the app (AM/PM in French).
@@ -94,7 +94,7 @@
     forget();
     commit();
   });
-  // AM/PM gone while it had the focus (Windows' clock turned 24-hour): the minutes have it.
+  // AM/PM gone while it had the focus (the clock turned 24-hour, a restore): the minutes have it.
   $effect.pre(() => {
     if (twelve || !periodEl || document.activeElement !== periodEl) return;
     void tick().then(() => minuteEl?.focus());

@@ -5,6 +5,7 @@
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Span, Timestamp};
+#[cfg(not(test))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A time zone the clock maths work in: the computer's own (`Local`), or the tests' own zones.
@@ -389,8 +390,9 @@ pub fn local_hhmm(ms: i64) -> String {
     local(ms).map(|d| format!("{:02}:{:02}", d.hour(), d.minute())).unwrap_or_default()
 }
 
-// ---- 12 or 24 hours, as Windows shows the time ----
+// ---- 12 or 24 hours: Settings › Appearance › Clock ----
 
+#[cfg(not(test))]
 static HOUR12: AtomicBool = AtomicBool::new(false);
 
 // Tests run side by side: each test thread keeps its own (24-hour unless it says).
@@ -399,8 +401,8 @@ thread_local! {
     static TEST_HOUR12: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Does Windows show the time on a 12-hour clock ("3:00 PM")? Dobo shows its times the same way;
-/// the words stay in the app's own language.
+/// Does Dobo show its times on a 12-hour clock ("3:00 PM")? The setting says, in either
+/// language (the words stay the app's).
 pub fn hour12() -> bool {
     #[cfg(test)]
     {
@@ -412,61 +414,32 @@ pub fn hour12() -> bool {
     }
 }
 
-#[cfg(test)]
-pub fn set_hour12(on: bool) {
-    TEST_HOUR12.with(|h| h.set(on));
+/// The clock setting's value ("12" or "24") read as "a 12-hour clock?". Anything else, nothing
+/// saved included (every install from before the setting), is the 24-hour clock: Windows' own
+/// choice no longer decides.
+pub fn is_12_hour(value: Option<&serde_json::Value>) -> bool {
+    value.and_then(|v| v.as_str()) == Some("12")
 }
 
-/// The setting as Windows has it now, once read (`refresh_hour12`): what the app shows.
-#[cfg(test)]
-fn hour12_read() -> bool {
-    HOUR12.load(Ordering::Relaxed)
-}
-
-/// A time format as Windows writes it ("HH:mm", "h:mm tt"): 12-hour when its hours are "h"
-/// (H is the 24-hour clock).
-pub fn is_12_hour_format(f: &str) -> bool {
-    // (Quoted text, such as the 'h' of a French "HH' h 'mm", is words, not the hours.)
-    let mut quoted = false;
-    let mut twelve = false;
-    for c in f.chars() {
-        match c {
-            '\'' => quoted = !quoted,
-            'H' if !quoted => return false,
-            'h' if !quoted => twelve = true,
-            _ => {}
-        }
-    }
-    twelve
-}
-
-/// Windows' short time format for this user (Settings › Time & language › Region).
-fn windows_hour12() -> bool {
-    #[cfg(windows)]
+/// Uses the setting from now on. Returns whether it changed.
+pub fn set_hour12(on: bool) -> bool {
+    #[cfg(test)]
     {
-        use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SSHORTTIME, LOCALE_STIMEFORMAT};
-        let read = |what: u32| {
-            let mut buf = [0u16; 80];
-            // (No name: the user's own locale, with the changes they made to its formats.)
-            let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), what, Some(&mut buf)) };
-            (n > 1).then(|| String::from_utf16_lossy(&buf[..(n as usize - 1)]))
-        };
-        read(LOCALE_SSHORTTIME).or_else(|| read(LOCALE_STIMEFORMAT)).is_some_and(|f| is_12_hour_format(&f))
+        TEST_HOUR12.with(|h| h.replace(on)) != on
     }
-    #[cfg(not(windows))]
+    #[cfg(not(test))]
     {
-        false
+        HOUR12.swap(on, Ordering::Relaxed) != on
     }
 }
 
-/// Reads Windows' setting again (at start, and when Windows says its settings changed). Returns
-/// whether it changed.
-pub fn refresh_hour12() -> bool {
-    let now = windows_hour12();
-    HOUR12.swap(now, Ordering::Relaxed) != now
+/// Reads the setting and uses it from now on (at start, when Settings changes it, after a
+/// restore). Whether it changed.
+pub fn load(conn: &rusqlite::Connection) -> bool {
+    set_hour12(is_12_hour(crate::db::get_setting(conn, "clock").as_ref()))
 }
 
-/// A time as people see it: "15:00", or "3:00 PM" when Windows uses a 12-hour clock.
+/// A time as people see it: "15:00", or "3:00 PM" on the 12-hour clock.
 pub fn show_hhmm(ms: i64) -> String {
     let Some(d) = local(ms) else { return String::new() };
     format_hm(d.hour() as u32, d.minute() as u32, hour12())
@@ -530,13 +503,7 @@ mod tests {
     }
 
     #[test]
-    fn twelve_or_twenty_four_hours_as_windows_says() {
-        assert!(!is_12_hour_format("HH:mm"));
-        assert!(!is_12_hour_format("H:mm"));
-        assert!(is_12_hour_format("h:mm tt"));
-        assert!(is_12_hour_format("hh:mm tt"));
-        assert!(!is_12_hour_format("HH' h 'mm"), "the quoted h is words");
-        assert!(!is_12_hour_format(""));
+    fn twelve_or_twenty_four_hours_as_the_setting_says() {
         assert_eq!(format_hm(15, 0, false), "15:00");
         assert_eq!(format_hm(9, 5, false), "09:05");
         assert_eq!(format_hm(15, 0, true), "3:00\u{a0}PM");
@@ -549,16 +516,31 @@ mod tests {
         assert_eq!(show_hhmm(at(2026, 11, 18, 22)), "22:00");
     }
 
-    /// Reading Windows' setting keeps it for the app, and says whether it changed.
+    /// The setting: "12" is the 12-hour clock; nothing saved (an install from before it) or
+    /// anything else is the 24-hour clock, whatever Windows uses.
     #[test]
-    fn the_12_hour_clock_is_read_from_windows() {
-        let windows = windows_hour12();
-        refresh_hour12();
-        assert_eq!(hour12_read(), windows);
-        assert!(!refresh_hour12(), "unchanged: nothing to say");
-        HOUR12.store(!windows, Ordering::Relaxed);
-        assert!(refresh_hour12(), "changed");
-        assert_eq!(hour12_read(), windows);
+    fn the_clock_setting_defaults_to_24_hours() {
+        use serde_json::json;
+        assert!(is_12_hour(Some(&json!("12"))));
+        assert!(!is_12_hour(Some(&json!("24"))));
+        assert!(!is_12_hour(None));
+        assert!(!is_12_hour(Some(&json!(12))));
+        assert!(!is_12_hour(Some(&json!("system"))));
+        let dir = std::env::temp_dir().join(format!("dobo-clock-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = crate::db::open(&dir.join("t.sqlite")).unwrap();
+        set_hour12(true);
+        assert!(load(&conn), "nothing saved: the 24-hour clock, a change");
+        assert!(!hour12());
+        crate::db::set_setting(&conn, "clock", &json!("12")).unwrap();
+        assert!(load(&conn));
+        assert!(hour12());
+        assert!(!load(&conn), "unchanged: nothing to say");
+        crate::db::set_setting(&conn, "clock", &json!("24")).unwrap();
+        assert!(load(&conn));
+        assert!(!hour12());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// File names always have a date, even for a moment the clock can't show.

@@ -24,7 +24,7 @@ As soon as you type **#**, a small list of your notes shows under the entry line
 - **Esc** closes the list and keeps your text.
 - A name of several words is written with hyphens: "Grand Palais" becomes **#grand-palais**.
 
-You don't have to use the list. Press **Enter** and Dobo still finds the note loosely: the whole name first, then a name that starts with your word, then one that contains it, ignoring capitals, accents and punctuation; at each step, a note on the board you're on comes first, then one of the space on screen. When nothing matches, Dobo makes a new note with that name (the list says so: **New note "holidays"**).
+You don't have to use the list. Press **Enter** and Dobo still finds the note loosely: the whole name first, then a name that starts with your word, then one that contains it, ignoring capitals, accents and punctuation; at each step, a note on the board you're on comes first, then one of the space on screen. When nothing matches, Dobo makes a new note with that name (the list says so: **New note "holidays"**), and a short message says it was made, with **Undo**: it takes back the note and the line together.
 
 ## Send a line to a board with @
 
@@ -66,7 +66,7 @@ Every note ends with **+ Add**. Click it, or click the empty space of a note, an
 - On a task, open its menu › **Make it an idea**.
 - With the keyboard: select the line and press **Backspace**. While editing, **Backspace** at the very start of the line does the same.
 
-A task that becomes an idea leaves its time behind.
+A task that becomes an idea leaves its time behind. A step stays a task: only a line of its own can become an idea.
 
 ## Dates written in a note
 
@@ -74,8 +74,8 @@ When you edit a task and write a day and a time in it ("Call the client tomorrow
 
 ## Pictures and files
 
-- **Paste a picture** (**Ctrl+V**) with the mouse over a note: it joins that note's pictures. Pasted into the entry line or the dump bar, it comes in as a new line in the Inbox.
+- **Paste a picture** (**Ctrl+V**) with the mouse over a note: it joins that note's pictures. Pasted into the entry line or the dump bar, it comes in as a new line in the Inbox. A picture over 40 MB can't be kept: a message says so, and no line is made for it.
 - **Drop files** from File Explorer onto a note. Pictures join the note's pictures; other files become a line with a file card. Click the card to open the file. Dobo never starts programs or scripts from a card: it shows them in their folder instead. When a file can't open (moved, deleted), the card says why.
 - **A file on another computer** (a shared folder, a NAS): the first time, the card asks once for that computer, "Files on nas open from the network. Allow?" **Allow** opens it, and that computer's files open from then on; **Not now** leaves it. (Opening it sends your Windows sign-in to that computer: see [Privacy](privacy.md#files-on-another-computer).)
-- A note shows one picture large, with arrows when there are more. Double-click it for the viewer: **←** / **→** to browse, **Copy picture**, **Open in Photos**, **Remove**. **Esc** closes.
+- A note shows one picture large, with arrows when there are more. Double-click it for the viewer: **←** / **→** to browse, **Copy picture**, **Open in Photos**, **Remove** (a message offers **Undo**, and **Ctrl+Z** puts it back too). **Esc** closes.
 - A picture whose file isn't in Dobo's own folders (from a backup that came without it, for example) isn't looked for anywhere else: Dobo never reaches out to another place on its own. A quiet picture icon stands in its place, and in the viewer **Copy picture** and **Open in Photos** are dimmed, their tip saying "This picture isn’t in Dobo’s folders". A picture whose file is gone or damaged gets the same icon and dimmed buttons, its tip saying "This picture can’t be read"; Dobo tries it again when you come back to its window, or after a restore.

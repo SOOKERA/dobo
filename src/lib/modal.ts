@@ -4,7 +4,7 @@
 // goes: `use:modal={{ initial: "#tidy-text" }}`.
 // - On open: what had the keyboard is noted, and the view's first control (or `initial`) takes it.
 // - While open: Tab and Shift+Tab go round the view's own controls (and the toast's, which shows
-//   over everything), never into the board under it (App also makes the board inert).
+//   over everything), never into the board under it (App also shields the board: lib/shield.ts).
 // - On close (as soon as it starts to fade): the keyboard goes back to what had it, unless
 //   something else took it meanwhile (a view opening in its place). When that is gone, the entry
 //   line takes it; when it was nowhere (the board's own keys), it goes back to nowhere.
@@ -12,6 +12,7 @@
 // give it back, and Tab may go on to the board.
 import { ROOM, fixedRoom, topRoom } from "./boardTop";
 import { roomUnder, untouched, zoomOf } from "./cardPlace";
+import { isCovered, isUnreachable, setShieldHome } from "./shield";
 
 export interface ModalOpts {
   /** What takes the keyboard on open: a selector inside the view, "self" (the view itself, with
@@ -31,6 +32,26 @@ interface Open {
   was: Element | null;
 }
 const stack: Open[] = [];
+/** Every view made, open or gone (its node to its entry): what had the keyboard inside a view
+ * that has gone is followed to what that view gave it back to (`backTo`). */
+const views = new WeakMap<Element, Open>();
+/** How many modal views are open (lib/tip: a press that opened one isn't re-tipped). */
+export const modalCount = () => stack.length;
+
+/** A menu's opener (the button it came from), noted by the menu: a view opened from one of its
+ * items gives the keyboard back there on close, the item being gone by then (not to the entry
+ * line). App audit fix D. */
+const openers = new WeakMap<Element, Element>();
+export function openedFrom(menu: Element, opener: Element | null) {
+  if (opener && opener !== document.body) openers.set(menu, opener);
+}
+/** What a view opening now gives the keyboard back to: what has it, or, on a menu's item, the
+ * menu's opener. */
+function opener(): Element | null {
+  const a = document.activeElement;
+  const menu = a?.closest?.("[role=menu]");
+  return (menu && openers.get(menu)) || a;
+}
 
 /** Also reachable by Tab from inside a view: the toast (its Undo). */
 const ALSO = "[data-modal-also]";
@@ -45,7 +66,7 @@ function shown(el: HTMLElement): boolean {
 /** The controls Tab stops at inside `root`, in order. */
 export function tabbables(root: Element): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => {
-    if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled || el.closest("[inert]")) return false;
+    if (el.tabIndex < 0 || (el as HTMLButtonElement).disabled || isUnreachable(el)) return false;
     // (A radio button group is one stop: its checked one.)
     if (el instanceof HTMLInputElement && el.type === "radio" && !el.checked && el.name && root.querySelector(`input[type=radio][name="${CSS.escape(el.name)}"]:checked`)) return false;
     return shown(el);
@@ -68,6 +89,11 @@ function topTrap(): Open | undefined {
   return undefined;
 }
 
+/** The view on top that keeps the keyboard, if any: where focus landing under a cover goes (the
+ * shield's home, lib/shield.ts; smooth round S1). */
+export const topTrapNode = (): HTMLElement | undefined => topTrap()?.node;
+setShieldHome(topTrapNode);
+
 /** Is `node` the view on top (the one that has the keyboard)? */
 export function isTopModal(node: Element | null | undefined): boolean {
   return !!node && topTrap()?.node === node;
@@ -76,7 +102,7 @@ export function isTopModal(node: Element | null | undefined): boolean {
 function onTab(e: KeyboardEvent) {
   if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
   const top = topTrap();
-  if (!top || !top.node.isConnected || top.node.closest("[inert]")) return;
+  if (!top || !top.node.isConnected || isUnreachable(top.node)) return;
   const list = [...tabbables(top.node), ...[...document.querySelectorAll(ALSO)].flatMap((a) => tabbables(a))];
   const a = document.activeElement as HTMLElement | null;
   const i = a ? list.indexOf(a) : -1;
@@ -89,6 +115,20 @@ function onTab(e: KeyboardEvent) {
   list[to].focus();
 }
 let listening = false;
+
+/** Where Tab goes from `at` (index in `count` controls, -1 when not one of them): the next one
+ * round, or the previous one with Shift (pure, for tests). */
+export function tabStep(count: number, at: number, back: boolean): number | null {
+  if (!count) return null;
+  if (at < 0) return back ? count - 1 : 0;
+  return (at + (back ? count - 1 : 1)) % count;
+}
+/** Tab from `from` inside the view `node`, done by hand (covers L4). */
+function stepFrom(node: HTMLElement, from: HTMLElement, back: boolean) {
+  const list = [...tabbables(node), ...[...document.querySelectorAll(ALSO)].flatMap((a) => tabbables(a))];
+  const to = tabStep(list.length, list.indexOf(from), back);
+  if (to != null) list[to].focus();
+}
 
 /** Takes `el` the keyboard without scrolling (a field also shows where you type). */
 function put(el: HTMLElement) {
@@ -104,6 +144,23 @@ function pick(node: HTMLElement, opts: ModalOpts): HTMLElement | null {
   return tabbables(node)[0] ?? null;
 }
 
+/** What to give the keyboard back to, `was` being what had it as a view opened: itself while it is
+ * in the page and in reach; else, when it was inside a view that has gone since (a button of
+ * Settings that opened the Archive, Settings closing for it), what that view itself would give
+ * it back to, and so on (More, which opened Settings). Covers fix M3. */
+export function backTo(was: Element | null): Element | null {
+  let w = was;
+  for (let hop = 0; w && w !== document.body && hop < 8; hop++) {
+    if ((w as HTMLElement).isConnected && !isUnreachable(w)) return w;
+    let e: Open | undefined;
+    for (let n: Element | null = w; n && !e; n = n.parentElement) e = views.get(n);
+    // (Not inside a view, or inside one still open: as it is.)
+    if (!e || stack.includes(e)) return w;
+    w = e.was;
+  }
+  return w;
+}
+
 /** Gives the keyboard back: to `was`, unless something else took it (`node` is what is going). */
 export function giveBack(node: HTMLElement, was: Element | null) {
   const a = document.activeElement;
@@ -113,14 +170,15 @@ export function giveBack(node: HTMLElement, was: Element | null) {
     if (a && a !== document.body) (a as HTMLElement).blur();
     return;
   }
-  const to = (was as HTMLElement).isConnected && !was.closest("[inert]") ? (was as HTMLElement) : document.getElementById("capture");
-  if (to && !to.closest("[inert]")) to.focus({ preventScroll: true });
+  const to = (was as HTMLElement).isConnected && !isUnreachable(was) ? (was as HTMLElement) : document.getElementById("capture");
+  if (to && !isUnreachable(to)) to.focus({ preventScroll: true });
   else if (a && a !== document.body) (a as HTMLElement).blur();
 }
 
 export function modal(node: HTMLElement, opts: ModalOpts = {}) {
-  const entry: Open = { node, opts, was: document.activeElement };
+  const entry: Open = { node, opts, was: opener() };
   stack.push(entry);
+  views.set(node, entry);
   if (!listening) {
     listening = true;
     document.addEventListener("keydown", onTab, true);
@@ -128,14 +186,44 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
   // Now (the view is in the page, its motion starting); what it shows a frame later, then.
   const take = () => {
     if (entry.opts.initial === "none") return true;
-    if (!node.isConnected || node.closest("[inert]")) return false;
+    if (!node.isConnected || isUnreachable(node)) return false;
     // (Beside the board: not while a view over it has the keyboard. Looked at again a frame
     // later, once: that view may be the one stepping away for it, Tidy before Style opens.)
     if (entry.opts.trap === false && topTrap()) return false;
     if (entry.opts.trap !== false && !isTopModal(node)) return true;
     const el = pick(node, entry.opts);
-    if (el) put(el);
-    else if (node.hasAttribute("tabindex")) put(node);
+    const to = el ?? (node.hasAttribute("tabindex") ? node : null);
+    // (Anything but a field takes it a frame later, the view laid out by then: a focus at once
+    // laid the page out in the middle of the view being made, 30–50 ms at a slow CPU. A field at
+    // once: what is typed right away goes there. App audit speed L5, fixer F.)
+    // Meanwhile, a key pressed on a control the view now covers (its opener in the top bar) went
+    // to the cover's guard and was lost (an Esc at once): the view takes the keyboard then, and
+    // the key with it (`early`). And what had it may be let go of anyway (a view leaving for this
+    // one, `quietOut`): the view still takes it a frame later. Covers fixes L3, M3.
+    if (to && !(to.matches?.("input, textarea, select, [contenteditable]") ?? true)) {
+      const had = document.activeElement;
+      const mine = () => !gone && to.isConnected && !isUnreachable(to) && (entry.opts.trap === false || isTopModal(node));
+      const free = () => {
+        const a = document.activeElement;
+        return a === had || ((!a || a === document.body) && (!had || had === document.body || !had.isConnected || isUnreachable(had)));
+      };
+      const early = (e: KeyboardEvent) => {
+        if (document.activeElement !== had || !had || !isCovered(had) || !mine()) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        put(to);
+        // (Tab moves on from there itself, as it would from the view's first control: a Tab sent
+        // on moves nothing. Break fix, covers L4.)
+        if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) return void stepFrom(node, to, e.shiftKey);
+        to.dispatchEvent(new KeyboardEvent(e.type, e));
+      };
+      const win = entry.opts.trap !== false && had && had !== document.body && !node.contains(had) && typeof window !== "undefined" ? window : null;
+      win?.addEventListener("keydown", early, true);
+      requestAnimationFrame(() => {
+        win?.removeEventListener("keydown", early, true);
+        if (mine() && free()) put(to);
+      });
+    } else if (to) put(to);
     return !!el;
   };
   let frame = take() ? 0 : requestAnimationFrame(() => ((frame = 0), take()));
@@ -147,9 +235,9 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
     const i = stack.indexOf(entry);
     if (i >= 0) stack.splice(i, 1);
     const r = entry.opts.restore ?? true;
-    // (Once the page has settled: what was under the view is no longer inert then, and a view
+    // (Once the page has settled: what was under the view is no longer shielded then, and a view
     // opening in its place has taken the keyboard. Not if it came back meanwhile: below.)
-    if (typeof r === "function" ? r() : r) queueMicrotask(() => gone && giveBack(node, entry.was));
+    if (typeof r === "function" ? r() : r) queueMicrotask(() => gone && giveBack(node, backTo(entry.was)));
   };
   node.addEventListener("outrostart", go);
   // Opened again while it was fading out: Svelte keeps the same view and turns its fade round
@@ -169,7 +257,8 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
     if (e.relatedTarget || entry.opts.trap === false) return;
     setTimeout(() => {
       const a = document.activeElement;
-      if (gone || (a && a !== document.body) || !node.isConnected || node.closest("[inert]") || !isTopModal(node)) return;
+      // (Not a view on its way out: its focus let go as it leaves, `quietOut`.)
+      if (gone || (a && a !== document.body) || !node.isConnected || isUnreachable(node) || !isTopModal(node)) return;
       const to = node.hasAttribute("tabindex") ? node : pick(node, entry.opts);
       to?.focus({ preventScroll: true });
     });
@@ -222,6 +311,8 @@ export function closeOnLeave(node: HTMLElement, close: () => void) {
  * grown (a question unfolding in it). (Measured from its layout size, which the pop it opens
  * with doesn't change; the board's zoom scales it.) */
 export function keepInView(node: HTMLElement, _grows?: unknown) {
+  // (The room it was given under the notes, let go once it is gone: cardPlace `roomUnder`.)
+  let letGo: (() => void) | null = null;
   const check = () => {
     const sc = node.closest<HTMLElement>(ROOM);
     const host = node.offsetParent as HTMLElement | null;
@@ -234,7 +325,7 @@ export function keepInView(node: HTMLElement, _grows?: unknown) {
     const top = h.top + node.offsetTop * z;
     const bottom = top + node.offsetHeight * z;
     const by = Math.min(bottom - (box.bottom - 16), top - box.top - topRoom(sc, 12));
-    if (by > 0) roomUnder(sc, node, by);
+    if (by > 0) letGo = roomUnder(sc, node, by);
     if (by > 0) sc.scrollBy({ top: by, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const frame = requestAnimationFrame(check);
@@ -253,6 +344,7 @@ export function keepInView(node: HTMLElement, _grows?: unknown) {
     destroy() {
       cancelAnimationFrame(frame);
       clearTimeout(later);
+      letGo?.();
     },
   };
 }
@@ -260,7 +352,7 @@ export function keepInView(node: HTMLElement, _grows?: unknown) {
 /** Takes the keyboard to `el` once it is in the page (a confirmation's safe choice, a field that
  * just opened): `use:takeFocus`. */
 export function takeFocus(el: HTMLElement, on: boolean | undefined = true) {
-  if (on !== false) queueMicrotask(() => el.isConnected && !el.closest("[inert]") && put(el));
+  if (on !== false) queueMicrotask(() => el.isConnected && !isUnreachable(el) && put(el));
 }
 
 /** A field that just opened (a rename) takes the keyboard, its text selected: `use:focusSelect`.

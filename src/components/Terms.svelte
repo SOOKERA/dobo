@@ -251,6 +251,10 @@
     font-size: var(--t-base);
     cursor: pointer;
   }
+  .go,
+  .back {
+    white-space: nowrap;
+  }
   @container terms (max-width: 520px) {
     .page {
       padding: 28px 20px 20px;
@@ -260,6 +264,19 @@
     }
     .text {
       padding: 4px 14px 12px;
+    }
+  }
+  /* A narrow window (up to ~460 px): the two buttons one above the other, full width, Agree last
+     as it is on the row (and in the Tab order), so neither breaks its words in two (« Quitter
+     Dobo » and « Accepter et continuer » need ~355 px side by side; audit words M3). */
+  @container terms (max-width: 440px) {
+    .foot {
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--s2);
+    }
+    .back {
+      margin-right: 0;
     }
   }
   /* (It takes the keyboard itself when it opens: no ring round the whole view.) */

@@ -9,8 +9,9 @@
 //
 //   node scripts/update-notes.mjs <version> <out file>      (written in UTF-8)
 //
-// Exit code: 0 written, 1 no such section (or no paragraph in it) in the English file, 2 wrong
-// arguments. introOf and updateNotes are pure (scripts/update-notes.test.mjs).
+// Exit code: 0 written, 1 no such section (or no paragraph in it) in the English file or in the
+// French one (English and French always match), 2 wrong arguments. introOf, updateNotes and
+// missingIntro are pure (scripts/update-notes.test.mjs).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -42,6 +43,14 @@ export function updateNotes(en, fr, version) {
   return f ? `${e}${FRENCH}${f}` : e;
 }
 
+/** Which What's new has no first paragraph for the version ("English", "French"), or null when
+ * both have one: a release never goes out with English-only notes. */
+export function missingIntro(en, fr, version) {
+  if (!introOf(en, version)) return "English";
+  if (!fr || !introOf(fr, version)) return "French";
+  return null;
+}
+
 if (import.meta.main) {
   const [version, out] = process.argv.slice(2);
   if (!version || !out) {
@@ -49,10 +58,13 @@ if (import.meta.main) {
     process.exit(2);
   }
   const help = join(import.meta.dirname, "..", "docs", "help");
-  const notes = updateNotes(readFileSync(join(help, "whats-new.md"), "utf8"), readFileSync(join(help, "fr", "whats-new.md"), "utf8"), version);
-  if (!notes) {
-    console.error(`docs/help/whats-new.md has no first paragraph under '## ${version}'.`);
+  const en = readFileSync(join(help, "whats-new.md"), "utf8");
+  const fr = readFileSync(join(help, "fr", "whats-new.md"), "utf8");
+  const missing = missingIntro(en, fr, version);
+  if (missing) {
+    console.error(`docs/help/${missing === "French" ? "fr/" : ""}whats-new.md has no first paragraph under '## ${version}'.`);
     process.exit(1);
   }
+  const notes = updateNotes(en, fr, version);
   writeFileSync(out, notes, "utf8");
 }

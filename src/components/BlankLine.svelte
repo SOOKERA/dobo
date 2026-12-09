@@ -125,11 +125,14 @@
     height: 16px;
     margin-top: 2px;
     border: 1.5px dashed var(--box);
+    border-style: var(--blank-box, dashed);
     border-radius: 4px;
     transition: border-color 0.18s;
   }
-  .row:focus-within .box {
-    border-style: solid;
+  /* (Solid once its line has the keyboard, handed down by the row: `.row:focus-within .box` had
+     every box of a note looked at whenever the keyboard came into it or left. Smooth round, S13.) */
+  .row:focus-within {
+    --blank-box: solid;
   }
   input {
     flex: 1;

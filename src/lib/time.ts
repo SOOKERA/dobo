@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 import { clockTime, dayMonth, dayMonthYear, t, weekdayLong, weekdayShort } from "./i18n.svelte";
 
-/** A time as shown: "15:00", or "3:00 PM" when Windows uses a 12-hour clock. */
+/** A time as shown: "15:00", or "3:00 PM" on the 12-hour clock (Settings › Appearance › Clock). */
 export const hhmm = (d: Date) => clockTime(d.getHours(), d.getMinutes());
 /** A setting's "HH:MM" as shown ("19:00" or "7:00 PM"). */
 export function shownHHMM(s: string): string {
@@ -59,6 +59,14 @@ export function formatDueLong(ms: number, now = new Date()): string {
   if (days === 0) return t("Today {time}", { time: hhmm(d) });
   if (days === 1) return t("Tomorrow {time}", { time: hhmm(d) });
   return formatDue(ms, now);
+}
+
+/** formatDueLong after a colon, inside a sentence ("Added: tomorrow 15:00", « Ajoutée : demain
+ * 15:00 »): today, tomorrow and yesterday in lower case there; a weekday or a date as it is
+ * (English weekdays keep their capital). (Calendar fix F6, words L11.) */
+export function formatDueInline(ms: number, now = new Date()): string {
+  const s = formatDueLong(ms, now);
+  return Math.abs(daysFrom(new Date(ms), now)) <= 1 ? s.charAt(0).toLocaleLowerCase() + s.slice(1) : s;
 }
 
 /** The clock under the entry line: "Thu 19 Nov · 19:02" (short: "Thu 19 · 19:02"); French

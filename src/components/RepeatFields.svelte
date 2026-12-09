@@ -11,20 +11,23 @@
   import { fold, widen } from "../lib/motion";
   import DateField from "./DateField.svelte";
 
-  let { item }: { item: Item } = $props();
+  // (`onChange`: a draft, the When card's (Calendar K3): the rule is `value`, each choice goes to
+  // `onChange` and nothing is saved; `due`, the time it is for. Else the task's own, saved.)
+  let { item, value = null, due = null, onChange }: { item?: Item; value?: Repeat | null; due?: number | null; onChange?: (r: Repeat | null) => void } = $props();
 
   type Freq = Repeat["freq"] | "never";
-  let rule = $derived(item.repeat);
+  let rule = $derived(onChange ? value : (item?.repeat ?? null));
   let freq = $derived<Freq>(rule?.freq ?? "never");
   const order = [1, 2, 3, 4, 5, 6, 0];
 
   function base(f: Repeat["freq"]): Repeat {
-    const due = item.due_at != null ? new Date(item.due_at) : null;
+    const at = onChange ? due : (item?.due_at ?? null);
+    const due_ = at != null ? new Date(at) : null;
     return {
       freq: f,
       interval: rule?.freq === f ? rule.interval : 1,
-      days: f === "week" ? (rule?.days?.length ? rule.days : [due?.getDay() ?? 1]) : [],
-      monthday: f === "month" ? (rule?.monthday ?? due?.getDate() ?? 1) : null,
+      days: f === "week" ? (rule?.days?.length ? rule.days : [due_?.getDay() ?? 1]) : [],
+      monthday: f === "month" ? (rule?.monthday ?? due_?.getDate() ?? 1) : null,
       ends: rule?.ends ?? { kind: "never" },
       done: rule?.done ?? 0,
       ...(rule?.at ? { at: rule.at } : {}),
@@ -36,6 +39,8 @@
   let added: number | null = null;
 
   async function save(r: Repeat | null) {
+    if (onChange) return onChange(r);
+    if (!item) return;
     if (!r) {
       const mine = added != null && item.due_at === added;
       added = null;

@@ -8,14 +8,14 @@
 
 - La ligne sous le champ montre comment Dobo l’a lue avant que vous n’appuyiez sur **Entrée** : « Rappel à l’heure dite · finissez par **!** pour une échéance » (dans une fenêtre étroite, simplement « Échéance : finissez par **!** »).
 - L’heure est retirée de vos mots et s’affiche en petite pastille sur la tâche.
-- Un jour sans heure (« demain ») veut dire 09:00. Un moment de la journée garde son heure : « ce soir », « demain soir », « cet après-midi », « tonight » (celui d’aujourd’hui, même une fois commencé).
-- « à 3 » tout seul (sans « h », sans minutes) veut dire 15:00, de 1 à 6. Avec un « h », c’est l’heure écrite : « à 3h », c’est 03:00.
-- « midi », « minuit » et « après-demain » marchent aussi.
+- Un jour sans heure (« demain ») veut dire 09:00 (aujourd’hui, une fois 09:00 passé : l’heure pile suivante). Chaque moment de la journée a une heure, la même en français et en anglais : le matin 09:00, l’après-midi 15:00, le soir et la nuit 19:00. « Ce soir », « cet après-midi », « tonight » sont ceux d’aujourd’hui, même une fois commencés ; « demain soir », celui de demain. « Ce matin » est celui d’aujourd’hui jusqu’à 09:00, puis celui de demain.
+- « à 3 » tout seul (sans « h ») suit **Paramètres › Apparence › Horloge** : sur 24 h (par défaut), c’est l’heure écrite, 03:00 ; sur 12 h, c’est l’après-midi, de 1 à 6 : 15:00. Avec un « h », c’est toujours l’heure écrite : « à 3h », c’est 03:00.
+- « midi », « minuit » et « après-demain » marchent aussi, tout comme les heures écrites avec leurs espaces, « 9 h 30 » ou « à 14 h » (en fin de ligne, c’est cette heure, comme « 14h » : « Dentiste 14 h » sonne à 14:00 et « Sport 1 h » à 01:00, sauf juste après « de », « pendant » ou « tous les » ; ailleurs, « 2 h » tout seul, sans « à », sans jour ni minutes, est une durée et reste dans vos mots, comme dans « Lire 2 h par jour »), « 3h du matin », « dans 1h30 », et « le 24 » (le prochain 24, une seule fois) en fin de ligne ou devant son heure (« le 1er prix » reste des mots).
 - Les idées n’ont pas d’heure. Faites-en d’abord une tâche si vous en voulez une.
 
 ## Une échéance : finissez par **!**
 
-« Envoyer le rapport vendredi 17h! » est une échéance. L’aide affiche « Échéance : sonne en avance, puis de plus en plus souvent », et sa pastille porte un petit sablier.
+« Envoyer le rapport vendredi 17h ! » est une échéance. L’aide affiche « Échéance : sonne en avance, puis de plus en plus souvent », et sa pastille porte un petit sablier.
 
 Une échéance suit un **rythme**. **Normal**, celui de départ, commence 60 minutes avant, sonne encore à 30, 15 et 5 minutes avant, puis toutes les 5 minutes après l’heure, 6 fois au plus. **Doux** est plus calme, **Insistant** plus fort, et **Sur mesure** est le vôtre.
 
@@ -27,14 +27,15 @@ Un simple rappel sonne à l’heure, puis toutes les 5 minutes jusqu’à votre 
 ## Donner ou changer une heure plus tard
 
 - **Le menu de la tâche** (**⋯**) : tapez une **Nouvelle heure** (« demain 10h », « vendredi 15h ») et cliquez sur **Valider**, ou **Retirer l’heure**.
-- **Un calendrier** : dans le menu de la tâche, cliquez sur son heure, tout en haut à côté de **Quand** (ou sur **Pas d’heure**), marquée d’une petite icône de calendrier : un mois s’ouvre à la place du menu. Cliquez sur un jour (aujourd’hui est entouré et le jour choisi est rempli ; les jours passés sont plus pâles, mais vous pouvez toujours les choisir), réglez l’heure sous le mois, puis cliquez sur **Valider** : la tâche prend ce jour et cette heure, exactement comme si vous les aviez tapés, le calendrier et le menu se ferment, et **Ctrl+Z** l’annule d’un coup. Quand la tâche a déjà une heure, **Retirer l’heure** s’y trouve aussi, à côté de **Valider**. Une tâche sans heure reçoit 09:00 le jour choisi ou, si vous choisissez aujourd’hui à partir de 09:00, la prochaine heure pile (23:59 dans la dernière heure de la journée) ; vous pouvez la changer avant de **Valider**. **‹** et **›** (ou **Pg préc** / **Pg suiv**) changent de mois, jusqu’à un an en arrière. Au clavier, les flèches vont d’un jour à l’autre, **Début** / **Fin** au lundi ou au dimanche de la semaine, et **Entrée** ou **Espace** choisit le jour (**Entrée** une seconde fois valide) ; **Tab** passe ensuite à l’heure (**Entrée** y valide aussi) et à **Valider**. La flèche de retour ramène au menu ; **Échap** ou **×** ferme le calendrier.
+- **Un calendrier** : dans le menu de la tâche, cliquez sur son heure, tout en haut à côté de **Quand** (ou sur **Pas d’heure**), marquée d’une petite icône de calendrier : un mois s’ouvre à la place du menu (dans une fenêtre trop basse pour le montrer en entier, plus haut, par-dessus la ligne de saisie et la carte du moment). Cliquez sur un jour (aujourd’hui est entouré et le jour choisi est rempli ; les jours passés sont plus pâles, mais vous pouvez toujours les choisir), réglez l’heure sous le mois, puis cliquez sur **Valider** : la tâche prend ce jour et cette heure, exactement comme si vous les aviez tapés, le calendrier et le menu se ferment, et **Ctrl+Z** l’annule d’un coup. Quand la tâche a déjà une heure, **Retirer l’heure** s’y trouve aussi, à côté de **Valider**. Une tâche sans heure reçoit 09:00 le jour choisi ou, si vous choisissez aujourd’hui à partir de 09:00, la prochaine heure pile (23:59 dans la dernière heure de la journée) ; vous pouvez la changer avant de **Valider**. **‹** et **›** (ou **Pg préc** / **Pg suiv**) changent de mois, jusqu’à un an en arrière. Au clavier, les flèches vont d’un jour à l’autre, **Début** / **Fin** au lundi ou au dimanche de la semaine, et **Entrée** ou **Espace** choisit le jour (**Entrée** une seconde fois valide) ; **Tab** passe ensuite à l’heure (**Entrée** y valide aussi) et à **Valider**. La flèche de retour ramène au menu ; **Échap** ou **×** ferme le calendrier.
 - **Les heures du jour** : glissez la tâche sur une heure, ou **Choisir sur les heures du jour** dans son menu (voir [Les heures du jour](the-hours-ruler.md)).
+- **Le calendrier** : glissez la tâche sur un autre jour ; sa carte **Quand** s’y ouvre avec l’heure déjà prête, et **Valider** la déplace. Une tâche en retard a **Aujourd’hui**, **Demain** et **Autre jour…** (voir [Calendrier](calendar.md)).
 - **Trier** : le champ **Quand ?**.
 - **En modifiant la ligne** : voir « Dates écrites dans une note » dans [Tâches et idées](tasks-and-ideas.md).
 
 ## Les répétitions
 
-Écrivez-la dans la ligne : « arroser les plantes tous les lundis », « sport tous les lundis et jeudis 19h », « point d’équipe en semaine 9h30 », « payer le loyer chaque 1er du mois », « toutes les 2 semaines », « tous les jours 8h ». La première est fixée au prochain jour qui correspond, et la pastille montre un signe de répétition.
+Écrivez-la dans la ligne : « arroser les plantes tous les lundis », « sport tous les lundis et jeudis 19h », « point d’équipe en semaine 9h30 », « payer le loyer chaque 1er du mois », « toutes les 2 semaines », « tous les jours 8h ». La première est fixée au prochain jour qui correspond, et la pastille montre un signe de répétition. Une date seule (« le 15 ») est ce jour-là, une seule fois ; « tous les 15 » ou « le 15 de chaque mois » se répète.
 
 Ou passez par le menu de la tâche › **Répéter** : **Jamais**, **Jour**, **Lun–ven**, **Semaine** (choisissez les jours) ou **Mois** (un **Jour du mois** : le 29, le 30 ou le 31 tombe le dernier jour des mois plus courts) ; **Tous les combien** ; et la **Fin** : **Jamais**, **Après** un certain nombre de fois, ou **À une date** (son **Dernier jour**). Une tâche qui se répète tient en une seule ligne. Cochée, elle reste cochée, barrée comme les tâches faites, avec sa prochaine date à côté, dans une pastille discrète ; ce jour-là, elle revient d’elle-même, décochée, à faire de nouveau. Ses étapes repartent de zéro elles aussi : décochées, leurs heures avancées d’autant que celle de la tâche. Elle revient au début de votre journée (**Paramètres › Ma journée**, 08:00 au départ), ou à sa propre heure si elle est plus tôt : une tâche de chaque jour à 07:00 est là dès 07:00. Si votre journée passe minuit (de 22:00 à 06:00, par exemple), une tâche prévue au cœur de la nuit revient dès le début de cette nuit, la veille au soir. Ainsi, une tâche de chaque jour revient le lendemain, une tâche du lundi au vendredi saute le week-end, une tâche de chaque vendredi reste cochée jusqu’au vendredi suivant, une tâche toutes les 2 semaines deux semaines plus tard, et une tâche de chaque mois à sa date le mois suivant. Cochée en retard, elle passe à la prochaine encore à venir ; si cette prochaine tombe déjà aujourd’hui, elle revient tout de suite (un court message indique quand). Tant qu’elle est cochée, elle ne sonne jamais. Recliquer sa case (ou **Ctrl+Z**) avant qu’elle revienne la remet comme avant.
 
@@ -44,14 +45,18 @@ Avant Dobo 1.2.1, cocher une tâche qui se répète créait une nouvelle ligne p
 
 Une répétition garde son heure quand on change d’heure : une répétition à 02:30 sonne de nouveau à 02:30 après le passage à l’heure d’été. La nuit où 02:30 n’existe pas, elle sonne à 03:00, la première minute qui suit ; la nuit où 02:30 arrive deux fois, elle sonne à la première.
 
+## Les voir toutes dans le calendrier
+
+Toute tâche qui a une heure apparaît dans le calendrier, jour par jour : les échéances en gras avec leur sablier, chaque fois qu’une tâche se répète, et ce qui est en retard en rouge. Cliquez sur le mot **Ensuite**, sur le bouton **Calendrier** de l’en-tête, ou faites **Ctrl+Maj+A**. Voir [Calendrier](calendar.md).
+
 ## Répondre à un rappel
 
 Un rappel arrive en notification Windows, et s’affiche aussi sur la **carte du moment**, en haut de Dobo. Répondez à l’une ou l’autre :
 
 - **Fait** coche la tâche.
 - **10 min** (ou **1 h**, pour un simple rappel) sonnera de nouveau plus tard.
-- **Plus tard…** ouvre Dobo avec d’autres choix : **Dans 1 heure**, **Ce soir**, **Demain matin**, **Lundi prochain**, ou **Choisir une heure** (« demain 14h », « vendredi 9h »).
-- **Je m’en occupe** (une échéance) : Dobo arrête de sonner, et un peu plus tard demande « « Envoyer le rapport », vraiment fini ? », avec **Oui, fini** et **Pas encore**.
+- **Plus tard…** ouvre Dobo avec d’autres choix : **Dans 1 heure**, **Ce soir**, **Demain matin**, **Lundi prochain** (sauf le dimanche, quand **Demain matin** est déjà lundi), ou **Choisir une heure** (« demain 14h », « vendredi 9h » ; les mots d’un choix au-dessus, comme « demain matin », donnent son heure). La liste se ferme avec **Échap**, ou quand vous fermez le calendrier.
+- **Je m’en occupe** (une échéance) : Dobo arrête de sonner, et un peu plus tard demande « “Envoyer le rapport”, vraiment fini ? », avec **Oui, fini** et **Pas encore**.
 
 Quand plusieurs sonnent en même temps (ou sont arrivés à l’heure pendant la veille de l’ordinateur), Windows les montre dans une seule notification : « 3 rappels », avec les mots des premiers et **Ouvrir Dobo**. Répondez à chacun sur la carte du moment, **10 min** et **Plus tard…** compris : elle affiche **Encore 2**, cliquez pour voir le suivant. Un rappel qui sonne seul garde sa propre notification et ses boutons.
 
@@ -65,7 +70,7 @@ Une étape qui a une heure sonne comme n’importe quelle tâche. Cochez la tâc
 
 ## 12 ou 24 heures
 
-Dobo affiche les heures comme Windows : « 15:00 », ou « 3:00 PM » quand Windows est réglé sur 12 heures (**Paramètres de Windows › Heure et langue › Langue et région › Format régional**). Cela vaut pour le tableau, la carte du moment, les heures du jour, les pastilles, les Paramètres, le bilan et les notifications, et suit tout de suite un changement dans Windows. Les mots restent dans la langue de Dobo. Les heures tapées marchent pareil dans les deux cas : « 15h », « 3pm », « demain 9h ».
+Dobo affiche les heures sur 24 heures, « 15:00 », tant que vous ne choisissez pas 12 heures, « 3:00 PM », dans **Paramètres › Apparence › Horloge** : **12 h (AM/PM)** ou **24 h**. Cela vaut pour le tableau, la carte du moment, les heures du jour, les pastilles, le calendrier, les Paramètres, le bilan et les notifications, et change tout de suite. Le réglage de l’heure de Windows ne change pas celui de Dobo. Les mots restent dans la langue de Dobo. Les heures tapées avec un « h » ou am/pm se lisent pareil dans les deux cas : « 15h », « 3pm », « demain 9h » ; seul un « à 3 » tout seul suit l’horloge (voir plus haut).
 
 ## Les rappels ne sonnent que si Dobo tourne
 

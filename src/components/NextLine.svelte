@@ -3,18 +3,25 @@
 <script lang="ts">
   // The "Next" line under the entry line: the next three timed tasks. It stays as it is while a
   // task is carried; the hours wait just under the Inbox strip, over the notes (HoursRuler).
+  // Its word "Next" opens the Calendar.
   import { store } from "../lib/store.svelte";
+  import { openCalendar } from "../lib/calendarUi.svelte";
   import { formatDue } from "../lib/time";
   import { t } from "../lib/i18n.svelte";
   import { arrive, easeHeight, fadeQuick, glideTo, leave } from "../lib/motion";
+  import { sameEntries } from "../lib/nextLine";
+  import { untrack } from "svelte";
 
   // (The same three as before stay the same list: the entries are measured for their glide only
-  // when what shows changes, not each time any line changes.)
-  let shown: typeof store.timed = [];
-  let next = $derived.by(() => {
+  // when what shows changes, not each time any line changes. A change is taken at the start of
+  // the next frame: measured then, the page is already laid out, not in the middle of the write
+  // that changed it, the Calendar redrawing its lines.)
+  let next = $state(untrack(() => store.timed.slice(0, 3)));
+  $effect(() => {
     const n = store.timed.slice(0, 3);
-    if (n.length === shown.length && n.every((x, i) => x === shown[i])) return shown;
-    return (shown = n);
+    if (sameEntries(n, untrack(() => next))) return;
+    const f = requestAnimationFrame(() => (next = n));
+    return () => cancelAnimationFrame(f);
   });
 </script>
 
@@ -22,7 +29,8 @@
   <div class="stack">
     {#if next.length}
       <div class="then" in:arrive={{ delay: 110, duration: 240, y: -3 }} out:leave={{ duration: 110, y: -3 }}>
-        <span class="lead">{t("Next")}</span>
+        <!-- (Its word first for a screen reader too: "Next: open the calendar".) -->
+        <button class="lead" aria-label={t("Next: open the calendar")} data-tip={t("Open the calendar")} onclick={openCalendar}>{t("Next")}</button>
         <span class="list">
         {#each next as it (it.id)}
           {@const late = (it.due_at ?? 0) < store.now.getTime()}
@@ -72,12 +80,34 @@
     column-gap: var(--s5);
     overflow: hidden;
   }
+  /* (A word that opens the Calendar: as it always was, the ink and a fine underline on hover. A
+     little air each side, its room taken back: the focus ring clears the italic's last letter.) */
   .lead {
+    flex-shrink: 0;
+    padding: 0 2px;
+    margin: 0 -2px;
+    border: 0;
+    background: none;
     font-family: var(--serif);
     font-style: italic;
     font-size: var(--t-lg);
     color: var(--muted);
-    flex-shrink: 0;
+    cursor: pointer;
+    text-decoration: underline transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition:
+      color 0.15s,
+      text-decoration-color 0.15s;
+  }
+  .lead:hover {
+    color: var(--ink);
+    text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  }
+  .lead:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
   /* At least its time and a few words (a narrower panel shows fewer entries); wider, up to its
      whole text. */

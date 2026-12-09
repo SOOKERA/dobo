@@ -77,6 +77,53 @@ describe("a name typed in place", () => {
   });
 });
 
+describe("App audit fix D: a rename left as it was, a board or folder moved", () => {
+  it("Enter on the same name: done all the same (a tree opened over the board only for it closes)", async () => {
+    const { tree } = await import("./tree.svelte");
+    const { placeKey } = await import("./placeNav");
+    const p = place("Website");
+    tree.setRoom(400);
+    expect(tree.over).toBe(true);
+    ui.startRename(p, "tree");
+    expect(tree.open).toBe(true);
+    expect(await ui.saveRename("Website")).toBe(true);
+    expect(ui.renaming).toBeNull();
+    expect(tree.open).toBe(false);
+    expect(ui.focusKey).toBe(placeKey(p.id));
+    // Nothing typed: the same.
+    ui.startRename(p, "tree");
+    expect(await ui.saveRename("  ")).toBe(true);
+    expect(tree.open).toBe(false);
+    ui.focusKey = null;
+    tree.setRoom(1400);
+  });
+
+  it("Move to…: said where it went, with Undo (a folder, the top level)", async () => {
+    const { store } = s;
+    const beta = place("Beta Studio");
+    const was = beta.parent_id ?? null;
+    expect(was).not.toBeNull();
+    expect(await ui.movePlace(beta, null)).toBe(true);
+    expect(place("Beta Studio").parent_id ?? null).toBeNull();
+    expect(said()).toBe("Board “Beta Studio” moved to the top level");
+    expect(store.toast?.action).toBeTruthy();
+    store.toast?.action?.run();
+    await new Promise((r) => setTimeout(r));
+    expect(place("Beta Studio").parent_id ?? null).toBe(was);
+    expect(await ui.movePlace(place("Beta Studio"), place("Acme").id)).toBe(true);
+    expect(said()).toBe("Board “Beta Studio” moved to Acme");
+    await store.undo();
+    expect(await ui.movePlace(place("Acme"), null)).toBe(true);
+    expect(said()).toBe("Folder “Acme” moved to the top level");
+    await store.undo();
+    expect(place("Acme").parent_id).toBe(place("Clients").id);
+    // Where it is already: nothing, nothing said.
+    store.toast = null;
+    expect(await ui.movePlace(place("Acme"), place("Acme").parent_id ?? null)).toBe(false);
+    expect(store.toast).toBeNull();
+  });
+});
+
 describe("new notes land on the open board", () => {
   it("New note on a board: on it", async () => {
     const { store } = s;

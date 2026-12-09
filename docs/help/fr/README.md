@@ -10,6 +10,7 @@ Ces guides expliquent ce que fait Dobo, avec les noms que vous voyez dans la fen
 - [Étapes](steps.md) : découper une tâche en étapes et voir son anneau se remplir.
 - [Heures et rappels](times-and-reminders.md) : l’heure en toutes lettres, les échéances avec !, les répétitions, et répondre à un rappel.
 - [Les heures du jour](the-hours-ruler.md) : glisser une tâche sur les heures d’aujourd’hui ou de demain.
+- [Calendrier](calendar.md) : tout ce qui a une heure, jour par jour, en Agenda, en Semaine ou en Mois ; les tâches en retard, déplacer une tâche à un autre jour, et les tableaux affichés.
 - [Bilan du jour](look-back.md) : un court regard sur votre journée, le soir ou quand vous voulez.
 - [Rechercher](search.md) : trouver une note, une tâche ou une idée, et y aller.
 - [Archives](archive.md) : ranger des notes sans les supprimer, et les faire revenir.

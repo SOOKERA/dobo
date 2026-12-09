@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
   // Themes: a Light style and a Dark style kept together. Ours (they never change: Use, Edit a
-  // copy, Export) and yours (newest first). Tap a card to use it; tap a half of the one in use
+  // copy, Export) and yours (newest first). Click a card to use it; click a half of the one in use
   // to change that half. Export / Import moves your look to another PC.
   import Icon from "../../Icon.svelte";
   import ThemeCard from "../parts/ThemeCard.svelte";
@@ -62,7 +62,7 @@
   <section class="sec">
     <div class="row-h">
       <span class="lbl">{t("Our themes")}</span>
-      <span class="muted hint">{t("tap to use · tap a half to change it")}</span>
+      <span class="muted hint">{t("click to use · click a half to change it")}</span>
     </div>
     <div class="grid3" use:glideRing={th0 ? th0.kind + th0.id : null}>
       {#each OUR_THEMES as th (th.id)}
@@ -159,6 +159,8 @@
     text-align: left;
     cursor: pointer;
     font-size: 11.5px;
+    /* (« Nouveau thème » on one line under its card, as "New theme" is.) */
+    white-space: nowrap;
   }
   .newb {
     height: 58px;

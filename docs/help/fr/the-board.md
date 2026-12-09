@@ -6,11 +6,11 @@ Vos notes sont posées sur le tableau, en colonnes, sous la ligne de saisie et l
 
 De haut en bas :
 
-- **L’en-tête** : **Tableaux** (l’arbre de vos tableaux et dossiers), **Tout · Travail · Perso**, le soleil/la lune (clair ou sombre), **Style**, **Nouvelle note**, **Faire le tri** (avec le nombre de lignes en attente), **Rechercher**, **Bilan du jour**, **Paramètres**, et les boutons de la fenêtre. Le menu **⋯** contient **Archives** et **Faire la visite**, et, dans une fenêtre étroite, les boutons qui ne tiennent pas.
+- **L’en-tête** : **Tableaux** (l’arbre de vos tableaux et dossiers), **Tout · Travail · Perso**, le soleil/la lune (clair ou sombre), **Style**, **Nouvelle note**, **Faire le tri** (avec le nombre de lignes en attente), **Calendrier** (vos tâches à heure fixe, jour par jour ; **‹ Retour** ou **Échap** ramène le tableau ; voir [Calendrier](calendar.md)), **Rechercher**, **Bilan du jour**, **Paramètres**, et les boutons de la fenêtre. Le menu **⋯** contient **Archives** et **Faire la visite**, et, dans une fenêtre étroite, les boutons qui ne tiennent pas.
 - **La ligne de saisie**, où vous écrivez, avec une ligne d’aide dessous (et l’horloge).
-- **La ligne Ensuite** : vos prochaines tâches à heure fixe.
+- **La ligne Ensuite** : vos prochaines tâches à heure fixe. Cliquez sur le mot **Ensuite** pour ouvrir le calendrier.
 - **Le chemin**, dès que vous avez ouvert un autre tableau que le tableau principal : où vous êtes (**Travail › Clients › Site web**), avec **‹ Retour** (voir [Tableaux et dossiers](boards-and-folders.md)). Il reste en haut pendant que vous faites défiler, avec « À trier » dessous.
-- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
+- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il commence par **Tableaux ›**, qui ouvre le même arbre de tableaux et de dossiers que le bouton **Tableaux** de l’en-tête (il reste mis en avant tant que l’arbre est ouvert ; voir [Tableaux et dossiers](boards-and-folders.md)). Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
 - **Vos notes**, en colonnes. Pendant que vous portez une ligne, une carte en pointillés, **+ Nouvelle note**, attend au bout : déposez-y la ligne pour en faire une nouvelle note au bout, ou sur un coin vide pour la créer juste là (voir [Tâches et idées](tasks-and-ideas.md)).
 - En bas à droite, **Archives (2)** tant que des notes sont archivées (son icône seule, avec le nombre dessus, dans une fenêtre étroite), puis **A A A** (taille des notes) et **?** (aide et visite rapide).
 

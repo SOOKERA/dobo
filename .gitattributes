@@ -1,0 +1,2 @@
+# Markdown stays LF in every checkout: help.zip is packed from these files, and the website reads it.
+*.md text eol=lf

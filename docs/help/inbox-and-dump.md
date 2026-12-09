@@ -4,7 +4,7 @@ Write it now, sort it later. Everything without a place goes to the Inbox, and y
 
 ## The Inbox strip
 
-The Inbox is a strip across the full width of the board, at the top. Folded, it says how many lines wait: **Inbox · 3 waiting**, with **Tidy** and its pin. When nothing waits, it says **Inbox · empty** with the hint "Type above, or Ctrl+Shift+D from anywhere", and **Tidy** steps away until something comes in. It stays at the top while the notes scroll under it. Opened with so many lines that it would take more than about half the board, it scrolls with the notes instead, as it does on a short board (a short window, or the Now card above it).
+The Inbox is a strip across the full width of the board, at the top. It starts with **Boards ›**, which opens the tree of your boards and folders (see [Boards and folders](boards-and-folders.md)). Folded, it says how many lines wait: **Inbox · 3 waiting**, with **Tidy** and its pin. When nothing waits, it says **Inbox · empty** with the hint "Type above, or Ctrl+Shift+D from anywhere", and **Tidy** steps away until something comes in. It stays at the top while the notes scroll under it. Opened with so many lines that it would take more than about half the board, it scrolls with the notes instead, as it does on a short board (a short window, or the Now card above it).
 
 - **Open it**: click the strip, or select it and press **Enter**. It unfolds downwards and your notes glide down to make room. Its lines show in two columns when there's room.
 - **Fold it**: click it again, or press **Esc**.
@@ -16,6 +16,10 @@ The Inbox is a strip across the full width of the board, at the top. Folded, it 
 The Inbox can't be moved, renamed, archived or deleted, and it's never on a board: its strip shows at the top of every board. Each space has its own: with **All**, both show, Work first, each under its name.
 
 When it's empty, it says: "Nothing waiting. Lines typed without a #note land here, and so do quick dumps (Ctrl+Shift+D)."
+
+### The Inbox in the Calendar
+
+Inbox lines with a time show on the Calendar too, with a grey dot and "Inbox" in their path. While the Calendar is open, the strip stays at the top: drag a line from it onto a day, and its **When** card opens there to give it that day. **+ Add** on a day of the Calendar puts the new task in the Inbox, unless you send it elsewhere with **#note** or **@board**. See [Calendar](calendar.md).
 
 ## The quick dump bar
 

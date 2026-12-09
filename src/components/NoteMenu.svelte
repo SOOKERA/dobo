@@ -8,6 +8,7 @@
   import { swatchesFor, defaultCustom } from "../lib/palette";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, keepInView, modal, takeFocus } from "../lib/modal";
+  import { raiseSlot } from "../lib/raiseSlot";
   import { look } from "../lib/look.svelte";
   import { hexToRgb, rgbStrToHex } from "../lib/looks";
   import { saveNotePicture } from "../lib/snapshot";
@@ -103,6 +104,7 @@
   aria-label={t("Note options")}
   use:modal={{ initial: () => menuEl?.querySelector<HTMLElement>(".swatch.on") ?? menuEl?.querySelector<HTMLElement>(".swatch"), trap: false }}
   use:closeOnLeave={onClose}
+  use:raiseSlot
   use:keepInView={confirmDelete}
 >
   <div class="row-head">

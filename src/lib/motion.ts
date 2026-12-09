@@ -101,6 +101,18 @@ export function glideRing(grid: HTMLElement, _key: unknown) {
 export const glide = (t: number) => 1 - Math.pow(1 - t, 3.4);
 export const GLIDE = "cubic-bezier(0.3, 0.8, 0.25, 1)";
 
+/** Until when each element moves by a transition of its own from here (a card coming or going, a
+ * face crossfading: `card`, `fold`, `arrive`, `leave`): `easeHeight` leaves those to it. */
+const ownMoves = new WeakMap<Element, number>();
+function moving<T extends { delay?: number; duration?: number }>(node: Element, t: T): T {
+  ownMoves.set(node, performance.now() + (t.delay ?? 0) + (t.duration ?? 0));
+  return t;
+}
+/** Whether `el` is moving by a transition of its own (see `moving`). */
+export function movesItself(el: Element): boolean {
+  return (ownMoves.get(el) ?? 0) > performance.now();
+}
+
 /** A box whose content changes height eases to its new height instead of jumping, so what sits
  * below glides with it (the room opens and closes in step). Use on an outer element whose only
  * child holds the content; that child is measured. Interrupted changes start from where the box
@@ -111,23 +123,47 @@ export const GLIDE = "cubic-bezier(0.3, 0.8, 0.25, 1)";
 export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip = true }: { grow?: number; shrink?: number; clip?: boolean } = {}) {
   const inner = node.firstElementChild as HTMLElement | null;
   if (!inner) return {};
-  const hOf = (el: HTMLElement) => el.getBoundingClientRect().height;
-  let last = hOf(inner);
+  // (The heights the observer gives, never a layout read of its own: one only when a move is
+  // interrupted, to start from where the box is seen. In the box's own px, as the observer's,
+  // under a zoom too.)
+  const sizeOf = (e: ResizeObserverEntry) => e.borderBoxSize?.[0]?.blockSize ?? (e.target as HTMLElement).offsetHeight;
+  const seenH = (el: HTMLElement) => parseFloat(getComputedStyle(el).height) || 0;
+  // (Its first heights are the observer's first entries, given after the frame's own layout: no
+  // read as it starts, in the middle of a view being made, which laid the page out for it. App
+  // audit speed M9.)
+  let last = -1;
   // What the box adds around its content (its own border and padding, or a margin of the content
   // that stays inside it): kept, so the box eases between its real heights, not its content's.
-  let pad = hOf(node) - last;
+  let pad = 0;
   let anim: Animation | null = null;
-  const ro = new ResizeObserver(() => {
-    const h = hOf(inner);
-    if (Math.abs(h - last) < 0.5) return;
-    const from = anim ? hOf(node) : last + pad;
-    if (!anim) pad = hOf(node) - h;
+  const ro = new ResizeObserver((es) => {
+    let h = last;
+    let box = -1;
+    for (const e of es) {
+      if (e.target === inner) h = sizeOf(e);
+      else box = sizeOf(e);
+    }
+    // (Where it starts: nothing to ease from.)
+    if (last < 0) {
+      if (h < 0) return;
+      last = h;
+      if (box >= 0) pad = box - h;
+      return;
+    }
+    if (Math.abs(h - last) < 0.5) {
+      // (The box at rest at its own height: what it adds, as it is now.)
+      if (box >= 0 && !anim) pad = box - last;
+      return;
+    }
+    const from = anim ? seenH(node) : last + pad;
+    if (!anim && box >= 0) pad = box - h;
     last = h;
     anim?.cancel();
     anim = null;
     // Content that is already easing its own height (a card arriving or leaving) is followed
-    // as it is, not smoothed a second time.
-    if (reduced() || !node.isConnected || inner.getAnimations().length) return;
+    // as it is, not smoothed a second time. (Known from its transition, never asked of the page:
+    // that would work the page's styles out again in the middle of a write.)
+    if (reduced() || !node.isConnected || movesItself(inner)) return;
     const to = h + pad;
     if (clip) {
       node.style.overflow = "clip";
@@ -146,6 +182,7 @@ export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip =
     a.oncancel = done;
   });
   ro.observe(inner);
+  ro.observe(node);
   return {
     destroy() {
       ro.disconnect();
@@ -154,26 +191,44 @@ export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip =
   };
 }
 
+/** A box given a height it may not pass (or let go of it: an open Inbox's share of the board over
+ * the Calendar) eases there from the height it had (`from`, read before the change), clipped on
+ * the way, instead of being cut or given back in one frame. Its own transition (folding in or
+ * out) is left to it. The animation is named "inbox-share", so what waits on it can end it. */
+export function easeShare(el: HTMLElement, from: number, duration: number): Animation | null {
+  if (reduced() || !el.isConnected || el.getAnimations().some((a) => a.id !== "inbox-share")) return null;
+  for (const a of el.getAnimations()) a.cancel();
+  const to = el.getBoundingClientRect().height;
+  if (Math.abs(to - from) < 1) return null;
+  el.style.overflow = "clip";
+  const a = el.animate([{ maxHeight: `${from}px` }, { maxHeight: `${to}px` }], { duration, easing: GLIDE });
+  a.id = "inbox-share";
+  const done = () => void (el.style.overflow = "");
+  a.onfinish = done;
+  a.oncancel = done;
+  return a;
+}
+
 /** Something stacked in one grid cell with what replaces it: while it leaves it steps out of
  * the flow (so the box can already ease to the newcomer's size) and fades, folding up a little. */
-export function leave(_node: Element, { duration = 140, y = -4, scaleY = 1 }: { duration?: number; y?: number; scaleY?: number } = {}) {
+export function leave(node: Element, { duration = 140, y = -4, scaleY = 1 }: { duration?: number; y?: number; scaleY?: number } = {}) {
   if (reduced()) return { duration: 90, css: (t: number) => `position:absolute;inset:0 0 auto 0;opacity:${t}` };
-  return {
+  return moving(node, {
     duration,
     easing: cubicOut,
     css: (t: number, u: number) =>
       `position:absolute;inset:0 0 auto 0;opacity:${t.toFixed(3)};transform:translateY(${(u * y).toFixed(2)}px)${scaleY === 1 ? "" : ` scaleY(${(1 - u * (1 - scaleY)).toFixed(4)})`}`,
-  };
+  });
 }
 /** ...and the newcomer arrives once the old one is mostly gone (never two strong at once). */
-export function arrive(_node: Element, { delay = 90, duration = 240, y = 4, scaleY = 1 }: { delay?: number; duration?: number; y?: number; scaleY?: number } = {}) {
+export function arrive(node: Element, { delay = 90, duration = 240, y = 4, scaleY = 1 }: { delay?: number; duration?: number; y?: number; scaleY?: number } = {}) {
   if (reduced()) return { delay: Math.min(delay, 60), duration: 120, css: (t: number) => `opacity:${t}` };
-  return {
+  return moving(node, {
     delay,
     duration,
     easing: glide,
     css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateY(${(u * y).toFixed(2)}px)${scaleY === 1 ? "" : ` scaleY(${(1 - u * (1 - scaleY)).toFixed(4)})`}`,
-  };
+  });
 }
 
 /** Something that arrives in a row (a chip, a pill): the room opens sideways (its width and the
@@ -368,6 +423,20 @@ export function crumbIn(_node?: Element) {
   return { delay: 110, duration: 200, easing: cubicOut, css: (t: number) => `opacity:${t};transform:translateY(${((1 - t) * 5).toFixed(2)}px)` };
 }
 
+/** While above 0, `card` and `fold` give no motion: `quietly`. */
+let quiet = 0;
+/** Runs `f` with the rows it makes arriving as they are, with no fold in: a big note's lines made
+ * a few a frame below the part in sight (NoteCard, smooth round S9 b) are added, not arriving.
+ * `f` makes them at once (`flushSync`). */
+export function quietly(f: () => void) {
+  quiet++;
+  try {
+    f();
+  } finally {
+    quiet--;
+  }
+}
+
 /** A card that sits in the column above the board (Now card, look back, a banner): it fades and
  * lifts, and the room it takes opens and closes with it, so the board below glides instead of
  * jumping when it goes. Also rows, sections and lines that appear in place. `room` = the part
@@ -378,9 +447,21 @@ export function card(
   { y = -6, duration = 320, room: roomPart = 0.55, show: showFrom = 0.35, gap = 0 }: { y?: number; duration?: number; room?: number; show?: number; gap?: number } = {},
   opts?: { direction?: "in" | "out" | "both" },
 ) {
+  // (Made a few at a time out of sight, a big note's lines: they arrive as they are.)
+  if (quiet) return { duration: 0 };
   const out = opts?.direction === "out";
   // (Reduced motion only fades: nothing to measure.)
   if (reduced()) return { duration: out ? 100 : 140, css: (t: number) => `opacity:${t}` };
+  // (Measured once the page is written: Svelte asks for it a moment later, after all of this
+  // change is in. Read as the change was being made, it laid the board out once for the read and
+  // again for the rest: 12 ms on a note's fold, 47 ms on a big board, at a slow CPU. App audit
+  // speed H3, fixer F.)
+  // (Once: turned back halfway, it goes on with the same sizes, never the half-open ones.)
+  moving(node, { duration });
+  let sized: ReturnType<typeof measured> | null = null;
+  return () => (sized ??= measured(node, out, { y, duration, roomPart, showFrom, gap }));
+}
+function measured(node: Element, out: boolean, { y, duration, roomPart, showFrom, gap }: { y: number; duration: number; roomPart: number; showFrom: number; gap: number }) {
   const cs = getComputedStyle(node);
   const h = parseFloat(cs.height);
   const mt = parseFloat(cs.marginTop);
@@ -389,7 +470,7 @@ export function card(
   const pb = parseFloat(cs.paddingBottom);
   const bt = parseFloat(cs.borderTopWidth);
   const bb = parseFloat(cs.borderBottomWidth);
-  return {
+  return moving(node, {
     duration: out ? Math.round(duration * 0.8) : duration,
     easing: cubicOut,
     css: (t: number, u: number) => {
@@ -403,7 +484,7 @@ export function card(
         `opacity:${show.toFixed(3)};transform:translateY(${(u * y).toFixed(2)}px)`
       );
     },
-  };
+  });
 }
 
 /** A row, a line or a section that appears in place (a task, a step, a link card, a settings
@@ -411,6 +492,76 @@ export function card(
  * away the same way. */
 export const fold = (n: Element, p: { y?: number; duration?: number; room?: number; show?: number; gap?: number } = {}, o?: { direction?: "in" | "out" | "both" }) =>
   card(n, { y: -4, duration: 280, room: 0.85, show: 0.25, ...p }, o);
+
+/** What a transition gives (`fold`, `veil`…), once its sizes are read. */
+export interface Played {
+  delay?: number;
+  duration?: number;
+  easing?: (t: number) => number;
+  css?: (t: number, u: number) => string;
+}
+/** One frame of a transition's `css` for `element.animate` ("margin-top:2px" → marginTop). */
+export function cssFrame(css: string): Keyframe {
+  const frame: Keyframe = {};
+  for (const part of css.split(";")) {
+    const at = part.indexOf(":");
+    if (at < 0) continue;
+    const prop = part.slice(0, at).trim().replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+    if (prop) frame[prop] = part.slice(at + 1).trim();
+  }
+  return frame;
+}
+/** The frames Svelte plays for a transition from `from` to `to` (1 in, 0 out): its `css` 60
+ * times a second, eased, over its duration times the way left (pure, for tests). */
+export function playedFrames({ duration = 0, easing = (t: number) => t, css }: Played, to: 0 | 1, from: number): { ms: number; frames: Keyframe[] } {
+  const delta = to - from;
+  const ms = duration * Math.abs(delta);
+  if (!css || ms <= 0) return { ms: 0, frames: [] };
+  const n = Math.ceil(ms / (1000 / 60));
+  const frames: Keyframe[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = from + delta * easing(i / n);
+    frames.push(cssFrame(css(t, 1 - t)));
+  }
+  return { ms, frames };
+}
+/** A run of `replay`: where it is (t, 0 shut to 1 open), and a way to stop it there. */
+export interface Replay {
+  t(): number;
+  cancel(): void;
+}
+/** A transition played on an element that stays on the page (a folded note's body, kept: smooth
+ * round, S9 a), with the frames Svelte would play for it; from `from` (where a run turned back
+ * was), to `to`. Its last frame holds until `end` has set the element as it stays (shut, or
+ * open), then lets go, in the same task: nothing in between is ever drawn. It says so as Svelte's
+ * own do (`introstart` / `outrostart`, then `introend` / `outroend`): the board follows a note
+ * easing its height by them (lib/movingIn.ts). */
+export function replay(node: Element, played: Played, to: 0 | 1, from: number, end: () => void): Replay {
+  const { ms, frames } = playedFrames(played, to, from);
+  const easing = played.easing ?? ((t: number) => t);
+  const delay = played.delay ?? 0;
+  const way = to ? "intro" : "outro";
+  if (!ms) {
+    end();
+    return { t: () => to, cancel() {} };
+  }
+  const a = node.animate(frames, { duration: ms, delay, fill: "forwards" });
+  node.dispatchEvent(new CustomEvent(`${way}start`));
+  let over = false;
+  a.onfinish = () => {
+    over = true;
+    node.dispatchEvent(new CustomEvent(`${way}end`));
+    end();
+    a.cancel();
+  };
+  return {
+    t: () => (over ? to : from + (to - from) * easing(Math.min(1, Math.max(0, (Number(a.currentTime ?? 0) - delay) / ms)))),
+    cancel() {
+      a.onfinish = null;
+      a.cancel();
+    },
+  };
+}
 
 // ---- The quick tour ----
 

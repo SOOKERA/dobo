@@ -41,12 +41,14 @@ describe("typed times", () => {
   };
 
   it("a part of the day keeps its hour (never 09:00 this morning, already past)", () => {
-    expect(at("Call mom tonight")).toBe("18/11 22:00");
-    expect(at("ce soir")).toBe("18/11 18:00");
-    expect(at("this evening")).toBe("18/11 20:00");
-    expect(at("demain soir")).toBe("19/11 18:00");
+    // One hour per part of the day, the same in both languages (owner's call, whole-app fix B):
+    // the afternoon 15:00, the evening / tonight / the night 19:00.
+    expect(at("Call mom tonight")).toBe("18/11 19:00");
+    expect(at("ce soir")).toBe("18/11 19:00");
+    expect(at("this evening")).toBe("18/11 19:00");
+    expect(at("demain soir")).toBe("19/11 19:00");
     expect(at("tomorrow afternoon")).toBe("19/11 15:00");
-    expect(at("Thursday night")).toBe("19/11 20:00");
+    expect(at("Thursday night")).toBe("19/11 19:00");
     // Today's, even once its hour has passed: the next full hour, never tomorrow.
     expect(at("cet après-midi")).toBe("18/11 15:00");
     expect(at("ce soir", new Date(2026, 10, 18, 19, 10))).toBe("18/11 20:00");
@@ -54,17 +56,31 @@ describe("typed times", () => {
     expect(at("demain matin")).toBe("19/11 9:00");
     expect(at("tomorrow")).toBe("19/11 9:00");
     // The Remind? offer while editing reads them the same way.
-    expect(findDate("Call mom tonight", ref)?.due.getHours()).toBe(22);
+    expect(findDate("Call mom tonight", ref)?.due.getHours()).toBe(19);
   });
 
-  it("a bare \"at 3\" is the afternoon; with minutes, \"h\" or am/pm it is as written", () => {
-    expect(at("call at 3")).toBe("18/11 15:00");
-    expect(at("Call Sam at 5")).toBe("18/11 17:00");
-    expect(at("rdv à 4")).toBe("18/11 16:00");
-    expect(at("tomorrow at 3")).toBe("19/11 15:00");
-    expect(at("friday at 4")).toBe("20/11 16:00");
-    // Past today's: tomorrow afternoon.
-    expect(at("call at 3", new Date(2026, 10, 18, 16, 0))).toBe("19/11 15:00");
+  it("a bare \"at 3\" follows the clock: as written on the 24-hour clock, the afternoon on the 12-hour one; with minutes, \"h\" or am/pm it is as written", () => {
+    // The 24-hour clock (the default; owner's call, 2026-12-06): as written.
+    expect(at("call at 3")).toBe("19/11 3:00");
+    expect(at("Call Sam at 5")).toBe("19/11 5:00");
+    expect(at("rdv à 4")).toBe("19/11 4:00");
+    expect(at("tomorrow at 3")).toBe("19/11 3:00");
+    expect(at("friday at 4")).toBe("20/11 4:00");
+    // The 12-hour clock: the afternoon, never 3 in the night.
+    i18n.hour12 = true;
+    try {
+      expect(at("call at 3")).toBe("18/11 15:00");
+      expect(at("Call Sam at 5")).toBe("18/11 17:00");
+      expect(at("rdv à 4")).toBe("18/11 16:00");
+      expect(at("tomorrow at 3")).toBe("19/11 15:00");
+      expect(at("friday at 4")).toBe("20/11 16:00");
+      // Past today's: tomorrow afternoon.
+      expect(at("call at 3", new Date(2026, 10, 18, 16, 0))).toBe("19/11 15:00");
+      expect(at("at 7")).toBe("19/11 7:00");
+      expect(at("à 3h")).toBe("19/11 3:00");
+    } finally {
+      i18n.hour12 = false;
+    }
     expect(at("at 7")).toBe("19/11 7:00");
     expect(at("at 10")).toBe("19/11 10:00");
     expect(at("at 7:30")).toBe("19/11 7:30");
@@ -93,7 +109,7 @@ describe("French words chrono doesn't know, and what is left of the line", () =>
     expect(parse("Déjeuner à midi").text).toBe("Déjeuner");
     expect(at("Déjeuner à midi")).toBe("19/11 12:00");
     expect(at("minuit")).toBe("19/11 0:00");
-    expect(at("demain après-midi")).toBe("19/11 14:00");
+    expect(at("demain après-midi")).toBe("19/11 15:00");
   });
 
   it("a joining word left alone isn't the task's words", () => {
@@ -221,7 +237,7 @@ describe("a date far away says its year", () => {
   });
 });
 
-describe("12 or 24 hours, as Windows shows the time", () => {
+describe("12 or 24 hours, as the Clock setting says", () => {
   afterAll(() => {
     i18n.hour12 = false;
     i18n.choice = "system";
@@ -249,7 +265,7 @@ describe("12 or 24 hours, as Windows shows the time", () => {
     i18n.choice = "en";
   });
 
-  it("a 12-hour Windows: every time shown, the language staying the app's", () => {
+  it("the 12-hour clock: every time shown, the language staying the app’s", () => {
     i18n.hour12 = true;
     i18n.choice = "en";
     expect(formatDue(late, now)).toBe("10:00 PM");

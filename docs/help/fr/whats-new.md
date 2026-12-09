@@ -1,5 +1,29 @@
 # Nouveautés
 
+## 1.4.0
+
+Dobo 1.4.0 ajoute un calendrier, pour lire tout ce qui a une heure comme un agenda, jour par jour, et donne au bandeau « À trier » son propre bouton Tableaux.
+
+### L’essentiel
+
+- **Le calendrier.** Cliquez sur le bouton **Calendrier** de l’en-tête, sur le mot **Ensuite** ou sur **Calendrier** en haut de l’arbre des tableaux, ou faites **Ctrl+Maj+A** : tout ce qui a une heure s’affiche jour par jour, à la place du tableau, et **‹ Retour** fait revenir le tableau tel que vous l’aviez laissé. Les tâches et les étapes qui ont une heure, les échéances en gras, chaque fois qu’une tâche se répète, et les lignes de « À trier » auxquelles vous avez donné une heure. Voir [Calendrier](calendar.md).
+- **Agenda, Semaine et Mois.** L’Agenda aligne les jours sous un bandeau qui défile de côté, chaque jour avec le nombre de tâches qui restent à faire (en rouge quand l’une est une échéance) ; avec de la place, ses jours deviennent des cartes côte à côte. La Semaine montre toutes les lignes de ses sept jours, et le Mois toutes les lignes dans sa grille, ou un petit mois avec ses échéances dans une fenêtre étroite. Voir [Calendrier](calendar.md).
+- **Les tâches en retard, réglées en un clic.** Ce qui reste à faire une fois son heure passée attend sur la carte **En retard** (ou derrière **3 en retard**) : donnez à chacune **Aujourd’hui**, **Demain** ou **Autre jour…**, ou **Tout reporter à aujourd’hui**, chacun annulé d’un seul **Ctrl+Z**. Une répétition en retard ne déplace que cette fois-là, et garde sa propre heure. Voir [Calendrier](calendar.md).
+- **Déplacer une tâche à un autre jour.** Glissez une ligne sur un jour, ou une ligne de « À trier » : sa carte **Quand** s’ouvre là avec l’heure déjà prête (et son rappel, son échéance, sa répétition), et rien ne change avant **Valider**. **+ Ajouter** au pied d’un jour y ajoute une tâche. Voir [Calendrier](calendar.md).
+- **Seulement les tableaux que vous voulez.** Décochez des tableaux ou des dossiers pour resserrer le calendrier, et enregistrez ce que vous avez coché comme un filtre avec un nom, par exemple « Lancement Acme ». Chaque espace garde le sien. Voir [Calendrier](calendar.md).
+
+### Aussi
+
+- **Tableaux ›**, au début du bandeau « À trier », ouvre l’arbre des tableaux et dossiers, comme le bouton **Tableaux** de l’en-tête. Voir [À trier et dépôt rapide](inbox-and-dump.md).
+- Dans le calendrier, une ligne se coche, se modifie et ouvre son menu comme sur le tableau ; **Afficher sur son tableau** vous emmène à sa note, et **‹ Retour au calendrier** vous ramène.
+- **Paramètres › Calendrier** : la vue sur laquelle il s’ouvre, les noms sur chaque ligne (aucun, la note ou le chemin complet), les tâches faites, et les répétitions à venir.
+- **Paramètres › Apparence › Horloge** : les heures sur 12 h (3:00 PM) ou sur 24 h (15:00), partout dans Dobo, notifications comprises. Dobo démarre sur 24 h, quel que soit le réglage de Windows. Voir [Heures et rappels](times-and-reminders.md).
+- La visite rapide a une étape pour le calendrier. Voir [Pour commencer](getting-started.md).
+- **Les heures tapées** : « à 14 h », « 9 h 30 » et « Dentiste 14 h » écrits avec leurs espaces (« 2 h » au milieu d’une ligne reste une durée), « à 4 » tout seul lu sur votre horloge (04:00 sur 24 h, 16:00 sur 12 h), « dans 1h30 », « le 24 » (une seule fois ; « tous les 15 » se répète), et une seule heure pour chaque moment de la journée, en français comme en anglais (le soir, c’est 19:00). Voir [Heures et rappels](times-and-reminders.md).
+- **Annuler** pour une image retirée dans la visionneuse, et pour la note qu’une **#note** crée quand aucune ne porte ce nom (la note et la ligne repartent ensemble).
+- **Plus fluide partout**, surtout sur les grands tableaux : les vues s’ouvrent et se ferment sans à-coups, tout comme le passage au clair ou au sombre, un changement de langue, une note qu’on plie, le défilement et une ligne qu’on coche. Une note très haute se glisse maintenant au-delà de la suivante, et une recherche tombe pile sur sa ligne, même dans une note pliée. Les lecteurs d’écran annoncent chaque case à cocher avec les mots de sa ligne.
+- **Annuler** une nouvelle heure donnée à une tâche lui rend son rappel tel qu’il était (en train de sonner, remis à plus tard ou sur **Je m’en occupe**), carte du moment comprise.
+
 ## 1.3.0
 
 Dobo 1.3.0 donne à vos projets des tableaux bien à eux, rangés dans des dossiers et, si vous le voulez, chacun avec son propre style, et vous laisse envoyer une ligne vers n’importe quel tableau en l’écrivant.

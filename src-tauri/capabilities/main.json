@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The board (the main Dobo window): all of Dobo's own commands, and the few window, event and dialog calls the page makes",
+  "description": "The board (the main Dobo window): all of Dobo's own commands, and the few window and event calls the page makes (the system dialogs open in Rust)",
   "windows": [
     "main"
   ],
@@ -11,7 +11,6 @@
     "core:window:allow-minimize",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
-    "dialog:allow-open",
     "allow-load-all",
     "allow-create-note",
     "allow-update-note",
@@ -73,6 +72,7 @@
     "allow-backup-restore",
     "allow-backup-status",
     "allow-backup-folder",
+    "allow-pick-backup-folder",
     "allow-data-info",
     "allow-open-data-folder",
     "allow-own-folders",

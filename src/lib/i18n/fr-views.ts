@@ -42,6 +42,8 @@ export const views = {
   "Search in": "Chercher dans",
   "All spaces": "Partout",
   "This space": "Cet espace",
+  // App audit fix D: "This space" in the smallest window, beside the title.
+  "Here (search scope)": "Ici",
   "Jump to a note or find a line": "Aller à une note ou trouver une ligne",
   "Find a note, a task, an idea": "Trouver une note, une tâche, une idée",
   "Nothing matches “{q}”.": "Rien ne correspond à « {q} ».",
@@ -133,7 +135,7 @@ export const views = {
   "Stay at the edge to open everything": "Restez au bord pour tout ouvrir",
   "Switched to {space} for this reminder": "Passé à {space} pour ce rappel",
   "Back to {space}": "Revenir à {space}",
-  "Times found in your sticky notes": "Des heures dans vos pense-bêtes",
+  "Times found in your sticky notes": "Des heures dans vos pense‑bêtes",
   "Add a reminder to these lines? Their words stay as you wrote them.": "Ajouter un rappel à ces lignes ? Leurs mots restent tels que vous les avez écrits.",
   "No thanks": "Non merci",
   "Add these reminders": "Ajouter ces rappels",
@@ -159,6 +161,12 @@ export const views = {
   "Pictures, {a} of {b}": "Images, {a} sur {b}",
   "Files on {host} open from the network. Allow?": "Les fichiers de {host} s’ouvrent depuis le réseau. Autoriser ?",
   Allow: "Autoriser",
+  // App audit data M3, M4 (fixer A): a picture too big to keep (lib.rs `too_big`, short); a picture
+  // removed in the viewer, with Undo.
+  "That picture is too big to keep (40 MB at most).": "Cette image est trop lourde pour être gardée (40 Mo au plus).",
+  "Picture removed": "Image retirée",
+  "Picture put back": "Image remise",
+  "Picture removed again": "Image de nouveau retirée",
 
   // ---- Repeats ----
   "Every day": "Chaque jour",
@@ -264,8 +272,8 @@ export const views = {
   "Not possible on this desktop (Wayland): use the floating window.": "Impossible sur ce bureau (Wayland) : utilisez la fenêtre flottante.",
   "Always on top, if you like": "Au premier plan, si vous voulez",
   "Put it wherever you like, any size, on any screen, and keep it above other windows. Like a sticky note that stays in sight.":
-    "Placez-la où vous voulez, à la taille voulue, sur n’importe quel écran, et gardez-la au-dessus des autres fenêtres. Comme un pense-bête toujours en vue.",
-  "Next: your shortcuts, and your notes from Sticky Notes": "Ensuite : vos raccourcis, et vos notes de Pense-bêtes",
+    "Placez-la où vous voulez, à la taille voulue, sur n’importe quel écran, et gardez-la au-dessus des autres fenêtres. Comme un pense‑bête toujours en vue.",
+  "Next: your shortcuts, and your notes from Sticky Notes": "Ensuite : vos raccourcis, et vos notes de Pense‑bêtes",
   "Next: your shortcuts": "Ensuite : vos raccourcis",
   Continue: "Continuer",
   "Almost there": "On y est presque",
@@ -276,11 +284,11 @@ export const views = {
   "Search, when {app} is open": "Rechercher, quand {app} est ouvert",
   "Reminders only ring while {app} runs; it waits quietly in the tray.": "Les rappels ne sonnent que si {app} tourne ; il attend sans bruit dans la zone de notification.",
   // The Windows Sticky Notes offer: asked once, nothing brought in unless Import is pressed.
-  "Bring in your {n} Windows Sticky Notes?": { one: "Récupérer votre note de Pense-bêtes ?", other: "Récupérer vos {n} notes de Pense-bêtes ?" },
-  "A copy comes onto your board; Sticky Notes keeps its own.": "Une copie arrive sur votre tableau ; Pense-bêtes garde les siennes.",
+  "Bring in your {n} Windows Sticky Notes?": { one: "Récupérer votre note de Pense‑bêtes ?", other: "Récupérer vos {n} notes de Pense‑bêtes ?" },
+  "A copy comes onto your board; Sticky Notes keeps its own.": "Une copie arrive sur votre tableau ; Pense‑bêtes garde les siennes.",
   "Your {n} sticky notes are on the board now.": { one: "Votre note est maintenant sur le tableau.", other: "Vos {n} notes sont maintenant sur le tableau." },
-  "Nothing new to bring in from Sticky Notes.": "Rien de nouveau à récupérer de Pense-bêtes.",
-  "They stay in Sticky Notes. Settings › Start brings them in any time.": "Elles restent dans Pense-bêtes. Paramètres › Démarrage les récupère à tout moment.",
+  "Nothing new to bring in from Sticky Notes.": "Rien de nouveau à récupérer de Pense‑bêtes.",
+  "They stay in Sticky Notes. Settings › Start brings them in any time.": "Elles restent dans Pense‑bêtes. Paramètres › Démarrage les récupère à tout moment.",
   "Start (button)": "Commencer",
   "A task · an idea · a deadline": "Une tâche · une idée · une échéance",
 
@@ -318,10 +326,10 @@ export const views = {
   "Click the brush or press {keys} to change the board’s look: background, colours, notes.": "Cliquez sur le pinceau ou faites {keys} pour changer l’apparence du tableau : fond, couleurs, notes.",
   "Style is in here: it changes the board’s look. Or press {keys}.": "Style est rangé ici : il change l’apparence du tableau. Ou faites {keys}.",
   "Help is always here": "L’aide est toujours là",
-  "The tour again, keyboard shortcuts, the Archive, Help & settings: one click away.": "La visite, les raccourcis clavier, les Archives, l’aide et les paramètres : à un clic.",
+  "The tour again, keyboard shortcuts, the Archive, what’s new, reporting a problem, Help & settings: one click away.": "La visite, les raccourcis clavier, les Archives, les nouveautés, un problème à signaler, l’aide et les paramètres : à un clic.",
   "Skip the tour": "Passer la visite",
   "Into the Inbox": "Dans « À trier »",
-  "Show or hide, from any app": "Afficher ou masquer, de partout",
+  "Open or hide, from anywhere": "Ouvrir ou masquer, depuis n’importe où",
   "Step {a} of {b}": "Étape {a} sur {b}",
   Skip: "Passer",
   "Close the tour": "Fermer la visite",
@@ -341,10 +349,9 @@ export const views = {
   "Help & settings": "Aide et paramètres",
   Help: "Aide",
   "Quick tour": "Visite rapide",
-  "Eight short steps, under a minute: dump, sort, give a time, pick a style.": "Huit petits écrans, moins d’une minute : déposer, trier, donner une heure, choisir un style.",
   "Keys to know": "Touches à connaître",
-  "show or hide {app}, from any app": "afficher ou masquer {app}, de n’importe quelle appli",
-  "quick dump into the Inbox, from any app": "dépôt rapide dans « À trier », de n’importe quelle appli",
+  "open or hide {app}, from anywhere": "ouvrir ou masquer {app}, depuis n’importe où",
+  "quick dump into the Inbox, from anywhere": "dépôt rapide dans « À trier », depuis n’importe où",
   "add a task · an idea": "ajouter une tâche · une idée",
   "at the end: a deadline that rings early": "à la fin : une échéance qui sonne tôt",
   "Style · Settings": "Style · Paramètres",
@@ -372,7 +379,7 @@ export const views = {
   "Ctrl + wheel": "Ctrl + molette",
   "Drag a note onto a board in the tree": "Glisser une note sur un tableau de l’arbre",
   "moves it to that board": "la déplace vers ce tableau",
-  "Hold a note over the Boards button": "Maintenir une note sur le bouton Tableaux",
+  "Hold a note over a Boards button": "Maintenir une note sur un bouton Tableaux",
   "opens the boards, to drop it on one": "ouvre les tableaux, pour la déposer sur l’un d’eux",
   "Drag a board or folder in the tree": "Glisser un tableau ou un dossier dans l’arbre",
   "reorders it, or puts it in a folder": "le déplace, ou le range dans un dossier",
@@ -422,4 +429,90 @@ export const views = {
   Read: "Lire",
   "Got it": "J’ai compris",
   "Every version on dobo.sookera.com": "Toutes les versions sur dobo.sookera.com",
+  // ---- The Calendar (« Calendrier ») ----
+  Calendar: "Calendrier",
+  Agenda: "Agenda",
+  "Open the calendar": "Ouvrir le calendrier",
+  "Next: open the calendar": "Ensuite : ouvrir le calendrier",
+  "Close the calendar": "Fermer le calendrier",
+  "Previous week": "Semaine précédente",
+  "Next week": "Semaine suivante",
+  Days: "Jours",
+  "with a deadline": "avec une échéance",
+  Yesterday: "Hier",
+  Late: "En retard",
+  "{n} not done, their time has passed": { one: "{n} tâche non faite, son heure est passée", other: "{n} tâches non faites, leur heure est passée" },
+  "Nothing planned": "Rien de prévu",
+  // (Calendar fix F3: a repeat ticked and waiting, its box's tip; the day in lower case.)
+  "Back on {day}": "Revient le {day}",
+  "You can tick it on its day": "À cocher le jour venu",
+  // (A line's box that does nothing: its words, then why.)
+  "{name}: {why}": "{name} : {why}",
+  "Paused: its task is done": "En pause : sa tâche est faite",
+  // (The Late lines: Today, Tomorrow, Pick a day…, and all of them at once.)
+  "{n} late": "{n} en retard",
+  // (Next to « Aujourd’hui » and « Demain »: the third way, short enough to stay on their line.)
+  "Pick a day…": "Autre jour…",
+  "Move all to today": "Tout reporter à aujourd’hui",
+  "Moved to today": "Reportée à aujourd’hui",
+  "Moved to tomorrow": "Reportée à demain",
+  "{n} tasks moved to today": { one: "{n} tâche reportée à aujourd’hui", other: "{n} tâches reportées à aujourd’hui" },
+  "{n} tasks moved to tomorrow": { one: "{n} tâche reportée à demain", other: "{n} tâches reportées à demain" },
+  // Calendar K2b (part B): which boards show (its filters), how its lines show, and what it says
+  // when it has nothing to show.
+  "Boards shown: {name}": "Tableaux affichés : {name}",
+  "Boards picked": "Tableaux choisis",
+  "Boards in “{name}”": "Tableaux de « {name} »",
+  "Only its {space} boards show here.": "Seuls ses tableaux de l’espace {space} s’affichent ici.",
+  "{n} boards with nothing timed aren’t listed": { one: "{n} tableau sans tâche datée n’est pas listé", other: "{n} tableaux sans tâche datée ne sont pas listés" },
+  "{n} lines with a time": { one: "{n} ligne avec une heure", other: "{n} lignes avec une heure" },
+  "Save as a new filter…": "Enregistrer comme nouveau filtre…",
+  "Changes to it are kept": "Vos changements y sont gardés",
+  "Filter name": "Nom du filtre",
+  "Name of the new filter": "Nom du nouveau filtre",
+  "Rename “{name}”": "Renommer « {name} »",
+  "“{name}”: rename or delete": "« {name} » : renommer ou supprimer",
+  "There’s already a filter called “{name}”.": "Il y a déjà un filtre appelé « {name} ».",
+  "Filter “{name}” deleted": "Filtre « {name} » supprimé",
+  "How lines show": "Affichage des lignes",
+  "Nothing with a time yet. Add one like “tomorrow 9am”.": "Aucune tâche avec une heure pour l’instant. Ajoutez-en une, par exemple « demain 9h ».",
+  "Nothing for “{name}” yet.": "Rien de prévu dans « {name} » pour l’instant.",
+  "Nothing on the boards picked yet.": "Rien de prévu sur les tableaux choisis pour l’instant.",
+  // Calendar fix F6 (words L2): what shows holds none of this view's boards (« Perso », « Travail »).
+  "“{name}” has no {space} boards.": "« {name} » n’a aucun tableau dans l’espace {space}.",
+  "“{name}” has no boards.": "« {name} » n’a aucun tableau.",
+  "No boards are picked.": "Aucun tableau n’est choisi.",
+  "Show every board": "Afficher tous les tableaux",
+  // Calendar K2b-a: a line's menu (« Afficher sur son tableau » first) and the way back.
+  "Show on its board": "Afficher sur son tableau",
+  "Back to the calendar": "Retour au calendrier",
+  // Calendar K4: Week (« Semaine »: its days and its number in the month’s row, « 7 – 13 · semaine 50 »).
+  "week {n}": "semaine {n}",
+  "Calendar layouts": "Vues du calendrier",
+  // Calendar K5: Month (« Mois »; the Deadlines card keeps « échéance », as the glossary).
+  "Open in the Agenda": "Ouvrir dans l’Agenda",
+  Deadlines: "Échéances",
+  "to the end of {month}": "jusqu’à fin {month}",
+  "in {month}": "en {month}",
+  "No deadlines to come": "Aucune échéance à venir",
+  "No deadlines in {month}": "Aucune échéance en {month}",
+  // Calendar K3: the When card (a line carried to a day, Pick a day…), "+ Add on Thursday".
+  "Becomes a task": "Devient une tâche",
+  "Add for today": "Ajouter aujourd’hui",
+  // (A weekday, lower case in French: « Ajouter jeudi ».)
+  "Add on {day}": "Ajouter {day}",
+  "Add a task on {day}": "Ajouter une tâche le {day}",
+  "A task, with a time if you like": "Une tâche, avec une heure si besoin",
+  // (A day typed that isn't the one added on: « Ajoutée : demain 15:00 », time.ts `formatDueInline`.)
+  "Added: {when}": "Ajoutée : {when}",
+  // Calendar fix F7: "+ Add" with a time alone; a line moved by its When card to a day out of sight.
+  "Add some words too": "Ajoutez aussi quelques mots",
+  // (« Déplacée : demain 16:00 », « Déplacée : jeu. 17 déc. 16:00 ».)
+  "Moved to {when}": "Déplacée : {when}",
+  // Calendar fix F1: a line added on a day ("+ Add") or carried onto one that the Calendar's filter
+  // leaves out (with Undo and « Afficher tous les tableaux »).
+  "Added to the Inbox: “{text}” (not on the boards shown)": "Ajoutée à « À trier » : « {text} » (hors des tableaux affichés)",
+  "Added to “{name}” on the board {board} (not on the boards shown)": "Ajoutée à « {name} » sur le tableau {board} (hors des tableaux affichés)",
+  "Moved to {when}, in the Inbox (not on the boards shown)": "Déplacée : {when}, dans « À trier » (hors des tableaux affichés)",
+  "Moved to {when}, in “{name}” on the board {board} (not on the boards shown)": "Déplacée : {when}, dans « {name} » sur le tableau {board} (hors des tableaux affichés)",
 } satisfies Record<string, Entry>;

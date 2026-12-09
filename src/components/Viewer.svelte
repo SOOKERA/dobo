@@ -12,8 +12,10 @@
   import { viewer } from "../lib/viewer.svelte";
   import { pushLayer } from "../lib/layers";
   import { isTopModal, modal, takeFocus } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
   import { t, words, type Words } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
+  import { toastAbove } from "../lib/toastroom.svelte";
 
   let pic = $derived(viewer.pictures[viewer.index]);
   let note = $derived(pic ? store.notes.find((n) => n.id === pic.note_id) : undefined);
@@ -101,9 +103,9 @@
 </script>
 
 {#if pic}
-  <div class="viewer" role="dialog" aria-label={t("Picture viewer")} tabindex="-1" bind:this={viewerEl} transition:veil|global={{ duration: 240 }} use:modal={{ initial: "self" }}>
+  <div class="viewer" role="dialog" aria-label={t("Picture viewer")} tabindex="-1" bind:this={viewerEl} transition:veil|global={{ duration: 240 }} use:quietOut use:modal={{ initial: "self" }}>
     <div class="bar" data-drag-area={store.win.mode === "floating" || undefined}>
-      <ViewHeader crumbs={[{ label: note ? noteTitle(note) : t("Note"), go: close }, { label: name ?? t("Picture") }]} sub={t("{a} of {b}", { a: viewer.index + 1, b: viewer.pictures.length }) + (msg ? ` · ${words(msg)}` : "")} big={17} onBack={close} onClose={close}>
+      <ViewHeader crumbs={[{ label: note ? noteTitle(note) : t("Note"), go: close }, { label: name ?? t("Picture") }]} sub={t("{a} of {b}", { a: viewer.index + 1, b: viewer.pictures.length }) + (msg ? ` · ${words(msg)}` : "")} big={17} keepFirst onBack={close} onClose={close}>
         <button class="tool" aria-label={t("Copy picture")} aria-disabled={off || undefined} data-tip={off ? offTip : t("Copy picture")} onclick={copy}><Icon name="copy" /></button>
         {#if !pic.path.startsWith("data:")}
           <button class="tool" aria-label={t("Open with the system viewer")} aria-disabled={off || undefined} data-tip={off ? offTip : t("Open in Photos")} onclick={() => !off && store.backend.openPath(pic.path)}><Icon name="external" /></button>
@@ -129,7 +131,7 @@
         <button class="nav next" aria-label={t("Next picture")} data-tip={t("Next picture")} data-tip-keys="Right" onclick={() => go(1)}><Icon name="chev-right" stroke={2.2} /></button>
       {/if}
     </div>
-    <div class="strip" bind:this={stripEl}>
+    <div class="strip" bind:this={stripEl} use:toastAbove>
       {#each viewer.pictures as p, k (p.id)}
         {@const src = store.thumbSrc(p)}
         <button class="thumb" class:on={k === viewer.index} aria-label={t("Picture {n}", { n: k + 1 })} onclick={() => (viewer.index = k)}>
@@ -149,7 +151,8 @@
   .viewer {
     position: absolute;
     inset: 0;
-    z-index: 60;
+    /* (Just under the toast's 60: "Picture removed · Undo" shows over it. App audit data M4.) */
+    z-index: 59;
     display: flex;
     flex-direction: column;
     background: rgba(20, 18, 16, 0.96);

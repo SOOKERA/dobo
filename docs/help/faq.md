@@ -20,6 +20,9 @@ A line without a **#note** goes to the Inbox, the strip at the top of the board.
 **A note isn't on the board any more.**
 It may be on another board: search for it (**Ctrl+F**) and press **Enter** to go to its board. Its board's path shows in the results. If it isn't found, look in the [Archive](archive.md). See [Boards and folders](boards-and-folders.md).
 
+**Can I see my tasks on a calendar?**
+Yes: click the **Calendar** button in the header, the word **Next** under the entry line, or press **Ctrl+Shift+A**. Everything with a time shows day by day, as an Agenda, a Week or a Month, and **‹ Back** brings the board back. See [Calendar](calendar.md).
+
 **How do I add something to a note I already have?**
 Click **+ Add** at the end of the note (or its empty space), or type the line with **#** and the note's name in the entry line (and **@** and its board's name, for a note on another board).
 
@@ -34,6 +37,9 @@ No. Dobo reads a copy of them, and brings them in only when you ask: on the firs
 
 **How do I switch to French (or English)?**
 **Settings › Appearance › Language / Langue**: **Follow Windows**, **English** or **Français**. It changes at once, no restart. Dobo understands times in both languages, whichever one it's in.
+
+**How do I see "3:00 PM" instead of "15:00"?**
+**Settings › Appearance › Clock**: **12-hour (AM/PM)** or **24-hour** (the one Dobo starts with). Every time Dobo shows follows at once, the notifications too.
 
 **How do I turn on dark mode?**
 **Settings › Appearance** (**Light**, **Dark**, **Follow Windows**, **By hours**), the Style panel, or the sun/moon button in the header.

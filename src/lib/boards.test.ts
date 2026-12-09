@@ -16,7 +16,7 @@ beforeAll(async () => {
 
 const place = (name: string): Place => s.store.places.find((p) => p.name === name)!;
 const note = (title: string): Note => s.store.notes.find((n) => n.title === title)!;
-const titles = (list: Note[]) => list.map((n) => n.title).sort();
+const titles = (list: readonly { title: string }[]) => list.map((n) => n.title).sort();
 /** The words the toast says now. */
 const said = () => {
   const w = s.store.toast?.text;

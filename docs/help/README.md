@@ -10,6 +10,7 @@ These guides explain what Dobo does, with the names you see in the window.
 - [Steps](steps.md): break a task into steps and watch its ring fill.
 - [Times and reminders](times-and-reminders.md): times in plain words, deadlines with !, repeats, and answering a reminder.
 - [The hours ruler](the-hours-ruler.md): drag a task onto today's or tomorrow's hours.
+- [Calendar](calendar.md): everything with a time, day by day, as an Agenda, a Week or a Month; late tasks, moving a task to another day, and which boards show.
 - [Look back](look-back.md): a short look at your day, in the evening or whenever you like.
 - [Search](search.md): find a note, a task or an idea and jump to it.
 - [Archive](archive.md): put notes away without deleting them, and bring them back.

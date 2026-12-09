@@ -1,4 +1,5 @@
-; Dobo's settings for the Sookera installer template (template 1.1.3, from its examples/ztodo):
+; Dobo's settings for the Sookera installer template (template 1.1.5, from its examples/ztodo;
+; 1.1.4's more natural French and 1.1.5's sliding switches are in French.nsh, ui.nsh and art/):
 ; Desktop shortcut on, Start with Windows ON by default (Dobo's own first start has it on too, so
 ; an installed and a portable copy start the same way), no browser switch, no extra-data switch.
 ;

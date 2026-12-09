@@ -20,18 +20,23 @@
   import TimeField from "./TimeField.svelte";
   import { store } from "../lib/store.svelte";
   import { WEEK_ORDER, dayLabel, defaultHm, firstMonth, hmOf, keepFrom, monthAt, monthGrid, monthIndex, monthTitle, moveDay, noonOf, pickedAt, sameDay, startOf } from "../lib/calendar";
-  import { fitLevel, guardSpot, opensUp, reveal, settling } from "../lib/cardPlace";
+  import { fitLevel, guardSpot, opensUp, reveal, settling, zoomOf } from "../lib/cardPlace";
+  import { liftCard, liftGains, liftSpot, panelRoom } from "../lib/whenLift";
   import { dayKey } from "../lib/plan";
   import { formatDueLong } from "../lib/time";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, modal } from "../lib/modal";
+  import { raiseSlot } from "../lib/raiseSlot";
   import { crumbIn, crumbOut, fadeQuick, popSwap, stepIn, stepOut } from "../lib/motion";
   import { dayName, t } from "../lib/i18n.svelte";
   import { atPointer, type Point } from "../lib/rightclick.svelte";
   import type { Item } from "../lib/types";
 
   // (`swap`: which way it and the menu are taking each other's place, for its motion.)
-  let { item, at = null, swap, onBack, onClose }: { item: Item; at?: Point | null; swap?: () => number; onBack: () => void; onClose: () => void } = $props();
+  // (`onBack`: back to the menu it came from; opened on its own (the Calendar's Late lines),
+  // none: no Back, Esc and × close it. `onSet`: how the day and time picked are saved, when not
+  // as the line's time (`store.setDue`): a late repeat moves this occurrence only.)
+  let { item, at = null, swap, onBack, onClose, onSet }: { item: Item; at?: Point | null; swap?: () => number; onBack?: () => void; onClose: () => void; onSet?: (due: number) => Promise<void> } = $props();
   const motion = { y: -4 };
 
   let cardEl: HTMLDivElement;
@@ -164,7 +169,7 @@
     saving = true;
     const guard = guardSpot(cardEl.getBoundingClientRect());
     // (The same step as a time typed in the menu: "Time set", one Undo.)
-    await store.setDue(item, chosen);
+    await (onSet ? onSet(chosen) : store.setDue(item, chosen));
     onClose();
     guard.done();
   }
@@ -191,11 +196,36 @@
   let pinned = $state(false);
   /** Opened under its ⋯ where the board has room above the task and not under it: above. */
   let up = $state(false);
+  /** (App-wide fix round, time M5.) Squeezed into a board too short for it (a small window with the
+   * Now card): over the panel under the header instead, whole, as the Calendar's When card
+   * (lib/whenLift.ts), at this point (`atPointer` places it there), as near its line as it can. */
+  let liftAt = $state.raw<Point | null>(null);
+  /** (Out of the board, in a layer of the panel's own: it goes when the card does.) */
+  let layer: HTMLElement | null = null;
+  function lift(): boolean {
+    const panel = cardEl.closest<HTMLElement>(".shell");
+    const host = cardEl.offsetParent as HTMLElement | null;
+    if (!panel || !host) return false;
+    const room = panelRoom(panel);
+    const was = cardEl.getBoundingClientRect();
+    const z = zoomOf(host);
+    if (!liftGains(parseFloat(cardEl.style.maxHeight) * z, room)) return false;
+    layer = liftCard(cardEl, panel, z);
+    delete cardEl.dataset.up;
+    motion.y = -4;
+    cardEl.style.maxHeight = `${((room.bottom - room.top - 16) / z).toFixed(1)}px`;
+    const got = fitLevel(cardEl, 3);
+    fit = got?.level ?? fit;
+    liftAt = liftSpot(was, cardEl.offsetWidth * z, cardEl.offsetHeight * z, room);
+    return true;
+  }
+  $effect(() => () => layer?.remove());
   // (Laid out before it is first drawn: it comes in where it stays, as tight as it stays.)
   $effect(() => {
     untrack(() => {
       const got = fitLevel(cardEl, 3);
       if (!got) return;
+      if (got.over && lift()) return;
       fit = got.level;
       squeezed = got.over;
       pinned = false;
@@ -243,7 +273,7 @@
       if (cardEl.contains(el) || el.closest(`[data-item-menu="${item.id}"]`)) return;
       onClose();
     };
-    const popLayer = pushLayer(onClose, { back: onBack });
+    const popLayer = pushLayer(onClose, onBack ? { back: onBack } : undefined);
     window.addEventListener("pointerdown", away, true);
     return () => {
       popLayer();
@@ -252,17 +282,20 @@
   });
 </script>
 
+<!-- (Its place, kept by these two marks when the card goes over the panel: `lift`.) -->
+<i class="mark" hidden></i>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="card"
   role="dialog"
   tabindex="-1"
   aria-label={t("Date and time of “{name}”", { name: item.text })}
-  use:atPointer={{ at, motion, margin: 16, fit }}
+  use:atPointer={{ at: liftAt ?? at, motion, margin: 16, fit }}
   transition:popSwap|global={{ motion, swap }}
   bind:this={cardEl}
   use:modal={{ initial: () => cardEl?.querySelector<HTMLElement>('[data-day][tabindex="0"]'), trap: false }}
   use:closeOnLeave={onClose}
+  use:raiseSlot
   data-fit={fit}
   data-squeezed={squeezed ? "" : null}
   data-pinned={pinned ? "" : null}
@@ -270,7 +303,7 @@
   onkeydown={keys}
 >
   <div class="top">
-    <button class="icon back" aria-label={t("Back to the task’s menu")} data-tip={t("Back")} onclick={onBack}><Icon name="chev-left" size={15} stroke={2.2} /></button>
+    {#if onBack}<button class="icon back" aria-label={t("Back to the task’s menu")} data-tip={t("Back")} onclick={onBack}><Icon name="chev-left" size={15} stroke={2.2} /></button>{:else}<span></span>{/if}
     <span class="label">{t("When")}</span>
     <button class="icon" aria-label={t("Close the calendar")} data-tip={t("Close")} data-tip-keys="Esc" onclick={onClose}><Icon name="close" size={14} /></button>
   </div>
@@ -329,6 +362,7 @@
     <button class="small strong" disabled={!changed} onclick={set}>{t("Set")}</button>
   </div>
 </div>
+<i class="mark" hidden></i>
 
 <style>
   /* (As a repeating task's History, which opens in the same place: its card, top, month and

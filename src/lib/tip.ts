@@ -12,6 +12,8 @@
 //   data-tip-side="left"             beside the control, on its left (where below would leave
 //                                    the window's visible part, like the quick dump bar's)
 //   data-tip-cut                     only while its own words are cut short (…): the whole of them
+//   data-tip-key="Done"              the name as a key of the app's words, translated as it shows:
+//                                    a language switch rewrites no attribute on every row (S6 a)
 //
 // Timing like a desktop app: after ~400 ms resting on a control; when moving on to a neighbour
 // while one is showing it glides there (or shows at once if one just was); gone on leaving,
@@ -19,7 +21,10 @@
 // press opened nothing); gone as soon as what holds the control starts to leave.
 // Keyboard focus shows it too (focus-visible), a click's focus doesn't. One element, reused;
 // placed below the control (above when there's no room), always inside the window.
-import { keyName, t as tr } from "./i18n.svelte";
+import { isKey, keyName, t as tr } from "./i18n.svelte";
+import { layerCount } from "./layers";
+import { modalCount } from "./modal";
+import { COVERED, LEAVING, isUnreachable } from "./shield";
 
 export interface Box {
   left: number;
@@ -78,17 +83,24 @@ export function splitKeys(keys: string | null | undefined): string[][] {
 
 /** What a control's tooltip says, or null (a button whose words already show needs none). */
 export function tipOf(el: Element): { label: string; keys: string[][] } | null {
-  const label = el.getAttribute("data-tip") ?? (iconOnly(el) ? el.getAttribute("aria-label") : null);
+  const label = el.getAttribute("data-tip") ?? keyed(el.getAttribute("data-tip-key")) ?? (iconOnly(el) ? el.getAttribute("aria-label") : null);
   if (!label) return null;
-  if (el.hasAttribute("data-tip-cut") && el.scrollWidth <= el.clientWidth) return null;
+  // (Cut short on its line, or past the last of its lines when it may take two.)
+  if (el.hasAttribute("data-tip-cut") && el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1) return null;
   return { label, keys: splitKeys(el.getAttribute("data-tip-keys")) };
+}
+
+/** A `data-tip-key` in the language of the moment (a key that isn't one shows as written). */
+function keyed(key: string | null): string | null {
+  if (!key) return null;
+  return isKey(key) ? tr(key) : key;
 }
 
 function iconOnly(el: Element): boolean {
   return !(el.textContent ?? "").trim();
 }
 
-const TARGET = "[data-tip], button[aria-label], [role='button'][aria-label], a[aria-label]";
+const TARGET = "[data-tip], [data-tip-key], button[aria-label], [role='button'][aria-label], a[aria-label]";
 const DELAY = 400;
 /** After a tooltip goes, the next one within this time shows at once (moving along a toolbar). */
 const WARM = 350;
@@ -99,9 +111,18 @@ let timer = 0;
 let shownAt = 0;
 let hiddenAt = -1e9;
 let pressed: Element | null = null;
-/** Menus and dialogs open when the pointer went down (a press that opens one isn't re-tipped). */
+/** Menus and dialogs open when the pointer went down (a press that opens one isn't re-tipped).
+ * Counted from what they register (Esc's layers, the modal views), never by looking through the
+ * page for them on every click. */
 let popupsAtPress = 0;
-const POPUPS = "[role='menu'], [role='dialog'], [role='listbox']";
+const popupsOpen = () => layerCount() + modalCount();
+/** Whether a press opened something (pure, for tests): its control says it is expanded, or more
+ * menus and dialogs are open than when it went down. */
+export function pressOpened(expanded: boolean, popups: number, atPress: number): boolean {
+  return expanded || popups > atPress;
+}
+/** Watches, while a tooltip shows, for its control leaving (startTips). */
+let watch: MutationObserver | null = null;
 
 function node(): HTMLDivElement {
   if (el) return el;
@@ -143,8 +164,9 @@ function render(t: { label: string; keys: string[][] }) {
 }
 
 function show(target: Element) {
+  byKeys = false;
   const t = tipOf(target);
-  if (!t || !target.isConnected || target.closest("[inert]")) return hide();
+  if (!t || !target.isConnected || isUnreachable(target)) return hide();
   const n = node();
   // Moving on to a neighbour while one shows: it stays up and glides over (no dip).
   const glide = current !== null && n.classList.contains("on") && !reducedMotion();
@@ -166,15 +188,46 @@ function show(target: Element) {
   // Next frame: fade in from a touch lower (or higher).
   if (!glide) requestAnimationFrame(() => current === target && n.classList.add("on"));
   shownAt = performance.now();
+  watch?.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert", COVERED, LEAVING] });
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** Keyboard focus given back to a control still under a view on its way out (Esc closing Style or
+ * Settings: the keyboard goes back to the sun / moon while the header still has the cover's mark):
+ * its tooltip shows once the mark is gone, if the keyboard is still there (never more than
+ * `REACH_WAIT` later). Breakage fix round, looks L2. */
+let reach: MutationObserver | null = null;
+let reachCap = 0;
+const REACH_WAIT = 1500;
+function stopReach() {
+  reach?.disconnect();
+  reach = null;
+  clearTimeout(reachCap);
+}
+export function showWhenReachable(focus: Element, t: Element, shown: (t: Element) => void = show) {
+  stopReach();
+  if (!isUnreachable(t)) return shown(t);
+  const r = new MutationObserver(() => {
+    if (reach !== r) return;
+    if (document.activeElement !== focus || !t.isConnected) return stopReach();
+    if (isUnreachable(t)) return;
+    stopReach();
+    shown(t);
+  });
+  reach = r;
+  r.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["inert", COVERED, LEAVING] });
+  reachCap = window.setTimeout(() => reach === r && stopReach(), REACH_WAIT);
+}
+
 export function hideTip() {
+  stopReach();
   clearTimeout(timer);
   timer = 0;
+  byKeys = false;
   if (current) hiddenAt = performance.now();
   current = null;
+  watch?.disconnect();
   el?.classList.remove("on");
 }
 
@@ -198,9 +251,26 @@ function dismiss() {
 /** The last key press: only focus that follows one (Tab, arrows, Esc back to a button) is
  * keyboard focus worth a tooltip, not focus coming back with the window. */
 let keyAt = -1e9;
+/** Where the pointer last moved to. A pointer over or out where it already was is the page changing
+ * under a resting pointer (a panel going: it stops taking the pointer), not the pointer moving. */
+const pointerAt = { x: NaN, y: NaN };
+/** The tooltip showing, or on its way (the focus's short wait, `showWhenReachable`'s), was asked
+ * for by the keyboard: only the pointer moving takes it away (Esc closing Style gave the keyboard
+ * back to the sun / moon, its tooltip showed, and the panel, going from under the resting pointer,
+ * took it away in the next frame). Breakage fix round, looks L2. Its wait too: Esc closing the
+ * Calendar gave the keyboard back to the header's Calendar, and the Calendar, going from under
+ * the resting pointer, stopped the wait before it showed. Pre-release fix round, looks L1. */
+let byKeys = false;
+const resting = (e: PointerEvent) => byKeys && (current !== null || timer !== 0 || reach !== null) && e.clientX === pointerAt.x && e.clientY === pointerAt.y;
+const showByKeys = (t: Element) => {
+  show(t);
+  byKeys = current === t;
+};
 
 function over(e: PointerEvent) {
-  if (e.pointerType === "touch") return;
+  if (e.pointerType === "touch" || resting(e)) return;
+  // (The pointer moved: what the keyboard asked for no longer holds against it.)
+  byKeys = false;
   // A button held: a drag (a note, a line to the hours, a width) passes over controls; none shows,
   // except drop spots made for that moment (the hours ruler's dots and Tomorrow: `data-tip-drag`).
   const target = e.target as Element | null;
@@ -235,6 +305,8 @@ function over(e: PointerEvent) {
 }
 
 function out(e: PointerEvent) {
+  if (resting(e)) return;
+  byKeys = false;
   const to = e.relatedTarget as Element | null;
   const from = (e.target as Element | null)?.closest?.(TARGET) ?? null;
   if (from && to && from.contains(to)) return;
@@ -258,12 +330,20 @@ export function startTips() {
   started = true;
   // Nobody gets the browser's own tooltip on top of ours.
   document.addEventListener("pointerover", over, true);
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      pointerAt.x = e.clientX;
+      pointerAt.y = e.clientY;
+    },
+    { capture: true, passive: true },
+  );
   document.addEventListener("pointerout", out, true);
   document.addEventListener(
     "pointerdown",
     (e) => {
       pressed = (e.target as Element | null)?.closest?.(TARGET) ?? null;
-      popupsAtPress = document.querySelectorAll(POPUPS).length;
+      popupsAtPress = popupsOpen();
       dismiss();
     },
     true,
@@ -276,12 +356,17 @@ export function startTips() {
       const p = pressed;
       if (!p || e.pointerType === "touch") return;
       clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (pressed !== p || !p.isConnected || !p.matches(":hover")) return;
-        if (p.getAttribute("aria-expanded") === "true" || document.querySelectorAll(POPUPS).length > popupsAtPress) return;
-        pressed = null;
-        show(p);
-      }, DELAY + 200);
+      // (Placed at the start of a frame: measured then, the page is already laid out.)
+      timer = window.setTimeout(
+        () =>
+          requestAnimationFrame(() => {
+            if (pressed !== p || !p.isConnected || !p.matches(":hover")) return;
+            if (pressOpened(p.getAttribute("aria-expanded") === "true", popupsOpen(), popupsAtPress)) return;
+            pressed = null;
+            show(p);
+          }),
+        DELAY + 200,
+      );
     },
     true,
   );
@@ -293,6 +378,8 @@ export function startTips() {
       if (!current) {
         clearTimeout(timer);
         timer = 0;
+        stopReach();
+        byKeys = false;
       } else if (keyAt - shownAt > 30) hide();
     },
     true,
@@ -313,19 +400,23 @@ export function startTips() {
       // (Still there by then: focus only passing through, given back on its way elsewhere,
       // shows nothing.)
       const el = e.target as Element;
-      timer = window.setTimeout(() => document.activeElement === el && show(t), current ? 0 : 120);
+      // (Asked for by the keyboard from now: a view going from under a resting pointer meanwhile
+      // doesn't stop the wait. Pre-release fix round, looks L1.)
+      byKeys = true;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (document.activeElement === el) showWhenReachable(el, t, showByKeys);
+        else byKeys = false;
+      }, current ? 0 : 120);
     },
     true,
   );
   document.addEventListener("focusout", (e) => (e.target as Element | null)?.closest?.(TARGET) === current && hide(), true);
   // A control removed while its tooltip shows, or what holds it starting to leave (a panel or a
-  // menu closing: Svelte makes it inert): the tooltip goes too.
-  new MutationObserver(() => current && (!current.isConnected || current.closest("[inert]")) && hide()).observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["inert"],
-  });
+  // menu closing: Svelte makes it inert, or `quietOut` marks it leaving; a view covering it): the
+  // tooltip goes too. (Watched only while one shows: `show` / `hideTip`; the page's own changes, a
+  // Calendar drawing its lines, cost nothing then.)
+  watch = new MutationObserver(() => current && (!current.isConnected || isUnreachable(current)) && hide());
   // The language changed while one shows: it says it again in the new words (still faded out).
   window.addEventListener("dobo-language", () => current && show(current));
   // Ready before it's first needed.

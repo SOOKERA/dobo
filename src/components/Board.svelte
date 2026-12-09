@@ -11,7 +11,7 @@
   import NoteCard from "./NoteCard.svelte";
   import Holder from "./style/Holder.svelte";
   import Icon from "./Icon.svelte";
-  import { store } from "../lib/store.svelte";
+  import { store, type ListNote } from "../lib/store.svelte";
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
   import type { Item, Note, Space } from "../lib/types";
@@ -20,9 +20,9 @@
   import { spotPlace } from "../lib/newNote";
   import { pushWidth } from "../lib/placeNav";
   import { itemDrag } from "../lib/itemdrag.svelte";
-  import { onDestroy, untrack } from "svelte";
-  import { t } from "../lib/i18n.svelte";
-  import { crumbIn, crumbOut, fadeQuick } from "../lib/motion";
+  import { onDestroy, tick, untrack } from "svelte";
+  import { heldForLanguage, i18n, t } from "../lib/i18n.svelte";
+  import { crumbIn, crumbOut, fadeQuick, MOVE_MS } from "../lib/motion";
   import { rightClick, takeMenu } from "../lib/rightclick.svelte";
   import { placeUi } from "../lib/placeUi.svelte";
   import { tree } from "../lib/tree.svelte";
@@ -30,8 +30,16 @@
   import { noteTitle } from "../lib/names";
   import type { Point } from "../lib/contextmenu";
   import { topRoom } from "../lib/boardTop";
+  import { watchMoving, type Moving } from "../lib/movingIn";
+  import { holdHand, under } from "../lib/dragHand";
+  import { START_WAIT, arriving, lastHeights, nextToMake } from "../lib/boardSlices";
+  import { FAR_NEAR, farNotes, paced, sameSet } from "../lib/boardFar";
+  import { line, trackAt, type Track } from "../lib/glideAt";
+  import { aimAgainAt, anchorShift, centredScroll, wholePx } from "../lib/boardAnchor";
+  import { holdCorner } from "../lib/cornerAside.svelte";
 
-  let { notes, scroller }: { notes: Note[]; scroller?: HTMLElement } = $props();
+  // (`ListNote`: what the board's list holds of a note, its card's own fields left out: `noteOf`.)
+  let { notes, scroller }: { notes: readonly ListNote[]; scroller?: HTMLElement } = $props();
 
   const GAP = 18;
   // (One empty list for every note without lines: a new one each time would redraw them all.)
@@ -40,12 +48,19 @@
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   let isDark = $derived(look.dark);
 
+  /** The board's width, in its own units (under the note-size zoom). Measured by `watchWidth`,
+   * unrounded; set ahead where the board knows it already (a note size change, the tree's push
+   * ending), so the notes are laid out once, at their new width (smooth S3, S11). */
   let width = $state(0);
   // (Replaced whole, once per round of measuring: one placing round for all the notes that
   // changed size together, not one per note.)
   let heights = $state.raw<Record<number, number>>({});
   let order = $state<number[]>([]);
   let menuFor = $state<number | null>(null);
+  // (A note's menu open: the note sizes at the board's corner step aside, lib/cornerAside.)
+  $effect(() => {
+    if (menuFor != null) return holdCorner(boardEl);
+  });
   /** Where its menu was right-clicked open (null: under its ⋯). */
   let menuAt = $state.raw<Point | null>(null);
 
@@ -67,14 +82,41 @@
   let dragId = $derived(drag?.id ?? null);
 
   // Keep the display order in step with the store, except while a note is being carried.
+  // (Notes joining the board shown are told apart in the same step: `joinIn`.)
   $effect(() => {
     const ids = notes.map((n) => n.id);
-    if (!drag) order = ids;
+    if (drag) return;
+    untrack(() => joinIn(ids));
+    order = ids;
   });
 
   let byId = $derived(new Map(notes.map((n) => [n.id, n])));
+  /** A note as it is now. The board's list (`notes`) says which notes, in which order, wide or
+   * not; it stays the same list through a fold, a paper, a colour, done last (store
+   * `LIST_NOTE_KEYS`), so its objects may be older copies: what a card shows is read from the
+   * note's own cell, which wakes only that card (last smoothness fix round, board M2). Every
+   * note of the list has its cell: both are written in the same step (the store's notes setter).
+   * (The list's copies hold no card fields at all, `ListNote`: breakage fix round, store L3.) */
+  const noteOf = (id: number): Note | undefined => store.noteById(id);
   // Browsers report positions after the note-size zoom; the layout works before it.
   let z = $derived(store.zoom);
+  // A note size change: the board's width in its own units changes with the zoom (the window's
+  // width it fills stays). Taken at once, in the same update as the zoom, so the first layout
+  // already has the new columns; the measuring only confirms it (`takeWidth`). Laid out at the
+  // old width first, then again at the new one, a big board took two whole layouts (smooth S3).
+  // (Nothing between the zoom and the board takes room across: the ratio is exact, to the whole
+  // pixel the board's width is taken at, `wholePx`.)
+  let zWas = untrack(() => store.zoom);
+  $effect.pre(() => {
+    const now = z;
+    const was = zWas;
+    zWas = now;
+    untrack(() => {
+      if (width > 0 && now > 0 && was !== now) width = wholePx((width * was) / now);
+      // (The notes far below the view skip it: armed in this same update, lib/boardFar.)
+      if (was !== now) armFar();
+    });
+  });
   // While the tree pushes the board aside (or lets it back: store.boardHold, by how much its
   // width changes), the board is laid out at once at the width it is going to: its notes glide to
   // their places there with the board's own reflow while the board moves with the tree, and are
@@ -86,11 +128,15 @@
       // (Turned round half-way, it starts again from the width the board has now.)
       const to = pushWidth(width, by, z, MIN_COL);
       if (to != null) {
-        goingTo = to;
+        // (To the whole pixel, as the board's width is taken: arrived, it is the same.)
+        goingTo = wholePx(to);
         widthAt = -Infinity;
         live = false;
         reflowUntil = performance.now() + 160;
       } else if (!by && goingTo != null) {
+        // (Arrived: the width it went to is the one it has now, to a hair. Kept exactly, the notes
+        // aren't laid out again for nothing; a board pushed past its least width takes its own.)
+        if (Math.abs(width - goingTo) <= WIDTH_HAIR) width = goingTo;
         goingTo = null;
         widthAt = -Infinity;
         live = false;
@@ -99,6 +145,25 @@
   });
   /** The width the notes are laid out in. */
   let lw = $derived(goingTo ?? width);
+  // The board's width as the browser lays it out (as ResizeObserver gives it: never a read of the
+  // page), to the whole pixel, as `clientWidth` gave it before: under a note size the width is a
+  // fraction, and the notes laid out at it unrounded wrapped some lines differently (Large, 1440:
+  // a line on 2 rows instead of 3, the column 22 px shorter. Breakage fix round, board / looks
+  // L6). Within a hair of the width the board already works with, kept: a width set ahead is
+  // confirmed, not laid out again.
+  const WIDTH_HAIR = 0.5;
+  function takeWidth(w: number) {
+    const px = wholePx(w);
+    if (px > 0 && Math.abs(px - width) > WIDTH_HAIR) width = px;
+  }
+  function watchWidth(node: HTMLElement) {
+    const ro = new ResizeObserver((entries) => {
+      const e = entries[entries.length - 1];
+      takeWidth(e.contentBoxSize?.[0]?.inlineSize ?? e.contentRect.width);
+    });
+    ro.observe(node);
+    return { destroy: () => ro.disconnect() };
+  }
   let cols = $derived(Math.max(1, Math.floor((lw + GAP) / (MIN_COL + GAP))));
   let colW = $derived(lw > 0 ? (lw - GAP * (cols - 1)) / cols : 0);
 
@@ -127,7 +192,8 @@
   let placing = $derived({
     ids: order.filter((id) => byId.has(id)),
     wide: (id: number) => !!byId.get(id)?.wide,
-    height: (id: number) => heights[id] ?? 140,
+    // (A note not measured yet, or not made yet on a big board: guessed from its last height.)
+    height: (id: number) => heights[id] ?? lastHeights.get(id) ?? 140,
     cols,
     colW,
     gap: GAP,
@@ -229,11 +295,13 @@
     if (e.button !== 0 || cols < 2) return;
     e.preventDefault();
     e.stopPropagation();
-    const note = byId.get(id);
+    const note = noteOf(id);
     const p = layout.pos.get(id);
     if (!note || !p) return;
     const sx = e.clientX;
     const base = p.w;
+    // (The hand on one layer of its own, never on the page: lib/dragHand.)
+    let letHandGo: (() => void) | null = null;
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - sx) / z;
       const w = Math.max(colW * 0.8, Math.min(colW * 2 + GAP, base + dx));
@@ -245,7 +313,8 @@
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key, true);
-      document.body.style.cursor = "";
+      letHandGo?.();
+      letHandGo = null;
     };
     // The system took the pointer: the width stays as it was, as with Esc.
     const cancel = () => {
@@ -266,7 +335,7 @@
       stop();
       widen = null;
     };
-    document.body.style.cursor = "ew-resize";
+    letHandGo = holdHand("ew-resize");
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -284,23 +353,10 @@
   let inStep: { total: number; at: number; start: number | null } | null = null;
   // The app's fold ease (cubicOut, as the notes' own transitions use it), for WAAPI.
   const FOLD_EASE = `linear(${Array.from({ length: 25 }, (_, i) => (1 - Math.pow(1 - i / 24, 3)).toFixed(4)).join(", ")})`;
-  /** The running animations inside each measured note, from one look at the page's animations
-   * (not one look per note: each look makes the browser bring its styles up to date). */
-  function runningIn(): Map<Element, Animation[]> {
-    const by = new Map<Element, Animation[]>();
-    for (const a of document.getAnimations()) {
-      if (a.playState !== "running") continue;
-      const end = a.effect?.getComputedTiming().endTime;
-      if (typeof end !== "number" || !Number.isFinite(end)) continue;
-      const target = (a.effect as KeyframeEffect | null)?.target;
-      const box = target?.closest("[data-measure]");
-      if (!box) continue;
-      const list = by.get(box);
-      if (list) list.push(a);
-      else by.set(box, [a]);
-    }
-    return by;
-  }
+  /** What is moving in each measured note (lib/movingIn): a size change asks only those
+   * elements for their animations, never the whole page (`document.getAnimations()` brought every
+   * style of the page up to date first, on every size change of a note: app audit speed M3). */
+  const movingIn = new WeakMap<Element, Moving>();
   /** The height once the running animations are over, and the longest one's length and time. */
   function settled(node: HTMLElement, anims: Animation[]): { h: number; total: number; at: number; start: number | null } {
     const was = anims.map((a) => a.currentTime);
@@ -323,28 +379,35 @@
   /** A note's height is about to change: keep the columns as shown (see `hold`). */
   function holdColumns() {
     // (Not while the fonts are still coming in: those first heights aren't the notes' own, and
-    // the packing they'd give would be held for the whole session.)
-    if (saved || working || held || document.fonts?.status === "loading" || !order.every((i) => heights[i] != null)) return;
+    // the packing they'd give would be held for the whole session. Nor while a big note's lines
+    // are still coming (`slicing`): its height is part guess; held then, the start-up's board
+    // kept a column packed from that guess all session (Home under Planning at 1440, its room
+    // under Logitech left empty after a fold). Last fix round, board H1.)
+    if (saved || working || held || slicing.size || document.fonts?.status === "loading" || !order.every((i) => heights[i] != null)) return;
     hold = { sig: holdSig, n: order.length, seq: layout.seq };
   }
   // One observer for all the notes: the notes that change size in the same frame (a new width,
   // the note size, the language, the fonts coming in) are taken together, in one round.
   const measuredId = new WeakMap<Element, number>();
   const sizes = new ResizeObserver((entries) => {
+    // (Not while its place is leaving (a board opened in its place): its notes far below are
+    // skipped then, their boxes 0 px (the `[data-leaving]` rule below), no longer their sizes.
+    // Kept, those 0s guessed every far note at nothing for the next board made for that place
+    // (Back): its first round made them all at once. Pre-release fix round, board M1.)
+    if (boardEl?.closest("[data-leaving]")) return;
     let next: Record<number, number> | null = null;
     const now = () => next ?? heights;
     const set = (id: number, h: number) => {
       next ??= { ...heights };
       next[id] = h;
+      if (!slicing.has(id)) lastHeights.set(id, h);
     };
     // (Only notes measured once before can be easing: the first measure just takes the size.)
-    let anims: Map<Element, Animation[]> | null = null;
     for (const entry of entries) {
       const node = entry.target as HTMLElement;
       const id = measuredId.get(node);
       if (id == null || !node.isConnected) continue;
-      if (now()[id] != null && !reduce.matches) anims ??= runningIn();
-      const own = now()[id] == null || reduce.matches ? undefined : anims?.get(node);
+      const own = now()[id] == null || reduce.matches ? undefined : movingIn.get(node)?.running();
       if (own?.length) {
         const e = easing.get(id);
         // Still the same easing: its end is already known.
@@ -359,34 +422,230 @@
         continue;
       }
       easing.delete(id);
-      const h = node.offsetHeight;
+      // (The size the observer gives, rounded as offsetHeight is, in the same unzoomed px: a read
+      // here worked the board's styles out again inside the delivery, on a note size change. With
+      // the snapshot taking still notes from `placed`, nothing reads the page in that round now.)
+      const box = entry.borderBoxSize?.[0]?.blockSize;
+      const h = box != null ? Math.round(box) : node.offsetHeight;
       if (now()[id] === h) continue;
       if (now()[id] != null) holdColumns();
       set(id, h);
     }
     if (next) heights = next;
   });
+  /** The notes whose lines are still coming a few a frame (NoteCard, lib/noteSlices): their box
+   * holds a guess for those lines, so they are never left undrawn (`far`) and their height is
+   * never kept as their own (`lastHeights`) until they are whole (last fix round, board H1). */
+  let slicing = $state.raw(new Set<number>());
+  function sliced(id: number, on: boolean) {
+    if (slicing.has(id) === on) return;
+    const next = new Set(slicing);
+    if (on) next.add(id);
+    else next.delete(id);
+    slicing = next;
+  }
+  /** Each note's measured box (its slot's content), for the first look at a board made in slices. */
+  const measureEls = new Map<number, HTMLElement>();
   function measure(node: HTMLElement, id: number) {
     measuredId.set(node, id);
+    measureEls.set(id, node);
+    const moving = watchMoving(node);
+    movingIn.set(node, moving);
     sizes.observe(node);
-    return { destroy: () => (sizes.unobserve(node), measuredId.delete(node), easing.delete(id)) };
+    return {
+      destroy: () => {
+        moving.stop();
+        sizes.unobserve(node);
+        measuredId.delete(node);
+        if (measureEls.get(id) === node) measureEls.delete(id);
+        movingIn.delete(node);
+        easing.delete(id);
+      },
+    };
   }
   $effect(() => () => sizes.disconnect());
 
+  // ---- A big board made a few notes at a time (app audit speed M4 b) ----
+  // Moving to a board (or back to the main one) made all of its notes at once, then laid them all
+  // out: ~450 ms in one frame on a big board at a slow CPU. Now the notes in sight are made first,
+  // measured and placed in the same task (the first frame shows them whole, where they belong),
+  // and the others come a few per frame, from the top down. A note is made only with every note
+  // its place depends on (lib/boardSlices.ts), so none shown ever moves as the others come in.
+  // The start-up's board too: the window's slide-in waits only for the notes in sight, the
+  // others come once it is in (smoothness S20). (One made under the Calendar, out of sight, is
+  // made whole: nothing to show first.)
+  let whole = $state(false);
+  /** The notes made so far (until the board is whole). */
+  let made = $state.raw(new Set<number>());
+  /** What making a note costs, roughly (its lines). */
+  const costOf = (id: number) => 2 + (store.itemsByNote.get(id)?.length ?? 0);
+  /** Time to make one unit of `costOf` (ms, learnt as the slices go; a slow computer to start). */
+  let msPerLine = 0.6;
+  /** How much a slice makes after the notes in sight (ms of making, a frame's share). */
+  const SLICE_MS = 8;
+  /** How far down the board must be made now (its units): the part in sight, and a note jumped
+   * to (search, the Calendar's "Show on its board") with every note above it. */
+  function sightEnd(): number {
+    if (!boardEl) return 0;
+    const b = boardEl.getBoundingClientRect();
+    const bottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+    let end = (bottom - b.top) / z + 24;
+    const g = store.glow;
+    if (g && Date.now() - g.at < 3000) {
+      const p = layout.pos.get(g.id);
+      if (p) end = Math.max(end, p.y + 1);
+    }
+    return end;
+  }
+  /** Wide notes are placed by the masonry (not all from saved columns): see lib/boardSlices. */
+  function loose(): boolean {
+    if (cols < 2) return false;
+    const fixed = new Set((placing.saved ?? []).map((s) => s.id));
+    return order.some((id) => byId.get(id)?.wide && !fixed.has(id));
+  }
+  /** The notes on the board before this making started (notes joining a board shown, below). */
+  let there: Set<number> | null = null;
+  function ask(end: number, budget: number) {
+    return nextToMake({ layout, made, end, budget, cost: costOf, loose: loose(), settled: there ?? undefined });
+  }
+  /** Makes these notes (the next flush), and learns what it cost. */
+  async function makeNow(ids: number[]) {
+    const t0 = performance.now();
+    made = new Set([...made, ...ids]);
+    await tick();
+    const lines = ids.reduce((n, id) => n + costOf(id), 0);
+    if (lines > 0) msPerLine = msPerLine * 0.5 + ((performance.now() - t0) / lines) * 0.5;
+  }
+  /** Measures the notes just made at once (laid out now, as the frame would), not a frame later. */
+  function measureNow(ids: number[]) {
+    let next: Record<number, number> | null = null;
+    for (const id of ids) {
+      const node = measureEls.get(id);
+      if (!node?.isConnected) continue;
+      const h = node.offsetHeight;
+      if (heights[id] === h) continue;
+      next ??= { ...heights };
+      next[id] = h;
+      if (!slicing.has(id)) lastHeights.set(id, h);
+    }
+    if (next) heights = next;
+  }
+  let sliceFrame = 0;
+  let gone = false;
+  let inSight = false;
+  function finish() {
+    whole = true;
+    made = new Set();
+    there = null;
+  }
+  /** The notes in sight made, measured and placed before the next frame shows them; then the
+   * others a few per frame. */
+  async function sliceIn(join = false) {
+    if (inSight) return;
+    inSight = true;
+    await tick();
+    inSight = false;
+    if (gone || !boardEl) return;
+    if (boardEl.closest(".board-place[data-away]")) return finish();
+    // (Its width now, not a frame later: the notes are made at their own width, to the whole pixel
+    // as the measuring takes it. Notes joining the board shown: its width is known.)
+    if (!join || width <= 0) takeWidth(parseFloat(getComputedStyle(boardEl).width));
+    for (let k = 0; k < 60; k++) {
+      const ids = ask(sightEnd(), 0);
+      if (!ids.length) break;
+      await makeNow(ids);
+      if (gone) return;
+      measureNow(ids);
+    }
+    // (The start-up's window comes in now: the notes in sight are made, measured and placed. The
+    // others wait for its slide in to have played.)
+    const startUp = !store.boardSettled;
+    store.markBoardSettled();
+    cancelAnimationFrame(sliceFrame);
+    afterArrival(slice, join, startUp);
+  }
+  /** The rest waits for the place's arrival (its slide and fade in, App's `placeIn`) to have
+   * played: a big note made during it (100 ms and more at a slow CPU) held the slide's start, and
+   * the board came in already faded most of the way. A turn of the wheel over the board goes on at
+   * once (the notes below are wanted); MOVE_MS at most. (App audit fixes, board-places L7.) */
+  let stopWaiting = () => {};
+  /** Notes joining the board shown: the rest waits for the notes there to have glided to their
+   * new places (a plain glide's length, and a little), a big note made meanwhile held their frames. */
+  const JOIN_WAIT = 340;
+  function afterArrival(go: () => void, join = false, startUp = false) {
+    const place = boardEl?.closest<HTMLElement>(".place");
+    const wait = reduce.matches ? (place && arriving(place) ? MOVE_MS : 0) : startUp ? START_WAIT : join ? JOIN_WAIT : place && arriving(place) ? MOVE_MS : 0;
+    if (!wait) return go();
+    const done = () => {
+      stopWaiting();
+      if (!gone) go();
+    };
+    const cap = setTimeout(done, wait);
+    if (!join && !startUp) place?.addEventListener("introend", done);
+    scroller?.addEventListener("wheel", done, { passive: true });
+    stopWaiting = () => {
+      clearTimeout(cap);
+      place?.removeEventListener("introend", done);
+      scroller?.removeEventListener("wheel", done);
+      stopWaiting = () => {};
+    };
+  }
+  $effect(() => {
+    if (!untrack(() => whole)) void untrack(sliceIn);
+    return () => {
+      gone = true;
+      cancelAnimationFrame(sliceFrame);
+      stopWaiting();
+    };
+  });
+  // Notes joining the board shown (All from Personal, a space's notes coming in on the same
+  // board): made the same way, those in sight at once, the others a few per frame. The notes
+  // already there stay as they are (`there`): a joining note below the view, made later at its
+  // real height, moves only notes further down (lib/boardSlices; smoothness S7 b). (One note
+  // added, a new note, comes in its own way.)
+  // (Told apart as the order is set, in the same step: told apart a step later, the joining
+  // notes were made whole first, then taken away and made again.)
+  function joinIn(ids: number[]) {
+    const was = new Set(order);
+    if (!was.size || !whole || gone || !boardEl) return;
+    const stay = ids.filter((id) => was.has(id));
+    if (ids.length - stay.length < 2) return;
+    // (Notes put back from the archive settle in where they are, the first one brought into
+    // sight: made at once.)
+    if (store.arriving.some((id) => !was.has(id))) return;
+    there = new Set(stay);
+    made = new Set(stay);
+    whole = false;
+    void sliceIn(true);
+  }
+  /** The next few notes, from the top down (all in sight first, should the board have scrolled). */
+  function slice() {
+    sliceFrame = requestAnimationFrame(async () => {
+      if (gone || whole) return;
+      const ids = ask(sightEnd(), Math.max(1, SLICE_MS / msPerLine));
+      if (!ids.length) return finish();
+      await makeNow(ids);
+      if (!gone) slice();
+    });
+  }
+
   /** A new note gliding up its column to its place (`y`, on the board) over `ms`: when that place
    * is above the board's part in sight (a short column, the board scrolled down), the board
-   * scrolls with it, so its title, which has the keyboard, stays in sight. */
+   * scrolls with it, so its title, which has the keyboard, stays in sight. Grown in place near the
+   * board's foot, the board scrolls it up clear of the note sizes' corner (its "+ Add" too, where
+   * the keyboard goes once it is named. App audit board M4). */
   function keepInSight(id: number, y: number, ms: number) {
     if (!scroller || !boardEl) return;
     const s = scroller.getBoundingClientRect();
     const top = boardEl.getBoundingClientRect().top + y * z;
     const bottom = top + (heights[id] ?? NEW_H) * z;
     const room = 12;
-    // (Clear of the fade under a top that stays.)
+    // (Clear of the fade under a top that stays; at the foot, of the note sizes' corner.)
     const up = topRoom(scroller, room);
+    const foot = NEW_ROOM;
     let dy = 0;
     if (top < s.top + up) dy = top - (s.top + up);
-    else if (bottom > s.bottom - room && top > s.top + up) dy = Math.min(bottom - (s.bottom - room), top - (s.top + up));
+    else if (bottom > s.bottom - foot && top > s.top + up) dy = Math.min(bottom - (s.bottom - foot), top - (s.top + up));
     if (Math.abs(dy) < 1) return;
     const from = scroller.scrollTop;
     const el = scroller;
@@ -418,8 +677,12 @@
   // here so stopping them needs no look at the page: asking an element for its animations right
   // after another one was started makes the browser restyle the page, once per note.
   const slotAnims = new Map<number, Set<Animation>>();
-  function play(id: number, el: HTMLElement, frames: Keyframe[], opts: KeyframeAnimationOptions): Animation {
+  /** The places a glide goes through (its keyframes' translations, at their offsets): where it
+   * is now is worked out from its eased progress, never read from the page (smoothness S7 a). */
+  const tracks = new WeakMap<Animation, Track>();
+  function play(id: number, el: HTMLElement, frames: Keyframe[], opts: KeyframeAnimationOptions, track?: Track): Animation {
     const a = el.animate(frames, opts);
+    if (track) tracks.set(a, track);
     let set = slotAnims.get(id);
     if (!set) slotAnims.set(id, (set = new Set()));
     set.add(a);
@@ -428,6 +691,47 @@
     if (opts.fill !== "forwards" && opts.fill !== "both") a.addEventListener("finish", done);
     a.addEventListener("cancel", done);
     return a;
+  }
+  /** Where a gliding note is now (the board's units), from its glide's progress: null when its
+   * latest animation is not one of those, or not under way (then it is looked at on the page). */
+  function glidingAt(id: number): { x: number; y: number } | null {
+    let last: Animation | undefined;
+    for (const a of slotAnims.get(id) ?? []) last = a;
+    const track = last && tracks.get(last);
+    const p = track ? last!.effect?.getComputedTiming().progress : null;
+    return p == null || !track ? null : trackAt(track, p);
+  }
+  /** The glide a slot is on (under way, or waiting its turn), if it is one of this board's. */
+  function glideOf(id: number): { anim: Animation; track: Track; waiting: boolean } | null {
+    let last: Animation | undefined;
+    for (const a of slotAnims.get(id) ?? []) last = a;
+    const track = last && tracks.get(last);
+    if (!last || !track || last.playState !== "running") return null;
+    const delay = Number(last.effect?.getTiming().delay ?? 0);
+    return { anim: last, track, waiting: delay > 0 && Number(last.currentTime ?? 0) < delay };
+  }
+  /** A glide given another place to go to in place: its keyframes changed, never cancelled and
+   * started again (a placing round each frame, a note growing a few lines a frame, cancelled and
+   * started every glide: a new one waits a frame for the compositor, and in that frame the note
+   * showed at its new place, under the eye. Last fix round, board M1). `restart`: it leaves from
+   * where it is now, its whole length (else it keeps its time: still waiting its turn). */
+  function regoal(id: number, g: { anim: Animation; track: Track }, frames: Keyframe[], timing: OptionalEffectTiming, track: Track, restart: boolean) {
+    const eff = g.anim.effect as KeyframeEffect | null;
+    if (!eff) return;
+    for (const a of [...(slotAnims.get(id) ?? [])]) if (a !== g.anim && a.effect?.getTiming().fill !== "forwards") a.cancel();
+    eff.setKeyframes(frames);
+    const t: OptionalEffectTiming = {};
+    for (const [k, v] of Object.entries(timing)) if (v !== undefined) (t as Record<string, unknown>)[k] = v;
+    eff.updateTiming(t);
+    if (restart) g.anim.currentTime = 0;
+    tracks.set(g.anim, track);
+  }
+  /** A slot still moving: one of its animations not over yet. (A glide just over is still in
+   * its set until its `finish` event comes; it is where it was put, the place it glided to:
+   * looked at on the page, it laid out the whole change, 70 ms at a slow CPU after a drop.) */
+  function moving(id: number): boolean {
+    for (const a of slotAnims.get(id) ?? []) if (a.playState !== "finished" || a.effect?.getTiming().fill === "forwards") return true;
+    return false;
   }
   /** Stops a slot's animations (`moves` only: not a note fading away where it is). */
   function stopSlot(id: number, moves = false) {
@@ -458,23 +762,149 @@
   let widthAt = -Infinity;
   let live = false;
 
+  /** Where the last placing round put each note (the board's own units, as `seen`). */
+  let placed = new Map<number, { x: number; y: number; h: number }>();
+  /** The note carried at the last placing round (its card is where the pointer took it). */
+  let carriedWas: number | null = null;
+  /** Where the carried card was last placed as it was put down (the board's units). */
+  let carryEnd: { id: number; x: number; y: number } | null = null;
+  /** The scroll the next placing round takes (the board's units: `anchorShift`). */
+  let shiftBy = 0;
+  /** Where the placing round before put each note. */
+  let placedWas = new Map<number, { x: number; y: number; h: number }>();
   $effect.pre(() => {
-    void layout;
-    void dragId;
+    const l = layout;
+    const carried = dragId;
+    const wasCarried = carriedWas;
+    carriedWas = carried;
     if (!boardEl) return;
-    const b = boardEl.getBoundingClientRect();
+    // (Waiting under the Calendar, nothing is seen moving: where the notes were last put stands
+    // for where they are, without a look at the page, which would lay the hidden board out.)
+    if (boardEl.closest(".board-place[data-away]")) {
+      seen = new Map(placed);
+      placedWas = placed;
+      placed = l.pos;
+      return;
+    }
+    const was = placed;
+    placed = l.pos;
+    placedWas = was;
+    // (Before the board has ever been measured whole, nothing glides: no look at where its notes
+    // are, which laid a big board out in the middle of its making. App audit speed M4 (a).)
+    if (first) {
+      seen = new Map();
+      return;
+    }
+    // A note that isn't moving is where the last placing round put it: only the ones gliding (or
+    // carried, or going) are looked at on the page. Looking at every note laid the whole board out
+    // again in the middle of a change (a note size: twice, with the notes' measuring; ~90 ms on a
+    // big board at a slow CPU. App audit fix round, note size).
+    const going = untrack(() => away?.id);
+    let b: DOMRect | null = null;
     const snap = new Map<number, { x: number; y: number }>();
     for (const [id, el] of slots) {
+      const at = was.get(id);
+      const still = at && !moving(id) && id !== carried && id !== wasCarried && id !== going;
+      if (still) {
+        snap.set(id, { x: at.x, y: at.y });
+        continue;
+      }
+      // (Gliding: where its glide has it now. Read from the page, it laid out everything changed
+      // since the last frame (the notes just made) in the middle of the change.)
+      const g = !at || id === carried || id === wasCarried || id === going ? null : glidingAt(id);
+      if (g) {
+        snap.set(id, g);
+        continue;
+      }
+      // (Carried, just put down, or going off the board: where the carry put its card, known
+      // without a look at the page, which laid out the drop's changes in its middle: 70–80 ms at a
+      // slow CPU, a big note dropped. Last fix round, board: still over 50 ms.)
+      const c = id === carried ? untrack(() => drag) : id === going ? untrack(() => away) : id === wasCarried && carryEnd?.id === id ? carryEnd : null;
+      if (c) {
+        snap.set(id, { x: c.x, y: c.y });
+        continue;
+      }
+      b ??= boardEl.getBoundingClientRect();
       const r = el.getBoundingClientRect();
       snap.set(id, { x: (r.left - b.left) / z, y: (r.top - b.top) / z });
+    }
+    // Notes wholly above the part in sight changed height, and that alone moves the notes in
+    // sight: the scroll takes it, they stay where they are seen (lib/boardAnchor; last fix round,
+    // board H1). What is seen at a place now is seen that much further down the board then.
+    const s = untrack(() => sight);
+    // (Only when a note's height changed: the scroll's place is read from the scroller, which
+    // works out what this task changed so far, the drop's press, say.)
+    const grown = s && scroller && carried == null && wasCarried == null && [...was].some(([id, w]) => Math.abs((l.pos.get(id)?.h ?? w.h) - w.h) > 0.5);
+    if (s && scroller && grown) {
+      // (Its scroll as it is now: a jump's scroll event may not have come yet. The page is laid
+      // out already here, its changes not written yet: nothing to work out.)
+      const top = (scroller.scrollTop - s.off) / z;
+      const t = performance.now();
+      const d = anchorShift({ was, now: l.pos, top, bottom: top + s.height / z, still: (id) => !moving(id) && id !== going, guessed: (id) => t - (drawnAt.get(id) ?? -Infinity) < GUESS_MS });
+      // (A guess gives way once: the next change of its height is the user's again.)
+      for (const [id, w] of was) if (drawnAt.has(id) && Math.abs((l.pos.get(id)?.h ?? w.h) - w.h) > 0.5) drawnAt.delete(id);
+      if (d) {
+        shiftBy = d;
+        for (const [id, p] of snap) snap.set(id, { x: p.x, y: p.y + d });
+      }
     }
     seen = snap;
   });
 
+  // ---- A jump aimed again (search, a notification, the Calendar's "Show on its board") ----
+  // NoteCard scrolls to the note jumped to as the board places it then. The notes above it, drawn
+  // for the jump (`until`), can turn out another height than their box held (the note size changed
+  // since they were drawn, a line changed in one out of sight): its place moves, and the scroll
+  // would end where it was. It goes on to where the note is now (last fix round, board H1). Not
+  // once the user has scrolled, pressed or typed since.
+  const AIM_MS = 1500;
+  let touchedAt = 0;
+  /** The jump the first aim was for, and the note's height then (lib/boardAnchor `aimAgainAt`). */
+  let aimedFor: { at: number; h: number } | null = null;
+  function aimAgain(l: typeof layout, zz: number) {
+    const g = untrack(() => store.glow);
+    if (!g || !scroller || !boardEl || Date.now() - g.at > AIM_MS || touchedAt > g.at || boardEl.closest(".board-place[data-away]")) return;
+    const p = l.pos.get(g.id);
+    const w = placedWas.get(g.id);
+    if (!p || !w) return;
+    if (aimedFor?.at !== g.at) aimedFor = { at: g.at, h: w.h };
+    // (Only its place moving: its own unfold or lines arriving never aim it again. Breakage fix
+    // round, board M1.)
+    const aim = aimAgainAt({ was: w, now: p, firstH: aimedFor.h });
+    if (!aim) return;
+    // (The line to show: the jump's, else the line the keyboard was put on in it.)
+    const f = untrack(() => store.focus);
+    const line = g.line ?? (f?.note === g.id ? f.item : null);
+    const el = scroller;
+    const board = boardEl;
+    const card = slots.get(g.id)?.querySelector<HTMLElement>(".card") ?? null;
+    // (After this round's other writes: NoteCard's own first aim included.)
+    queueMicrotask(() => {
+      if (!board.isConnected) return;
+      const room = el.clientHeight;
+      const padTop = parseFloat(getComputedStyle(el).scrollPaddingTop) || 0;
+      const boardTop = board.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      // (A note taller than the room, with a line to show: that line, where it is in the note.)
+      const row = line != null && card && p.h * zz > room * 0.9 ? card.querySelector<HTMLElement>(`[data-line="${line}"]`) : null;
+      const r = row?.getBoundingClientRect();
+      const c = row ? card!.getBoundingClientRect() : null;
+      const top = centredScroll({ boardTop, y: aim.y * zz + (r && c ? r.top - c.top : 0), h: r ? r.height : aim.h * zz, room, padTop, max: el.scrollHeight - room });
+      if (Math.abs(top - el.scrollTop) < 1) return;
+      el.scrollTo({ top, behavior: reduce.matches ? "auto" : "smooth" });
+    });
+  }
+
   $effect(() => {
     const l = layout;
     const carried = dragId;
+    const shift = shiftBy;
+    shiftBy = 0;
     if (!boardEl || l.width <= 0) return;
+    // (The notes in sight stay; the others, whose boxes only gave up their guesses, take their
+    // places at once: a big note gliding up past the view in sight, drawn whole over the notes
+    // under it, was all there was to see.)
+    if (shift && scroller) scroller.scrollTop += shift * z;
+    aimAgain(l, untrack(() => z));
     const widthChanged = prevWidth !== 0 && Math.abs(l.width - prevWidth) > 0.5;
     const t = performance.now();
     if (widthChanged) {
@@ -522,6 +952,13 @@
       a.addEventListener("finish", () => boardAnim === a && (boardAnim = null));
     }
 
+    // The part in sight now (the board's units), with a little room: a place wholly outside it is
+    // out of sight.
+    const sNow = untrack(() => sight);
+    // (From the scroll as last seen, never read here: the page is being changed.)
+    const viewTop = scroller && sNow ? (sNow.top - sNow.off) / z + shift - 40 : -Infinity;
+    const viewBottom = scroller && sNow ? viewTop + sNow.height / z + 80 : Infinity;
+    const unseen = (y: number, h: number) => y >= viewBottom || y + h <= viewTop;
     let k = 0;
     for (const [id, el] of slots) {
       if (id === carried) continue;
@@ -572,7 +1009,7 @@
                 : [{ transform: `${at} scale(0.94)` }, { transform: `translate(${to.x}px, ${to.y}px) scale(1)` }],
               { duration: glide ? total : 260, easing: glide ? "linear" : "cubic-bezier(.2,.8,.2,1)" },
             );
-            if (glide) keepInSight(id, to.y, total);
+            keepInSight(id, to.y, glide ? total : 260);
           } else {
             fade = 320;
             a = play(
@@ -593,6 +1030,10 @@
       const dy = to.y - from.y;
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
       if (wasFirst) continue;
+      if (shift) {
+        stopSlot(id, true);
+        continue;
+      }
       // (While the width is dragged, a glide from a step before would end on a place that is no
       // longer the note's: the note just takes its place, as it does at every step of the drag.)
       if (live) {
@@ -600,38 +1041,319 @@
         continue;
       }
       if (onlyWidth && !reflow) continue;
-      stopSlot(id);
+      // (Already gliding there: it goes on as it is, never started again from where it is, at
+      // every placing round of a note growing a few lines a frame. Last fix round, board M1.)
+      const on = glideOf(id);
+      if (on && !farNow.has(id)) {
+        const end = on.track[on.track.length - 1];
+        // (Or gliding out of sight, to a place out of sight still: it ends there and takes its
+        // place unseen. A glide given a new place each frame (the note joining above it growing
+        // a few lines a frame) showed the note at its new place for a frame each time, while the
+        // compositor took the changed glide up: Tour du monde and Logitech by turns at 4×.)
+        if ((Math.abs(end.x - to.x) < 0.5 && Math.abs(end.y - to.y) < 0.5) || (unseen(end.y, to.h) && unseen(to.y, to.h))) {
+          if (reflow) k++;
+          continue;
+        }
+      }
+      // (Its glide given the new place in place, unless it takes another kind: in step with a
+      // folding note, dropped, far.)
+      const going = on && !farNow.has(id) && (reflow || (!step && id !== justDropped)) ? on : null;
+      if (!going) stopSlot(id);
+      // (Far below the part in sight, from and to: nothing to see glide. It just takes its place,
+      // and stays undrawn: a gliding note is always drawn. Counted in the reflow's one after
+      // another all the same, so the notes in sight keep their turns.)
+      if (farNow.has(id)) {
+        if (reflow) k++;
+        continue;
+      }
       const fromT = `translate(${from.x}px, ${from.y}px)`;
       const toT = `translate(${to.x}px, ${to.y}px)`;
       if (reflow) {
-        const tilt = (dx >= 0 ? 1 : -1) * 1.5;
-        play(
-          id,
-          el,
-          [
-            { transform: `${fromT} rotate(0deg)` },
-            { transform: `translate(${(from.x + to.x) / 2}px, ${(from.y + to.y) / 2 - 8}px) rotate(${tilt}deg) scale(1.02)`, offset: 0.5 },
-            { transform: `${toT} rotate(0deg)` },
-          ],
-          { duration: 620, delay: Math.min(k, 8) * 55, easing: "cubic-bezier(.3,.8,.25,1)", fill: "backwards" },
-        );
+        // (Still waiting its turn: it keeps it, and the place it leaves from.)
+        const wait = going?.waiting ? going.track[0] : null;
+        const f = wait ?? from;
+        const fT = wait ? `translate(${f.x}px, ${f.y}px)` : fromT;
+        const tilt = (to.x - f.x >= 0 ? 1 : -1) * 1.5;
+        const frames = [
+          { transform: `${fT} rotate(0deg)` },
+          { transform: `translate(${(f.x + to.x) / 2}px, ${(f.y + to.y) / 2 - 8}px) rotate(${tilt}deg) scale(1.02)`, offset: 0.5 },
+          { transform: `${toT} rotate(0deg)` },
+        ];
+        const track = [
+          { o: 0, x: f.x, y: f.y },
+          { o: 0.5, x: (f.x + to.x) / 2, y: (f.y + to.y) / 2 - 8 },
+          { o: 1, x: to.x, y: to.y },
+        ];
+        const timing = { duration: 620, delay: wait ? undefined : going ? 0 : Math.min(k, 8) * 55, easing: "cubic-bezier(.3,.8,.25,1)", fill: "backwards" as const };
+        if (going) regoal(id, going, frames, timing, track, !wait);
+        else play(id, el, frames, timing, track);
         k++;
       } else {
         const dropped = id === justDropped;
         if (step && !dropped) {
           // On the easing note's own clock (same start), so both move as one, frame by frame.
-          const a = play(id, el, [{ transform: fromT }, { transform: toT }], { duration: step.total, easing: FOLD_EASE });
+          const a = play(id, el, [{ transform: fromT }, { transform: toT }], { duration: step.total, easing: FOLD_EASE }, line(from, to));
           if (step.start != null) a.startTime = step.start;
           else a.currentTime = step.at;
           continue;
         }
-        play(id, el, [{ transform: fromT }, { transform: toT }], {
-          duration: dropped ? 260 : 300,
-          easing: dropped ? "cubic-bezier(.2,.9,.3,1)" : "cubic-bezier(.3,.8,.25,1)",
-        });
+        const timing = { duration: dropped ? 260 : 300, easing: dropped ? "cubic-bezier(.2,.9,.3,1)" : "cubic-bezier(.3,.8,.25,1)" };
+        if (going) regoal(id, going, [{ transform: fromT }, { transform: toT }], { ...timing, delay: 0, fill: "auto" }, line(from, to), true);
+        else play(id, el, [{ transform: fromT }, { transform: toT }], timing, line(from, to));
       }
     }
     justDropped = null;
+  });
+
+  // ---- The notes far below the part in sight: not drawn (lib/boardFar; smoothness S5) ----
+  // A change that restyles or lays out the whole board (the note size) then pays for the notes
+  // near the view only. Their boxes keep their last measured height (`--far-h`), so nothing
+  // moves; each is drawn again as it comes near, and all of them once the board is calm: at rest
+  // every note is drawn, in what screen readers see (breakage fix round, board M2).
+  /** Around a change of the whole board: notes far below the view may be left undrawn. */
+  let farArmed = $state(false);
+  /** How long the board stays calm (no placing round) before the far notes are all drawn (ms). */
+  const FAR_CALM_MS = 1100;
+  let farCalm: ReturnType<typeof setTimeout> | null = null;
+  function calmFar() {
+    if (farCalm) clearTimeout(farCalm);
+    farCalm = setTimeout(() => {
+      farCalm = null;
+      farArmed = false;
+    }, FAR_CALM_MS);
+  }
+  function armFar() {
+    farArmed = true;
+    calmFar();
+  }
+  // (Each placing round while armed: calm only once they stop.)
+  $effect(() => {
+    void layout;
+    if (untrack(() => farArmed)) calmFar();
+  });
+  // A change of the window's width (a drag of its edge, Windows' snap widths): armed before the
+  // page is laid out at the new width (`resize` comes just before, in the same frame), so the notes
+  // far below skip it, keeping their last height, as at a note size change. With every note drawn
+  // at rest, each step of a drag laid all of them out (~150 ms a frame at a slow CPU, +400 lines,
+  // 420). They come back once the board is calm (no placing round for `FAR_CALM_MS`: the width
+  // still), near the view first, one per calm moment; a note the keyboard is in is never skipped.
+  // (Not while it waits under the Calendar: its width and layout are kept as they were.)
+  // Pre-release fix round, board (the coordinator's width drag).
+  $effect(() => {
+    let w = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === w) return;
+      w = window.innerWidth;
+      if (!boardEl || boardEl.closest(".board-place[data-away]")) return;
+      armFar();
+    };
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  });
+  $effect(() => () => {
+    if (farCalm) clearTimeout(farCalm);
+  });
+  /** Where the board is in its scroll (px, as the browser gives them): how far it is scrolled, the
+   * height in sight, and the board's own top in the scroll's content. */
+  let sight = $state.raw<{ top: number; height: number; off: number } | null>(null);
+  /** Read only where the page is laid out already (the size observer's delivery, a scroll):
+   * never a look that would work a change out early. */
+  function readSight() {
+    if (!scroller || !boardEl?.isConnected) return;
+    // (Waiting under the Calendar: its sight is kept as it was, never read each frame its height
+    // changes (a forced style, 2–3.5 ms at a slow CPU, at every Move all, filter, layout). Back,
+    // its place's size changes and it is read again. Last fix round, calendar M2.)
+    if (boardEl.closest(".board-place[data-away]")) return;
+    const top = scroller.scrollTop;
+    // (Held by a language switch, not drawn: its place in the scroll can't change meanwhile, and
+    // reading it would lay all of it out, ~70 ms on a big board at a slow CPU, at each frame the
+    // top bar eased its height in the new words. Its last place is kept. Smooth round G8.)
+    const off = sight && heldForLanguage(boardEl) ? sight.off : boardEl.getBoundingClientRect().top - scroller.getBoundingClientRect().top + top;
+    const height = scroller.clientHeight;
+    if (sight && sight.top === top && sight.height === height && Math.abs(sight.off - off) < 1) return;
+    sight = { top, height, off };
+  }
+  // Scrolled: the same board, only further (the board's place in its scroll stays). Whatever
+  // changes size around it (the window, the Inbox, the evening's look back, the path's bar, the
+  // board itself) is looked at as it is measured.
+  $effect(() => {
+    const s = scroller;
+    if (!s) return;
+    // (Not the Calendar's scroll while the board waits under it.)
+    const onScroll = () => (boardEl?.closest(".board-place[data-away]") ? undefined : sight ? (sight = { ...sight, top: s.scrollTop }) : readSight());
+    s.addEventListener("scroll", onScroll, { passive: true });
+    // (The user's own scroll, press or key: a jump is no longer aimed again.)
+    const touched = () => (touchedAt = Date.now());
+    s.addEventListener("wheel", touched, { passive: true });
+    s.addEventListener("pointerdown", touched, { passive: true });
+    window.addEventListener("keydown", touched, { passive: true });
+    const content = boardEl?.closest(".zoom");
+    const ro = new ResizeObserver(() => readSight());
+    ro.observe(s);
+    if (content) ro.observe(content);
+    return () => {
+      s.removeEventListener("scroll", onScroll);
+      s.removeEventListener("wheel", touched);
+      s.removeEventListener("pointerdown", touched);
+      window.removeEventListener("keydown", touched);
+      ro.disconnect();
+    };
+  });
+  // Once a placing round's glides are over, the notes near the view before it are free to be
+  // undrawn (a note gliding is always drawn: `farWas`).
+  let sightTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => {
+    void layout;
+    if (sightTimer) clearTimeout(sightTimer);
+    sightTimer = setTimeout(() => {
+      farWas = null;
+      if (sight) sight = { ...sight };
+    }, 1100);
+    return () => {
+      if (sightTimer) clearTimeout(sightTimer);
+    };
+  });
+  /** The note the keyboard is in (it is always drawn). */
+  let focusIn = $state<number | null>(null);
+  function trackFocus(e: FocusEvent) {
+    const slotEl = (e.type === "focusin" ? (e.target as Element | null) : (e.relatedTarget as Element | null))?.closest?.("[data-note-slot]");
+    let id: number | null = null;
+    if (slotEl) for (const [k, el] of slots) if (el === slotEl) id = k;
+    focusIn = id;
+  }
+  // What the far notes were drawn with last, the give and the turns are kept by the effect below,
+  // never by the derived: read twice, it gives the same (last fix round, board L4).
+  /** The far notes as last shown. */
+  let farNow = new Set<number>();
+  /** The notes that may be left undrawn, as last marked. */
+  let readyNow: ReadonlySet<number> = new Set<number>();
+  const NO_FAR: ReadonlySet<number> = new Set<number>();
+  let farLayout: typeof layout | null = null;
+  let farWas: Map<number, { y: number }> | null = null;
+  /** The note size at the last far round (another now: a change of the note size). */
+  let farZ: number | null = null;
+  /** What each far note was last drawn with: another since (its note, lines or pictures, the note
+   * size, the language), its box's height is stale, and it is drawn again in a calm moment, out
+   * of sight, to be measured anew (lib/boardFar `stale`; last fix round, board H1). */
+  type Drawn = { n: Note | undefined; items: Item[] | undefined; pics: unknown; z: number; lang: string };
+  const farDrawn = new Map<number, Drawn>();
+  /** When each note was last drawn again after being far (its box a guess till then). */
+  const drawnAt = new Map<number, number>();
+  /** How long after that its new height counts as its guess giving way (`anchorShift`). */
+  const GUESS_MS = 500;
+  /** Stale notes drawn again, kept drawn until they are measured (two frames). */
+  let refreshing = $state.raw(new Set<number>());
+  /** A calm moment came (one more far note drawn again), and the last one taken. */
+  let drawTurn = $state(0);
+  let drawTurnSeen = 0;
+  let farPlan = $derived.by(() => {
+    const l = layout;
+    const s = sight;
+    const wasPos = l !== farLayout ? (farLayout?.pos ?? null) : farWas;
+    if (!s || l.width <= 0) return { ids: farNow.size ? new Set<number>() : farNow, ready: NO_FAR, l, wasPos, turn: drawTurn, left: 0 as const, zoom: false };
+    const g = store.glow;
+    const gp = g ? l.pos.get(g.id) : undefined;
+    const carriedLine = itemDrag.item?.note_id;
+    const ringing = new Set(store.ringing.map((i) => i.note_id));
+    const keep = new Set<number | null | undefined>([menuFor, dragId, away?.id, offId, widen?.id, focusIn, store.focus?.note, carriedLine]);
+    const h = heights;
+    const re = refreshing;
+    const kept = (id: number) => keep.has(id) || ringing.has(id) || re.has(id) || !!slotAnims.get(id)?.size;
+    const until = gp && Date.now() - g!.at < 3000 ? gp.y : undefined;
+    const bottom = (s.top + s.height - s.off) / z;
+    const screen = s.height / z;
+    const zoom = farZ != null && farZ !== z;
+    const lang = i18n.lang;
+    const byNote = store.itemsByNote;
+    const pics = store.picturesByNote;
+    const staleIds = new Set<number>();
+    for (const id of farNow) {
+      const d = farDrawn.get(id);
+      if (d && (d.z !== z || d.lang !== lang || d.n !== noteOf(id) || d.items !== byNote.get(id) || d.pics !== pics.get(id))) staleIds.add(id);
+    }
+    // The notes that may be left undrawn (`ready`, marked on their slots at all times: a place
+    // leaving skips them, CSS), and those not drawn now: the same, only while armed. (Armed only
+    // around a change, the stale ones wait for the calm: drawn again one by one while armed, each
+    // one's new height was a placing round that put the calm off again, ~1 s a note.)
+    const found = farNotes({ pos: l.pos, was: wasPos, bottom, screen, prev: readyNow, measured: (id) => h[id] != null && !slicing.has(id), keep: kept, until });
+    const ready = sameSet(found, readyNow) ? readyNow : found;
+    const want = farArmed ? ready : NO_FAR;
+    // (Coming back: near the view at once, the others one per calm moment, `drawTurn`.)
+    const turn = drawTurn;
+    const budget = turn !== drawTurnSeen ? 1 : 0;
+    const next = paced(farNow, want, l.pos, bottom + screen * FAR_NEAR, budget, (id) => kept(id) || (until != null && (l.pos.get(id)?.y ?? Infinity) <= until));
+    // (Only stale ones left to draw again: no hurry, a calm moment really. Once calm, though, every
+    // one comes back one per idle moment: the calm has been waited for already.)
+    let left = 0 as 0 | 1 | 2;
+    for (const id of next) if (!want.has(id)) left = staleIds.has(id) && left !== 1 && farArmed ? 2 : 1;
+    return { ids: sameSet(next, farNow) ? farNow : next, ready, l, wasPos, turn, left, zoom };
+  });
+  let far = $derived(farPlan.ids);
+  /** The notes that may be left undrawn (lib/boardFar), drawn or not. */
+  let farReady = $derived(farPlan.ready);
+  $effect.pre(() => {
+    const p = farPlan;
+    untrack(() => {
+      if (p.l !== farLayout) {
+        farWas = p.wasPos;
+        farLayout = p.l;
+      }
+      drawTurnSeen = p.turn;
+      readyNow = p.ready;
+      const was = farNow;
+      farNow = p.ids;
+      if (!sight) return;
+      // (A note going far keeps what it was drawn with: at a change of the note size, the size
+      // before it, its box being that size's.)
+      const drawnZ = p.zoom && farZ != null ? farZ : z;
+      farZ = z;
+      for (const id of p.ids) if (!was.has(id)) farDrawn.set(id, { n: noteOf(id), items: store.itemsByNote.get(id), pics: store.picturesByNote.get(id), z: drawnZ, lang: i18n.lang });
+      // (A stale one drawn again: kept drawn until it is laid out and measured, two frames on.)
+      const back: number[] = [];
+      const now = performance.now();
+      for (const id of was) {
+        if (p.ids.has(id)) continue;
+        drawnAt.set(id, now);
+        const d = farDrawn.get(id);
+        farDrawn.delete(id);
+        if (d && (d.z !== z || d.lang !== i18n.lang || d.n !== noteOf(id) || d.items !== store.itemsByNote.get(id) || d.pics !== store.picturesByNote.get(id))) back.push(id);
+      }
+      if (back.length) {
+        refreshing = new Set([...refreshing, ...back]);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const next = new Set(refreshing);
+            for (const id of back) next.delete(id);
+            refreshing = next;
+          }),
+        );
+      }
+    });
+  });
+  // Far notes coming back, drawn one per calm moment (lib/boardFar `paced`): each is a big note's
+  // style and paint, which landed in the scroll's frames. (Only stale ones waiting, drawn again
+  // out of sight: a calm moment, however long it takes.)
+  let farLeft = $derived(farPlan.left);
+  /** How long a stale far note waits before it is drawn again (ms). */
+  const STALE_WAIT = 1000;
+  $effect(() => {
+    // (Again after each turn while some are left; and whenever what is left changes.)
+    void far;
+    void drawTurn;
+    const left = farLeft;
+    if (!left) return;
+    // (Stale ones: a second on first, so a change made again at once (the note size stepped
+    // twice) never draws them for nothing, and each is a whole big note laid out, 15–40 ms at
+    // full speed: one now and then, never in a row.)
+    let idle: number | null = null;
+    const ask = () => (idle = window.requestIdleCallback?.(() => drawTurn++, { timeout: left === 2 ? 1500 : 150 }) ?? null);
+    const settle = left === 2 ? setTimeout(ask, STALE_WAIT) : (ask(), null);
+    const t = idle == null && settle == null ? setTimeout(() => drawTurn++, 50) : null;
+    return () => {
+      if (settle) clearTimeout(settle);
+      if (idle != null) window.cancelIdleCallback(idle);
+      if (t) clearTimeout(t);
+    };
   });
 
   // ---- Notes leaving and coming back ----
@@ -713,6 +1435,9 @@
   });
 
   // ---- Drag ----
+  /** A note's head and first lines (px, the board's units): how far under its top its "middle"
+   * is at most, as notes are passed in a carry (lib/arrange `moveTo`). */
+  const CARRY_CAP = 120;
   /** Calls off a carry still going (this board leaving mid-carry: its late drop never saves this
    * board's columns under another place's). */
   let endCarry: (() => void) | null = null;
@@ -746,7 +1471,9 @@
       const c = wide
         ? Math.max(0, Math.min(cols - 2, Math.round(drag.x / step)))
         : Math.max(0, Math.min(cols - 1, Math.floor((drag.x + colW / 2 + GAP / 2) / step)));
-      const next = moveTo(layout.seq, layout.pos, id, c, drag.y + box.h / 2, colW, GAP, wide);
+      // (Every note counted at most 2 × CARRY_CAP tall for the decision: a tall note passes the
+      // next one after a short way, never half of both. lib/arrange `moveTo`; last fix round, M3.)
+      const next = moveTo(layout.seq, layout.pos, id, c, drag.y + Math.min(box.h / 2, CARRY_CAP), colW, GAP, wide, CARRY_CAP);
       if (!sameSeq(next, layout.seq)) {
         working = next;
         lockUntil = performance.now() + 90;
@@ -764,17 +1491,50 @@
     let springKey: string | null = null;
     let springTimer: ReturnType<typeof setTimeout> | null = null;
     let sprung = false;
+    /** The hand shown for the carry (lib/dragHand). */
+    let letHandGo: (() => void) | null = null;
     const note = () => store.notes.find((n) => n.id === id);
-    const over = (cx: number, cy: number) => {
+    // What is under the pointer is looked at once a frame, however many moves came in it: one
+    // point, through the hand's layer and the carried card (`pointer-events: none` while carried),
+    // never every element under it (`elementsFromPoint` worked out their styles first: app audit
+    // speed M2). And at the frame's start, before any of the frame's changes (the card's place,
+    // the notes making room, the paper): the page is then as the last frame drew it, and the look
+    // and the board's place cost nothing to work out. Looked at after the changes, it worked their
+    // styles and layout out once for the look and again for the frame (smoothness S10).
+    /** The frame's step to come: `look` under the pointer, `place` the card at it, `turn` its tilt
+     * (a move), or only the notes making room (the edge's scrolling, the lock's end). */
+    let pend: { look: boolean; place: boolean; turn: boolean } | null = null;
+    let overFrame = 0;
+    /** The carry's tilt to come, from the pointer's speed at the last move. */
+    let tiltTo = -2.5;
+    /** The carry's start: its first frame doesn't look (still over its own card). */
+    let fresh = true;
+    const aimOver = (look: boolean, place: boolean, turn: boolean) => {
+      pend = { look: look || !!pend?.look, place: place || !!pend?.place, turn: turn || !!pend?.turn };
+      if (!overFrame) overFrame = requestAnimationFrame(overNow);
+    };
+    /** The frame's step now (one still to come is done at once). */
+    function overNow() {
+      if (overFrame) cancelAnimationFrame(overFrame);
+      overFrame = 0;
+      const step = pend;
+      pend = null;
+      if (!step || !drag) return;
+      // Looks first...
+      const look = step.look && !fresh;
+      fresh = false;
+      const hitEl = look ? under(lastX, lastClientY) : null;
+      const p = step.place ? boardPoint(lastX, lastClientY) : null;
+      // ...then changes.
+      if (look) over(hitEl, lastX, lastClientY);
+      if (p) drag = { ...drag, x: p.x - drag.ox, y: p.y - drag.oy, tilt: step.turn ? drag.tilt + (tiltTo - drag.tilt) * 0.3 : drag.tilt };
+      if (off && step.turn) placeUi.chip = { kind: "note", label: noteTitle(noteOf(id)!), bg: tone(id), x: lastX, y: lastClientY, tilt: drag.tilt };
+      // (Over a board to go to, or off the board: the notes stay as they are.)
+      if (!off && !goTo) retarget();
+    }
+    const over = (hitEl: Element | null, cx: number, cy: number) => {
       const n = note();
-      const els = document.elementsFromPoint(cx, cy);
-      const find = (sel: string) => {
-        for (const el of els) {
-          const hit = el.closest<HTMLElement>(sel);
-          if (hit) return hit;
-        }
-        return null;
-      };
+      const find = (sel: string) => hitEl?.closest<HTMLElement>(sel) ?? null;
       const onTree = !!find("[data-tree]");
       const key = find("[data-note-drop]")?.dataset.noteDrop ?? null;
       const to = n ? dropBoard(key, n.space, store.boardSpaces) : null;
@@ -830,7 +1590,7 @@
         startSeq = layout.seq;
         startCols = cols;
         working = layout.seq;
-        document.body.style.cursor = "grabbing";
+        letHandGo = holdHand();
         scrollTimer = setInterval(() => {
           if (!scroller || off || goTo) return;
           const r = scroller.getBoundingClientRect();
@@ -845,31 +1605,21 @@
             const end = b.top - r.top + scroller.scrollTop + (layout.height + 80) * z - scroller.clientHeight;
             dy = Math.max(0, Math.min(dy, Math.ceil(end - scroller.scrollTop)));
           }
-          if (dy) {
-            scroller.scrollTop += dy;
-            if (drag) {
-              const p = boardPoint(lastX, lastClientY);
-              drag = { ...drag, x: p.x - drag.ox, y: p.y - drag.oy };
-            }
-          }
-          // Catches up after the short lock even when the pointer rests.
-          retarget();
+          // (The card follows with the frame; and the notes catch up after the short lock even
+          // when the pointer rests.)
+          if (dy) scroller.scrollTop += dy;
+          if (drag) aimOver(false, !!dy, false);
         }, 16);
       }
       if (!drag) return;
-      over(ev.clientX, ev.clientY);
       const now = performance.now();
       const dt = Math.max(1, now - lastT);
       const vx = (ev.clientX - lastX) / dt;
       lastX = ev.clientX;
       lastT = now;
       lastClientY = ev.clientY;
-      const target = -2.5 + Math.max(-3.5, Math.min(3.5, vx * 6));
-      const p = boardPoint(ev.clientX, ev.clientY);
-      drag = { ...drag, x: p.x - drag.ox, y: p.y - drag.oy, tilt: drag.tilt + (target - drag.tilt) * 0.3 };
-      if (off) placeUi.chip = { kind: "note", label: noteTitle(byId.get(id)!), bg: tone(id), x: ev.clientX, y: ev.clientY, tilt: drag.tilt };
-      // (Over a board to go to, or off the board: the notes stay as they are.)
-      if (!off && !goTo) retarget();
+      tiltTo = -2.5 + Math.max(-3.5, Math.min(3.5, vx * 6));
+      aimOver(true, true, true);
     };
 
     const stop = () => {
@@ -878,13 +1628,16 @@
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("keydown", key, true);
       if (scrollTimer) clearInterval(scrollTimer);
-      document.body.style.cursor = "";
+      // (The last move's look, still to come, is taken now: the drop goes by it.)
+      if (overFrame) overNow();
+      letHandGo?.();
+      letHandGo = null;
       if (started) store.carrying = false;
       endCarry = null;
     };
     /** Its paper colour, for the small paper off the board. */
     const tone = (nid: number) => {
-      const n = byId.get(nid);
+      const n = noteOf(nid);
       return n ? (isDark ? swatchOf(n, store.custom).dark : swatchOf(n, store.custom).light).bg : undefined;
     };
     const up = () => {
@@ -901,6 +1654,7 @@
       const tilt = drag.tilt;
       const card = slots.get(id)?.querySelector(".card") as HTMLElement | null;
       justDropped = id;
+      carryEnd = { id, x: drag.x, y: drag.y };
       drag = null;
       if (card && !reduce.matches) {
         card.animate(
@@ -966,6 +1720,7 @@
       if (!drag) return;
       const tilt = drag.tilt;
       const card = slots.get(id)?.querySelector(".card") as HTMLElement | null;
+      carryEnd = { id, x: drag.x, y: drag.y };
       drag = null;
       working = null;
       if (card && !reduce.matches)
@@ -980,7 +1735,7 @@
   }
 </script>
 
-<div class="board" bind:this={boardEl} bind:clientWidth={width} style:height="{Math.max(layout.height, 0)}px" data-drop-empty>
+<div class="board" bind:this={boardEl} use:watchWidth style:height="{Math.max(layout.height, 0)}px" data-drop-empty onfocusin={trackFocus} onfocusout={trackFocus}>
   {#if newSpot}
     {@const s = newSpot}
     <div class="new-slot" style:width="{s.w}px" style:height="{s.h + NEW_ROOM}px" style:transform="translate({s.x}px, {s.y}px)" out:fadeQuick={{ duration: 200 }} aria-hidden="true">
@@ -1013,22 +1768,25 @@
     {/if}
   {/if}
   {#each order as id, index (id)}
-    {@const note = byId.get(id)}
+    {@const note = byId.has(id) ? noteOf(id) : undefined}
     {@const p = layout.pos.get(id)}
-    {#if note && p}
+    {#if note && p && lw > 0 && (whole || made.has(id))}
       {@const dragging = drag?.id === id}
       {@const gone = away?.id === id}
       <div
         class="slot"
+        data-note-slot
         class:dragging={dragging || gone}
         class:off={offId === id}
         class:menu-open={menuFor === id}
+        class:far={far.has(id)}
+        data-far-ready={farReady.has(id) ? "" : null}
         use:slot={id}
         style:width="{p.w}px"
         style:transform={dragging && drag ? `translate(${drag.x}px, ${drag.y}px)` : gone && away ? `translate(${away.x}px, ${away.y}px)` : `translate(${p.x}px, ${p.y}px)`}
       >
         <Holder look={look.showActive} {id} {index} />
-        <div data-measure use:measure={id}>
+        <div data-measure use:measure={id} style:--far-h={far.has(id) ? `${heights[id]}px` : null}>
           <NoteCard
             {note}
             items={store.itemsByNote.get(id) ?? NO_LINES}
@@ -1041,6 +1799,7 @@
             onGrab={(e) => grab(e, id)}
             onWiden={cols >= 2 ? (e) => grip(e, id) : null}
             width={p.w}
+            onSlicing={(on) => sliced(id, on)}
           />
         </div>
       </div>
@@ -1062,14 +1821,34 @@
   }
   .slot.dragging {
     z-index: 20;
+    /* (Looked through for what it is carried over: `over`.) */
+    pointer-events: none;
+  }
+  /* Far below the part in sight: its insides not drawn until it comes near, its box at its last
+     measured height (lib/boardFar). (Not while a card is lifted out of it: it would be cut off.) */
+  /* (`hidden`, not `auto`: a note made `auto` in the frame of the change itself was laid out and
+     styled whole in it all the same, as the browser had yet to find it out of sight; `hidden` skips
+     it at once. Coming near the view, the board draws it again: lib/boardFar. Breakage fix round,
+     board M2.) */
+  .slot.far:not(:global([data-raised])) > [data-measure] {
+    content-visibility: hidden;
+    contain-intrinsic-height: auto var(--far-h);
+  }
+  /* A place leaving (a board opened in its place) skips its notes far below the view too: it never
+     comes back, screen readers no longer see it, and its slide no longer paints them. (No size
+     kept: each is placed by its own transform, out of sight; `--far-h` at rest would restyle a
+     whole note each time it is written.) */
+  :global([data-leaving]) .slot[data-far-ready] > [data-measure] {
+    content-visibility: hidden;
   }
   /* Carried off the board: a small paper at the pointer takes its place (App: CarryChip). */
   .slot.off {
     opacity: 0;
     transition: opacity 0.12s;
   }
+  /* (A menu or card open in it: lib/raiseSlot, until it has gone.) */
   .slot.menu-open,
-  .slot:has(:global([role="dialog"])) {
+  .slot:global([data-raised]) {
     z-index: 25;
   }
   /* "+ New note": dashed like the hours' strip, on paper (a textured board never shows through

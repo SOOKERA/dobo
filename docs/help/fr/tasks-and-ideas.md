@@ -24,7 +24,7 @@ Dès que vous tapez **#**, une petite liste de vos notes s’affiche sous la lig
 - **Échap** ferme la liste et garde votre texte.
 - Un nom de plusieurs mots s’écrit avec des tirets : « Grand Palais » devient **#grand-palais**.
 
-La liste n’est pas obligatoire. Appuyez sur **Entrée** et Dobo trouve quand même la note, en souplesse : le nom entier d’abord, puis un nom qui commence par votre mot, puis un nom qui le contient, sans tenir compte des majuscules, des accents ni de la ponctuation ; à chaque étape, une note du tableau où vous êtes passe d’abord, puis une note de l’espace affiché. Quand rien ne correspond, Dobo crée une note de ce nom (la liste l’annonce : **Nouvelle note « vacances »**).
+La liste n’est pas obligatoire. Appuyez sur **Entrée** et Dobo trouve quand même la note, en souplesse : le nom entier d’abord, puis un nom qui commence par votre mot, puis un nom qui le contient, sans tenir compte des majuscules, des accents ni de la ponctuation ; à chaque étape, une note du tableau où vous êtes passe d’abord, puis une note de l’espace affiché. Quand rien ne correspond, Dobo crée une note de ce nom (la liste l’annonce : **Nouvelle note « vacances »**), et un court message le dit, avec **Annuler** : la note et la ligne repartent ensemble.
 
 ## Envoyer une ligne vers un tableau avec @
 
@@ -66,7 +66,7 @@ Chaque note se termine par **Ajouter**. Cliquez dessus, ou dans l’espace vide 
 - Sur une tâche, ouvrez son menu › **En faire une idée**.
 - Au clavier : sélectionnez la ligne et appuyez sur **Retour arrière**. Pendant la saisie, **Retour arrière** tout au début de la ligne fait de même.
 
-Une tâche qui devient une idée laisse son heure derrière elle.
+Une tâche qui devient une idée laisse son heure derrière elle. Une étape reste une tâche : seule une ligne à part entière peut devenir une idée.
 
 ## Dates écrites dans une note
 
@@ -74,8 +74,8 @@ Quand vous modifiez une tâche et y écrivez un jour et une heure (« Appeler l
 
 ## Images et fichiers
 
-- **Collez une image** (**Ctrl+V**) la souris au-dessus d’une note : elle rejoint les images de cette note. Collée dans la ligne de saisie ou la barre de dépôt, elle arrive en nouvelle ligne dans « À trier ».
+- **Collez une image** (**Ctrl+V**) la souris au-dessus d’une note : elle rejoint les images de cette note. Collée dans la ligne de saisie ou la barre de dépôt, elle arrive en nouvelle ligne dans « À trier ». Une image de plus de 40 Mo ne peut pas être gardée : un message le dit, et aucune ligne n’est créée pour elle.
 - **Déposez des fichiers** depuis l’Explorateur sur une note. Les images rejoignent celles de la note ; les autres fichiers deviennent une ligne avec une carte de fichier. Cliquez sur la carte pour ouvrir le fichier. Dobo ne lance jamais de programme ni de script depuis une carte : il les montre dans leur dossier. Quand un fichier ne s’ouvre pas (déplacé, supprimé), la carte dit pourquoi.
 - **Un fichier d’un autre ordinateur** (un dossier partagé, un NAS) : la première fois, la carte demande une fois pour cet ordinateur : « Les fichiers de nas s’ouvrent depuis le réseau. Autoriser ? » **Autoriser** l’ouvre, et les fichiers de cet ordinateur s’ouvrent ensuite ; **Pas maintenant** le laisse. (L’ouvrir envoie votre identification Windows à cet ordinateur : voir [Confidentialité](privacy.md#les-fichiers-dun-autre-ordinateur).)
-- Une note montre une image en grand, avec des flèches quand il y en a plusieurs. Double-cliquez dessus pour la visionneuse : **←** / **→** pour parcourir, **Copier l’image**, **Ouvrir dans Photos**, **Retirer**. **Échap** ferme.
+- Une note montre une image en grand, avec des flèches quand il y en a plusieurs. Double-cliquez dessus pour la visionneuse : **←** / **→** pour parcourir, **Copier l’image**, **Ouvrir dans Photos**, **Retirer** (un message propose **Annuler**, et **Ctrl+Z** la remet aussi). **Échap** ferme.
 - Une image dont le fichier n’est pas dans les dossiers de Dobo (venue d’une sauvegarde qui ne la contenait pas, par exemple) n’est cherchée nulle part ailleurs : Dobo ne va jamais de lui-même vers un autre emplacement. Une icône d’image discrète prend sa place, et dans la visionneuse, **Copier l’image** et **Ouvrir dans Photos** sont estompés ; leur info-bulle l’explique : « Cette image n’est pas dans les dossiers de Dobo ». Une image dont le fichier a disparu ou est abîmé reçoit la même icône et les mêmes boutons estompés, avec l’info-bulle « Cette image ne peut pas être lue » ; Dobo réessaie de l’afficher quand vous revenez à sa fenêtre, ou après une restauration.

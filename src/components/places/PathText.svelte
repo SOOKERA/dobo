@@ -17,7 +17,9 @@
       const u = node.querySelector<HTMLElement>(".up");
       if (!u) return;
       node.classList.remove("cut");
-      if (u.scrollWidth > u.clientWidth + 1) node.classList.add("cut");
+      // (No pixel of slack: a folder short of 1.9 px read 37 / 36 and showed "Travai › Clients".
+      // Fixes audit, board-places, seen in Search.)
+      if (u.scrollWidth > u.clientWidth) node.classList.add("cut");
     };
     const room = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
     room?.observe(node);
@@ -60,9 +62,11 @@
     flex: none;
     padding: 0 0.32em;
   }
-  /* (Whole while it fits at all: never cut mid-word for its folders' sake.) */
+  /* (Whole while it fits at all: never cut mid-word for its folders' sake. Alone and still too
+     long, it shortens with its own "…", never cut off by the line's end.) */
   .last {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

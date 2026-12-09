@@ -515,11 +515,13 @@
     border-radius: 12px;
     background: var(--chip);
   }
+  /* (Each half's words from the top, so « Clair » and « Sombre » share a line when one name
+     takes two: « Papier / sombre » at the narrowest window.) */
   .half {
     flex: 1;
     min-width: 0;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     padding: 6px 8px;
     border: 0;
@@ -534,8 +536,10 @@
   .half.now {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1.5px var(--ink);
   }
+  /* Centred on the label and the name's first line (13 + 15 px), as it was on one line. */
   .hsw {
     flex: none;
+    margin-top: 3px;
     border-radius: 5px;
     overflow: hidden;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
@@ -550,12 +554,15 @@
     font-size: 10.5px;
     color: var(--muted);
   }
+  /* (A second line in a narrow panel rather than a cut name: « Papier / sombre ».) */
   .ht b {
-    display: block;
-    font-weight: 600;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    font-weight: 600;
   }
   .hours {
     display: flex;

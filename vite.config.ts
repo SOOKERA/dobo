@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
+/// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 
@@ -24,4 +25,8 @@ export default defineConfig({
     target: "es2022",
     cssMinify: true,
   },
+  // The tests over the store (testStore.ts) load the whole app's code at their first import: on a
+  // busy machine (a build running beside them) that alone can pass vitest's 5 s, failing the
+  // release's checks for nothing.
+  test: { testTimeout: 20_000, hookTimeout: 20_000 },
 });

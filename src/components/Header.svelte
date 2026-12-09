@@ -4,6 +4,7 @@
   import Icon from "./Icon.svelte";
   import { store } from "../lib/store.svelte";
   import Logo from "./Logo.svelte";
+  import { openCalendar, shutCalendar } from "../lib/calendarUi.svelte";
   import type { SpaceView } from "../lib/types";
 
   import { look } from "../lib/look.svelte";
@@ -28,16 +29,23 @@
   // narrower, as in two rows); 2 one row, snug, the Style button keeping only its brush and Look
   // back going into the ⋯ menu; 3 two rows (All / Work / Personal and the sun/moon go below, Look
   // back comes back out); then, a step at a time, buttons go into the ⋯ menu: 4 Look back,
-  // Settings and Always on top, 5 Style, 6 New note. With the Boards button at the head of the
-  // spaces' chip, the steps fall where 1.2.2's did, or a little lower (measured, English: Style
-  // keeps its word down to 852 px floating, 814 docked; one row holds down to 772 floating, 734
-  // docked; French 854 / 816 and 774 / 736).
+  // Settings and Always on top, 5 Style, 6 New note; at 5 and 6 the buttons narrow a little more
+  // (34 → 32 px). With the Boards button at the head of the spaces' chip and the Calendar's button
+  // (never tucked away), measured on the panel (the window less its 12 px margins), English:
+  // Style keeps its word down to 890 px floating, 852 docked; one row holds down to 810 floating,
+  // 772 docked; Style goes into ⋯ under 447, New note under 392 (a docked 420 px window keeps New
+  // note; the smallest floating one, 380 px, tucks it and keeps the logo whole); French 892 / 854
+  // and 812 / 774, the same last two.
   // (The ⋯ menu is always there: the Archive and the quick tour live in it.)
   // What fits is measured (the bar's real width, the logo's real width), not guessed from the
   // window's width.
   /** A little air kept after the logo, so it never touches what follows it. */
   const LOGO_AIR = 6;
-  let step = $state(0);
+  /** Under this bar width one row never holds (it needs 772 px and more, English or French): the
+   * header starts in two rows there, never laid out in one row first and then again, the board
+   * under it with it. (App audit speed M9: at start-up, the trials laid the whole board out.) */
+  const TWO_ROWS_UNDER = 700;
+  let step = $state(window.innerWidth - 24 < TWO_ROWS_UNDER ? 3 : 0);
   let snug = $derived(step === 1 || step === 2);
   let tight = $derived(step === 2);
   let narrow = $derived(step >= 3);
@@ -115,9 +123,13 @@
    * (the bar's height eases in its box) instead of jumping. */
   function fit() {
     if (!barEl || !toolsEl) return;
-    const before = new Map([...barEl.children].map((el) => [el, el.getBoundingClientRect()]));
+    // (Where the pieces were, for their glide: only once the header shows and moves.)
+    const glides = shown && !reduced();
+    const before = glides ? new Map([...barEl.children].map((el) => [el, el.getBoundingClientRect()])) : null;
     const was = step;
     const w = barEl.clientWidth;
+    // (Too narrow for one row: never tried.)
+    if (w < TWO_ROWS_UNDER) for (const k of [0, 1, 2]) failsAt[k] = Math.max(failsAt[k], w);
     const set = (k: number) => flushSync(() => (step = k));
     // A roomier one-row step, if this width may hold it.
     for (const k of [0, 1, 2]) {
@@ -148,8 +160,13 @@
       if (lv !== at) set(3 + lv);
       // (The sums are exact; this only guards against a rounding pixel.)
       while (step < 6 && slack() < -0.5) set(step + 1);
+      // (…but for the last steps' narrower buttons, which they leave out: New note may stay out.)
+      if (step === 6) {
+        set(5);
+        if (slack() < -0.5) set(6);
+      }
     }
-    if (step === was || !shown || reduced()) return;
+    if (step === was || !before) return;
     for (const el of barEl.children) {
       const from = before.get(el);
       if (!from) continue;
@@ -162,8 +179,13 @@
   }
   $effect(() => {
     if (!barEl) return;
-    const ro = new ResizeObserver(() => {
-      fit();
+    // (Its width changing only: its height changes with the steps fit() itself takes, and nothing
+    // fits differently then.)
+    let lastW = -1;
+    const ro = new ResizeObserver((es) => {
+      const w = es[0]?.contentBoxSize?.[0]?.inlineSize ?? -2;
+      if (w !== lastW || w < 0) fit();
+      lastW = w;
       shown = true;
     });
     ro.observe(barEl);
@@ -188,7 +210,10 @@
     void floating;
     untrack(() => {
       failsAt = [0, 0, 0];
-      queueMicrotask(fit);
+      // (At the next frame, still before it is painted: right after the words changed it laid
+      // the whole page out in the new words in the same task as their writing, ~70 ms more in
+      // one piece at a slow CPU. Smooth round G8.)
+      requestAnimationFrame(fit);
     });
   });
 
@@ -200,15 +225,16 @@
     const state = dm.mode === "windows" ? t("{state}, like Windows", { state: now }) : dm.mode === "hours" ? t("{state}, by the hour", { state: now }) : now;
     return t(look.dark ? "Switch to light (now: {state})" : "Switch to dark (now: {state})", { state });
   });
-  /** Shows the opposite of what's showing now and keeps it (Light or Dark). */
+  /** Shows the opposite of what's showing now and keeps it (Light or Dark). (Of what was last
+   * asked, while that is still on its way: a quick second click flips back.) */
   function flip() {
-    void look.setDarkMode({ ...dm, mode: look.dark ? "light" : "dark" });
+    void look.setDarkMode({ ...dm, mode: look.darkAsked ? "light" : "dark" });
   }
 </script>
 
 <!-- (Floating, the header is the window's drag area: lib/windrag.) -->
 <div class="room" use:easeHeight>
-<header class="bar" class:floating class:snug class:tight class:narrow class:compact bind:this={barEl} bind:offsetHeight={barH} data-drag-area={floating || undefined}>
+<header class="bar" class:floating class:snug class:tight class:narrow class:compact class:slim={styleIn} bind:this={barEl} bind:offsetHeight={barH} data-drag-area={floating || undefined}>
   <div class="brand" bind:this={brandEl}>
     <span class="name" bind:this={nameEl}><Logo size={32} wordSize={22} /></span>
   </div>
@@ -222,7 +248,8 @@
       class="boards-btn"
       class:on={tree.open}
       aria-label={t("Boards")}
-      aria-pressed={tree.open}
+      aria-expanded={tree.open}
+      aria-controls={tree.open ? "boards-tree" : undefined}
       data-tip={t("Boards")}
       data-tip-keys="Ctrl+Shift+B"
       data-spring={tree.open || !store.hasBoards ? undefined : "tree"}
@@ -253,6 +280,8 @@
       <Icon name="inbox" />
       {#if waiting}<span class="badge" transition:blip>{#key waiting}<span in:fadeQuick={{ duration: 160 }}>{waiting > 99 ? "99+" : waiting}</span>{/key}</span>{/if}
     </button>
+    <!-- The Calendar (never tucked into ⋯): on while it is open; again, back to the board. -->
+    <button class="tool toggle" class:on={store.calendar.open} aria-label={t("Calendar")} aria-pressed={store.calendar.open} data-calendar-btn data-tip={store.calendar.open ? t("Close the calendar") : t("Calendar")} data-tip-keys="Ctrl+Shift+A" onclick={(e) => (store.calendar.open ? shutCalendar() : openCalendar(e))}><Icon name="calendar" /></button>
     <button class="tool find" aria-label={t("Search")} data-tip={t("Search")} data-tip-keys="{store.shortcuts.search}|/" onclick={onSearch}><Icon name="search" /></button>
     {#if !compact && !tight}
       <button class="tool toggle" class:on={lookOn} aria-label={t("Look back on today")} aria-pressed={lookOn} data-tip={lookOn ? t("Close the look back") : t("Look back on today")} data-tip-keys={store.lookbackOpen ? "Esc" : null} in:fadeQuick={{ delay: 80, duration: 200 }} onclick={toggleLookBack}><Icon name="sunset" /></button>
@@ -616,6 +645,11 @@
   }
   .narrow .tool {
     width: 34px;
+  }
+  /* The last steps (Style in ⋯): the buttons a little narrower again, so New note stays out at a
+     docked 420 px window and the logo whole at the smallest floating one (380 px). */
+  .narrow.slim .tools .tool {
+    width: 32px;
   }
   .narrow .sep {
     margin: 0 2px;

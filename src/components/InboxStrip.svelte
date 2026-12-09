@@ -8,6 +8,10 @@
   // be dropped into it too. The pin keeps it open (remembered); unpinned, it folds only when
   // asked (a click, Esc). It can't be moved, archived, deleted or renamed, and has no colour or
   // paper of its own. Each space has its own Inbox: with All, both show, Work first.
+  // Its head starts with the Boards chip, behind a thin divider: it opens and closes the tree of
+  // boards and folders, as the header's Boards button does ("Boards | Inbox": one strip; the
+  // open lines take the full width under both). With All, the one strip holds both Inboxes, so
+  // the chip shows once.
   import Icon from "./Icon.svelte";
   import ItemRow from "./ItemRow.svelte";
   import IdeaRow from "./IdeaRow.svelte";
@@ -20,8 +24,9 @@
   import { pushLayer } from "../lib/layers";
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
-  import { crumbIn, crumbOut, fold, gridGlide, reduced, widen } from "../lib/motion";
-  import { keysText, t } from "../lib/i18n.svelte";
+  import { crumbIn, crumbOut, easeShare, fold, gridGlide, reduced, widen } from "../lib/motion";
+  import { i18n, keysText, t } from "../lib/i18n.svelte";
+  import { tree } from "../lib/tree.svelte";
 
   let shown = $derived(store.inboxShown);
   let ids = $derived(new Set(store.stripNotes.map((n) => n.id)));
@@ -78,12 +83,35 @@
     );
   });
 
+  // Open over the Calendar, its lines take no more than their share of the board (and scroll);
+  // the share eases in and out with the swap, never cut or given back in one frame. (Back, it is
+  // let go within the Calendar's own slide away, so the board comes back to an Inbox at rest:
+  // App.svelte `settleTop`.)
+  let body = $state<HTMLElement>();
+  let capped = $derived(store.calendar.open);
+  let shareFrom: number | null = null;
+  $effect.pre(() => {
+    void capped;
+    untrack(() => (shareFrom = body?.isConnected && !reduced() ? body.getBoundingClientRect().height : null));
+  });
+  $effect(() => {
+    void capped;
+    const el = body;
+    const from = shareFrom;
+    shareFrom = null;
+    if (el && from != null) untrack(() => easeShare(el, from, capped ? 240 : 150));
+  });
+
   let count = $derived(waiting ? t("{n} waiting", { n: waiting }) : t("empty"));
+  // (A narrow strip says only the number: "Inbox · 4".)
+  let short = $derived(waiting ? String(waiting) : count);
+  let treeTip = $derived(tree.open ? t("Hide the boards") : t("Show the boards"));
   let tip = $derived(shown ? t("Fold the Inbox") : t("Open the Inbox"));
 </script>
 
 <section
   class="inbox"
+  class:fr={i18n.lang === "fr"}
   class:open={shown}
   class:focused
   class:drop={dropHere}
@@ -97,12 +125,30 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the strip's button below takes the keys) -->
   <div class="head" onclick={headClick}>
+    <!-- (A click is the mouse's: the keyboard goes into the tree only when it's over the board, a
+         drawer, or when the chip was pressed with the keys; closing it with the keys brings the
+         keyboard back here: lib/tree.) -->
+    <button
+      class="boards"
+      class:on={tree.open}
+      data-boards-chip
+      aria-expanded={tree.open}
+      aria-controls={tree.open ? "boards-tree" : undefined}
+      data-tip={treeTip}
+      data-tip-keys="Ctrl+Shift+B"
+      data-spring={tree.open || !store.hasBoards ? undefined : "tree"}
+      onclick={(e) => tree.toggle(e.detail === 0 || tree.over, e.detail === 0, "strip")}
+      ><Icon name="boards" size={16} /><span class="boards-word">{t("Boards")}</span><span class="arrow"><Icon name="chev-right" size={12} stroke={2.2} /></span></button
+    >
+    <span class="split" aria-hidden="true"></span>
     <button class="opener" aria-expanded={shown} aria-controls="inbox-lines" data-tip={tip} onclick={toggle}>
       <span class="tray"><Icon name="inbox" size={17} /></span>
       <span class="words">
         <span class="name">{t("Inbox")}</span>
         <span class="count" aria-live="polite">
-          {#key count}<span in:crumbIn out:crumbOut>· {count}</span>{/key}
+          {#key count}<span in:crumbIn out:crumbOut
+              ><span class="long">· {count}</span><span class="short" aria-hidden="true">· {short}</span></span
+            >{/key}
         </span>
       </span>
     </button>
@@ -128,7 +174,8 @@
   </div>
 
   {#if shown}
-    <div class="body" id="inbox-lines" transition:fold={{ y: -6, duration: 340, room: 1, show: 0.15 }}>
+    <!-- (Open over the Calendar, it takes no more than its share of the board, and scrolls.) -->
+    <div class="body" bind:this={body} class:capped data-capped={capped || undefined} id="inbox-lines" transition:fold={{ y: -6, duration: 340, room: 1, show: 0.15 }}>
       {#each groups as g (g.space)}
         <!-- (A line dropped over a space's lines goes to that space's Inbox.) -->
         <div class="group" transition:fold data-drop-inbox={g.space}>
@@ -176,29 +223,115 @@
     box-shadow: var(--card-shadow), 0 0 0 3px var(--ground), 0 0 0 5px var(--focus-ring);
   }
 
-  /* ---- The head: tray, name, count; then Tidy, the pin and the chevron ---- */
+  /* ---- The head: the Boards chip | tray, name, count; then Tidy, the pin and the chevron ---- */
+  /* (Its spacing, trimmed step by step in a narrow strip: the end of this style.) */
   .head {
+    --gap: 7px;
+    --pad: 0 8px 0 7px;
+    --chip-pad: 0 7px 0 8px;
+    --chip-gap: 5px;
+    --chip-icon: block;
+    --chip-arrow: grid;
+    --split: 0 2px 0 3px;
+    --opener-at: -4px;
+    --opener-pad: 0 6px 0 4px;
+    --tray: 24px;
+    --tray-shown: grid;
+    --words-gap: var(--s2);
+    --count-shown: grid;
+    --end-gap: 2px;
+    --tidy-pad: 0 10px;
+    --tidy-at: 6px;
+    --small: 28px;
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--gap);
     min-height: 46px;
-    padding: 0 var(--s2) 0 10px;
+    padding: var(--pad);
     cursor: pointer;
     user-select: none;
+  }
+  /* The Boards chip: a soft grey chip with a thin edge (a button at a glance, still calm), its
+     edge full on hover; filled with the ink while the tree is open (dark in the light look, light
+     in the dark one), whichever Boards button opened it. Its arrow
+     says it opens something at the left (›), and closes it again (‹). */
+  .boards {
+    flex: none;
+    height: 34px;
+    padding: var(--chip-pad);
+    border: 0;
+    border-radius: 9px;
+    background: var(--chip);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--box) 70%, transparent);
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: var(--chip-gap);
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 0.22s var(--ease-out),
+      color 0.22s var(--ease-out),
+      box-shadow 0.22s var(--ease-out);
+  }
+  .boards:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--chip));
+    box-shadow: inset 0 0 0 1px var(--box);
+  }
+  .boards.on {
+    background: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--ink);
+    color: var(--ground);
+  }
+  .boards.on:hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--ground));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 86%, var(--ground));
+  }
+  .boards > :global(svg) {
+    flex: none;
+    display: var(--chip-icon);
+  }
+  .boards.on > :global(svg) {
+    animation: pin-press 0.32s var(--ease-out);
+  }
+  .arrow {
+    display: var(--chip-arrow);
+    margin-left: -1px;
+    color: var(--muted);
+    transition: color 0.22s var(--ease-out);
+  }
+  .boards.on .arrow {
+    color: var(--ground);
+  }
+  .arrow > :global(svg) {
+    transition: transform 0.34s var(--ease-glide);
+  }
+  .boards.on .arrow > :global(svg) {
+    transform: rotate(180deg);
+  }
+  /* (Between the chip and the Inbox: a hairline, "Boards | Inbox".) */
+  .split {
+    flex: none;
+    width: 1px;
+    height: 24px;
+    margin: var(--split);
+    background: var(--line);
   }
   .opener {
     flex: 0 1 auto;
     min-width: 0;
     height: 34px;
-    margin-left: -4px;
-    padding: 0 6px 0 4px;
+    margin-left: var(--opener-at);
+    padding: var(--opener-pad);
     border: 0;
     border-radius: var(--r-md);
     background: transparent;
     color: var(--ink);
     display: flex;
     align-items: center;
-    gap: var(--s2);
+    gap: var(--words-gap);
     cursor: pointer;
     transition: background-color 0.15s;
   }
@@ -207,8 +340,8 @@
   }
   .tray {
     flex-shrink: 0;
-    width: 24px;
-    display: grid;
+    width: var(--tray);
+    display: var(--tray-shown);
     place-items: center;
     color: var(--icon);
   }
@@ -216,7 +349,7 @@
   .words {
     display: flex;
     align-items: baseline;
-    gap: var(--s2);
+    gap: var(--words-gap);
     min-width: 0;
   }
   .name {
@@ -228,7 +361,7 @@
     letter-spacing: -0.005em;
   }
   .count {
-    display: grid;
+    display: var(--count-shown);
     min-width: 0;
     font-size: var(--t-sm);
     color: var(--muted);
@@ -238,6 +371,9 @@
     grid-area: 1 / 1;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .short {
+    display: none;
   }
   .hint {
     flex: 1 1 0;
@@ -252,14 +388,14 @@
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--end-gap);
     flex-shrink: 0;
   }
   .tidy {
     flex-shrink: 0;
     height: 24px;
-    margin-right: 6px;
-    padding: 0 10px;
+    margin-right: var(--tidy-at);
+    padding: var(--tidy-pad);
     border: 0;
     border-radius: 7px;
     background: var(--ink);
@@ -275,7 +411,7 @@
   }
   .small {
     flex-shrink: 0;
-    width: 28px;
+    width: var(--small);
     height: 28px;
     border: 0;
     border-radius: 7px;
@@ -322,10 +458,12 @@
     transform: rotate(180deg);
   }
   @media (prefers-reduced-motion: reduce) {
-    .pin.on > :global(svg) {
+    .pin.on > :global(svg),
+    .boards.on > :global(svg) {
       animation: none;
     }
-    .chev > :global(svg) {
+    .chev > :global(svg),
+    .arrow > :global(svg) {
       transition: none;
     }
   }
@@ -335,10 +473,137 @@
       display: none;
     }
   }
+  /* Narrower (the docked panel from 420 px, the floating window down to 380, a bigger note
+     size), "Boards › | Inbox · 4 | Tidy" stays on one row, never wrapped. The Inbox gives way
+     first, the chip last: its word and its arrow always stay (it must look like a button). Step by
+     step: the count says only its number (its words stay for screen readers) and the Inbox's tray
+     icon goes; the spacing tightens; the count's number goes (the header's Tidy still says it);
+     at the very narrowest, the chip's own icon, the spacing at its tightest. French words are
+     longer: each step comes sooner there. (Each step leaves room for a count of two digits.) */
+  .long {
+    white-space: nowrap;
+  }
+  @container inbox (max-width: 410px) {
+    .inbox:not(.fr) .long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .inbox:not(.fr) .short {
+      display: inline;
+    }
+    .head {
+      --tray-shown: none;
+    }
+  }
+  @container inbox (max-width: 447px) {
+    .fr .long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .fr .short {
+      display: inline;
+    }
+    .fr .head {
+      --tray-shown: none;
+    }
+  }
+  @container inbox (max-width: 333px) {
+    .head {
+      --gap: 5px;
+      --pad: 0 6px;
+      --chip-pad: 0 6px 0 7px;
+      --chip-gap: 4px;
+      --split: 0 1px;
+      --opener-at: -2px;
+      --opener-pad: 0 4px 0 3px;
+      --words-gap: 5px;
+      --end-gap: 0px;
+      --tidy-pad: 0 8px;
+      --tidy-at: 4px;
+      --small: 26px;
+    }
+  }
+  @container inbox (max-width: 354px) {
+    .fr .head {
+      --gap: 5px;
+      --pad: 0 6px;
+      --chip-pad: 0 6px 0 7px;
+      --chip-gap: 4px;
+      --split: 0 1px;
+      --opener-at: -2px;
+      --opener-pad: 0 4px 0 3px;
+      --words-gap: 5px;
+      --end-gap: 0px;
+      --tidy-pad: 0 8px;
+      --tidy-at: 4px;
+      --small: 26px;
+    }
+  }
+  @container inbox (max-width: 299px) {
+    .head {
+      --count-shown: none;
+    }
+  }
+  @container inbox (max-width: 320px) {
+    .fr .head {
+      --count-shown: none;
+    }
+  }
+  /* (The spacing at its tightest first; the chip's icon only once even that leaves no room for
+     it, measured with Tidy showing: full audit F8, at Large notes a 380 px window kept it in
+     English, a docked 420 one in French. Without it, the chip's word sits a little further in; it
+     still stays highlighted while the tree is open, its arrow turned.) */
+  @container inbox (max-width: 275px) {
+    .head {
+      --gap: 3px;
+      --pad: 0 4px;
+      --split: 0 1px;
+      --opener-pad: 0 3px;
+      --tidy-pad: 0 6px;
+      --tidy-at: 3px;
+      --small: 24px;
+    }
+  }
+  @container inbox (max-width: 295px) {
+    .fr .head {
+      --gap: 3px;
+      --pad: 0 4px;
+      --split: 0 1px;
+      --opener-pad: 0 3px;
+      --tidy-pad: 0 6px;
+      --tidy-at: 3px;
+      --small: 24px;
+    }
+  }
+  @container inbox (max-width: 249px) {
+    .head {
+      --chip-icon: none;
+      --chip-pad: 0 5px 0 8px;
+    }
+  }
+  @container inbox (max-width: 270px) {
+    .fr .head {
+      --chip-icon: none;
+      --chip-pad: 0 5px 0 8px;
+    }
+  }
 
   /* ---- Its lines: two columns when there is room ---- */
   .body {
     padding: 0 var(--s2) 10px;
+  }
+  /* (Its share: the top that stays takes 55 % of the board at most, its head included; the
+     board's height and the notes' size come from App.svelte; `--held-by`: what the Now card's
+     room still takes of it while the board is held under it, lib/roomHold.) */
+  .body.capped {
+    --cap-pad-bottom: 10px;
+    max-height: max(120px, calc((var(--board-h, 600px) - var(--held-by, 0px)) * 0.55 / var(--zoom, 1) - 48px));
   }
   .group + .group {
     margin-top: var(--s2);

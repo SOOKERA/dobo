@@ -90,17 +90,21 @@
     font-size: 12px;
     min-height: 18px;
   }
+  /* "Changed from … · … background · …": up to two lines beside Reset in a narrow panel, then
+     cut (the whole line in the tooltip). */
   .what {
     color: var(--soft);
     min-width: 0;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   /* the resting line has no button beside it: let it wrap instead of cutting off */
   .what.wrap {
-    white-space: normal;
-    line-height: 1.45;
+    display: block;
     text-wrap: pretty;
   }
   .what b {

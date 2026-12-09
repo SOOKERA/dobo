@@ -20,6 +20,7 @@ The whole board works from the keyboard, and most things have a gesture too. The
 | @ and a name | Send the line to a board, while the space has boards (↑ / ↓ choose, Space completes) |
 | Ctrl+F · / | Search (Ctrl+F is changeable; in Settings, it searches the settings; / does nothing in Tidy, the Archive, the picture viewer and New note, where Ctrl+F closes them first) |
 | Ctrl+Shift+B | The tree of boards and folders (again: close it) |
+| Ctrl+Shift+A | The Calendar (again: close it) |
 | Ctrl+Shift+S | Style (again: close it) |
 | Ctrl+Shift+P · Ctrl+, | Settings (again: close them) |
 | F1 | The ? menu: the tour, keys, Archive, What’s new, Help (again: Settings › Help) |
@@ -33,7 +34,7 @@ The whole board works from the keyboard, and most things have a gesture too. The
 
 | Keys | What it does |
 |---|---|
-| Down (in the empty entry line) | Step onto the board |
+| Down (in the empty entry line) | Step onto the board (while the Calendar is open: into it, onto the day picked) |
 | Up / Down | Move between lines (the Inbox strip is a stop too); past a note's last line, the note right below it |
 | Left / Right | Move to the note in the next column, level with the line |
 | Enter (on the Inbox strip) | Open or fold it |
@@ -64,7 +65,7 @@ Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, fr
 
 | Keys | What it does |
 |---|---|
-| Up / Down · Home / End | Move through the tree |
+| Up / Down · Home / End | Move through the tree (Up or Home on the first row: up to **Calendar**) |
 | Right / Left | Unfold or fold a folder, or go to its first row / back to its folder |
 | Enter · Space | Open the board or folder |
 | F2 | Rename it |
@@ -75,6 +76,25 @@ Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, fr
 
 See [Boards and folders](boards-and-folders.md).
 
+## The Calendar
+
+| Keys | What it does |
+|---|---|
+| Left / Right | A day before or after (from the line or day you're on) |
+| Page Up / Page Down | A week before or after (in the Month: a month) |
+| T | Back to today |
+| 1 · 2 · 3 | Agenda · Week · Month (the keyboard follows, onto the day picked) |
+| Up / Down | Move between lines (from the strip down onto the day picked, and back up; in the Week's seven columns, within the day) |
+| Space | Tick the task |
+| Enter | Change its words |
+| Delete | Delete the line (**Ctrl+Z** brings it back) |
+| Shift+F10 · Menu key | Its menu, with **Show on its board** first |
+| Tab (on a late line) | Its **Today**, **Tomorrow** and **Pick a day…** |
+| Arrows · Home / End · Shift+Page Up / Page Down · Enter | In the Month's days: a day or a week, the week's first or last day, a year; in the grid, Enter opens the day in the Agenda |
+| Esc · Backspace · Alt+Left · mouse back | Back to the board (from a day opened from the Month: back to the Month) |
+
+The arrows and the line's keys work while the keyboard is in the Calendar; Page Up / Page Down, T and 1 · 2 · 3 work as long as you're not typing. See [Calendar](calendar.md).
+
 ## Elsewhere
 
 | Keys | What it does |
@@ -84,6 +104,7 @@ See [Boards and folders](boards-and-folders.md).
 | Left / Right (Shift), Home / End, Enter, Esc | Pick on today's hours: 15 minutes (an hour) earlier or later, first / last hour, set, close |
 | Up / Down, Page Up / Page Down, Home / End, digits, Left / Right, A / P, Enter | A time in Settings (My day, work hours, the tidy reminder, dark mode by hours): one more or less, 3 hours or 10 minutes, the first or last, type it ("930" is 09:30), between hours, minutes and AM/PM, AM or PM, save now (it also saves when you stop or leave it) |
 | Up / Down, Page Up / Page Down, Home / End, digits, Left / Right, Enter | A repeat's **Last day** (task menu › Repeat › Ends › On a date): one more or less, a week, a quarter or 5 years, the first or last, type it ("19", "3" for March, "2027"), between day, month and year, save now (it also saves when you stop or leave it) |
+| Arrows, Home / End, Page Up / Page Down, Enter, Esc | The Calendar's **When** card (a line dropped on a day, **Pick a day…**, **+ Add** with no time): as a task's calendar below; Enter on the day picked or in the time: **Set**; Esc: nothing changes |
 | Arrows, Home / End, Page Up / Page Down, Enter or Space, Esc | A task's calendar (task menu › its time beside **When**): day to day (on into the month before or after), the week's Monday or Sunday, the month before or after (with Shift, the year), pick the day (Enter again, or Enter in the time: **Set**); close |
 | Page Up / Page Down, arrows, Home / End, Esc | A repeating task's **History**: the month (or the year) before or after; in a year of weeks or months, square to square (on into the year before or after at either end), the first or last square of its row; close |
 | → or Enter, ←, Esc | Quick tour: next, back, close |
@@ -113,7 +134,11 @@ See [Boards and folders](boards-and-folders.md).
 | Drag a task onto the strip just under the Inbox | Open today's hours there; drop it on one to give it that time, or hold over Tomorrow for tomorrow's hours |
 | Drag a note's title bar | Move the note in its column |
 | Drag a note onto a board in the tree, or onto the path's first part | Move it to that board (or to the main board) |
-| Hold a carried note over the Boards button | Open the tree, to drop it on a board in one move |
+| Hold a carried note over a Boards button | Open the tree, to drop it on a board in one move |
+| Click the word Next (under the entry line) | Open the Calendar |
+| Click a line in the Calendar | Change its words (right-click: its menu, with **Show on its board** first) |
+| Click a day's number in the Month's grid, or its empty space | Open that day in the Agenda (**‹ Back** returns to the Month) |
+| Drag a line onto a day of the Calendar (from the Calendar or the Inbox strip) | Its When card opens there, its time ready; nothing changes until Set |
 | Drag a board or folder in the tree | Reorder it, or drop it on a folder to put it inside |
 | Double-click a board or folder | Rename it |
 | Right-click a board or folder | Its menu |

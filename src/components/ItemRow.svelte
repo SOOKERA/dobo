@@ -28,8 +28,22 @@
   import { cap, t } from "../lib/i18n.svelte";
   import { rightClick, takeMenu, type Point } from "../lib/rightclick.svelte";
   import { untrack } from "svelte";
+  import { Changing, easeOut } from "../lib/changing.svelte";
+  import { framed, lineTextId, rowNumber, wordId } from "../lib/wordLabels";
+  import { isOff } from "../lib/shield";
+  import { holdCorner } from "../lib/cornerAside.svelte";
 
-  let { item, nested = false, tint = false }: { item: Item; nested?: boolean; tint?: boolean } = $props();
+  // (`lined`, `steps`, `doneLast`: given by its note (NoteCard), which knows its paper, its lines'
+  // steps and its order, so a write elsewhere on the board never wakes this row; read from the
+  // store when not given, as in the Inbox strip. App audit speed M12.)
+  let {
+    item,
+    nested = false,
+    tint = false,
+    lined: linedIn = undefined,
+    steps: stepsIn = undefined,
+    doneLast: doneLastIn = undefined,
+  }: { item: Item; nested?: boolean; tint?: boolean; lined?: boolean; steps?: Item[]; doneLast?: boolean } = $props();
 
   let editing = $state(false);
   let draft = $state("");
@@ -58,6 +72,10 @@
     setTimeout(() => (swapDir = 0));
   }
   let rowEl = $state<HTMLElement>();
+  // (Its menu or a card open: the note sizes at the board's corner step aside, lib/cornerAside.)
+  $effect(() => {
+    if (menuOpen || cardOpen != null) return holdCorner(rowEl);
+  });
   let addingStep = $state(false);
   let stepDraft = $state("");
   let inputEl = $state<HTMLInputElement>();
@@ -65,8 +83,10 @@
 
   // (The Inbox strip has no paper of its own, whatever its note once had.)
   let lined = $derived.by(() => {
+    if (linedIn !== undefined) return linedIn;
     if (store.inboxIds.has(item.note_id)) return false;
-    const p = store.notes.find((n) => n.id === item.note_id)?.paper;
+    // (Its own note's cell: a write to another note never wakes it. Last smoothness round, store.)
+    const p = store.noteById(item.note_id)?.paper;
     return p === "ruled" || p === "grid";
   });
   let focused = $derived(store.focus?.item === item.id);
@@ -87,14 +107,14 @@
   // (The same steps give the same list: a line whose steps didn't change isn't redrawn.)
   let stepsWere: Item[] | null = null;
   // (Its steps follow its note: done ones after the others only when the note asks for it.)
-  let stepsLast = $derived(!nested && store.doneLastIds.has(item.note_id));
+  let stepsLast = $derived(!nested && (doneLastIn ?? store.doneLastIds.has(item.note_id)));
   let lastWas = false;
   let stepsList: Item[] = NO_ITEMS;
   // (A step just ticked keeps its place a moment, then glides to the end: lib/doneHold.)
   const hold = new DoneHold();
   $effect(() => () => hold.stop());
   let steps = $derived.by(() => {
-    const s = nested ? NO_ITEMS : (store.stepsOf.get(item.id) ?? NO_ITEMS);
+    const s = nested ? NO_ITEMS : (stepsIn ?? store.stepsOf.get(item.id) ?? NO_ITEMS);
     const last = stepsLast;
     if (s === stepsWere && last === lastWas && !last) return stepsList;
     stepsWere = s;
@@ -118,6 +138,22 @@
   let ringing = $derived(item.done_at == null && (item.ring_state === "ringing" || item.ring_state === "check" || item.ring_state === "early"));
   let dropHere = $derived(itemDrag.target?.kind === "task" && itemDrag.target.id === item.id);
   let carried = $derived(itemDrag.item?.id === item.id || itemDrag.away.includes(item.id));
+  // (Its box, words and count ease their colours only while they change: ticked, every step
+  // done. A look change eases no row's colours. lib/changing.svelte.ts, smooth round S4.)
+  const changing = new Changing(() => `${item.done_at != null} ${allSteps}`);
+
+  // Its words are said once for the whole app (components/WordLabels.svelte): the box, its ⋯ and
+  // their tooltips point at them and at the line's own words (`textId`), so a language switch
+  // rewrites a few dozen words, not five on every row of the board. Smooth round, S6 a.
+  // (Its own number in it: a line shown twice for a moment never gives two elements one id.
+  // Breakage fix round, board L3.)
+  const rowN = rowNumber();
+  let textId = $derived(lineTextId(item.id, rowN));
+  /** "Drop to make it a step": written once a line has been held over it (kept for its way out). */
+  let dropSeen = $state(false);
+  $effect(() => {
+    if (dropHere) dropSeen = true;
+  });
 
   function focusSelect(el: HTMLInputElement) {
     el.focus();
@@ -158,8 +194,9 @@
       // First Esc turns down the offered time; the next one ends the edit (keeping the text).
       if (found && !auto) ignored = found.phrase;
       else end(true, false);
-    } else if (e.key === "Backspace" && t.selectionStart === 0 && t.selectionEnd === 0) {
-      // Backspace at the start of the line: it becomes an idea.
+    } else if (e.key === "Backspace" && !nested && t.selectionStart === 0 && t.selectionEnd === 0) {
+      // Backspace at the start of the line: it becomes an idea (a line of its own only: a step
+      // stays a step, as the board's Backspace has it; app audit board M1).
       e.preventDefault();
       const text = draft.trim() || item.text;
       editing = false;
@@ -183,7 +220,7 @@
   $effect(() => {
     if (rightClick.ask?.kind !== "line" || rightClick.ask.id !== item.id) return;
     untrack(() => {
-      if (!rowEl || rowEl.closest("[inert]:not([data-cover])")) return;
+      if (!rowEl || isOff(rowEl)) return;
       const got = takeMenu("line", item.id);
       if (!got) return;
       menuAt = got.at;
@@ -191,6 +228,19 @@
       menuOpen = true;
     });
   });
+
+  // The time offered under the field, and the steps' ring round the box: on the page (their way
+  // out included), said by a class on the row and the box. `:has()` rules for them looked into
+  // every row of the board on each of its restyles (app audit fix round, speed).
+  let offered = $state(false);
+  let traced = $state(false);
+  /** While this element is on the page, `on` is true. */
+  function present(_node: Element, on: (v: boolean) => void) {
+    on(true);
+    return { destroy: () => on(false) };
+  }
+  const setOffered = (v: boolean) => (offered = v);
+  const setTraced = (v: boolean) => (traced = v);
 
   function press(e: PointerEvent) {
     if (editing) return;
@@ -206,16 +256,19 @@
     class:menu-open={menuOpen || cardOpen != null}
     class:focused
     class:tint
+    class:editing
+    class:offered
+    class:changing={changing.on}
     data-drop-item={item.id}
     data-drop-kind="task"
-    data-drop-label={t("Drop to make it a step")}
+    data-drop-label={dropHere || dropSeen ? t("Drop to make it a step") : null}
     data-line={item.id}
     bind:this={rowEl}
   >
-    <button class="box" class:small={nested} class:all={allSteps && item.done_at == null} aria-label={item.done_at == null ? t("Mark “{name}” done", { name: item.text }) : t("Mark “{name}” not done", { name: item.text })} data-tip={item.done_at == null ? t("Done") : t("Not done")} data-tip-keys="Space" onclick={() => store.toggleDone(item)}>
+    <button class="box" class:small={nested} class:traced class:all={allSteps && item.done_at == null} role="checkbox" aria-checked={item.done_at != null} aria-labelledby={textId} data-tip-key={item.done_at == null ? "Done" : "Not done"} data-tip-keys="Space" onclick={() => store.toggleDone(item)} onpointerleave={easeOut}>
       {#if item.done_at != null}<Icon name="check" size={nested ? 9 : 10} stroke={3.4} />{/if}
       <!-- Its steps' progress: a thin ring round the box (gone once the task is ticked). -->
-      {#if steps.length && item.done_at == null}<span class="trace" class:lined transition:fadeQuick={{ duration: 200 }}><StepTrace done={stepsDone} total={steps.length} size={lined ? 22 : 24} radius={lined ? 7 : 8} stroke={1.25} /></span>{/if}
+      {#if steps.length && item.done_at == null}<span class="trace" class:lined transition:fadeQuick={{ duration: 200 }} use:present={setTraced}><StepTrace done={stepsDone} total={steps.length} size={lined ? 22 : 24} radius={lined ? 7 : 8} stroke={1.25} /></span>{/if}
     </button>
     {#if editing}
       <div class="edit">
@@ -227,7 +280,8 @@
           bind:this={inputEl}
           bind:value={draft}
           use:focusSelect
-          aria-label={t("Edit")}
+          id={textId}
+          aria-labelledby={wordId("Edit")}
           onkeydown={editKey}
           oninput={syncMirror}
           onscroll={syncMirror}
@@ -240,8 +294,9 @@
         <button
           class="offer"
           transition:fold={{ y: -3, duration: 240 }}
+          use:present={setOffered}
           class:auto
-          data-tip={auto ? t("Will remind you (Settings › Notes › Dates)") : t("Add the reminder (Esc leaves it)")} data-tip-keys={auto ? null : "Enter"}
+          data-tip-key={auto ? "Will remind you (Settings › Notes › Dates)" : "Add the reminder (Esc leaves it)"} data-tip-keys={auto ? null : "Enter"}
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => end(true, true)}
         >
@@ -250,7 +305,7 @@
       {/if}
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class="text" ondblclick={start} onpointerdown={press}>{item.text}</span>
+      <span class="text" id={textId} ondblclick={start} onpointerdown={press}>{item.text}</span>
     {/if}
     {#if steps.length}
       <span class="count" class:all={allSteps} transition:widen={{ gap: 10 }} data-tip={stepsLabel}
@@ -277,7 +332,7 @@
       </span>
     {/if}
     <span class="acts">
-      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip={t("Time, repeat, reminder, steps…")} aria-label={t("Menu for “{name}”", { name: item.text })} aria-expanded={menuOpen} onclick={() => (cardOpen ? (cardOpen = null) : ((menuAt = null), (menuOpen = !menuOpen)))}
+      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip-key="Time, repeat, reminder, steps…" aria-labelledby={framed("Menu for “{name}”", textId)} aria-expanded={menuOpen} onclick={() => (cardOpen ? (cardOpen = null) : ((menuAt = null), (menuOpen = !menuOpen)))}
         ><Icon name="more" size={15} /></button
       >
     </span>
@@ -309,7 +364,7 @@
         <div class="thumbs">
           {#each pics as p, i (p.id)}
             {@const src = store.thumbSrc(p)}
-            <button class="thumb" in:blip aria-label={t("Open picture")} ondblclick={() => openViewer(pics, i)} onclick={() => openViewer(pics, i)}>
+            <button class="thumb" in:blip aria-labelledby={wordId("Open picture")} data-tip-key="Open picture" ondblclick={() => openViewer(pics, i)} onclick={() => openViewer(pics, i)}>
               {#if src === NOT_OURS}
                 <span class="pic-ph"><Icon name="image" size={16} stroke={1.7} /></span>
               {:else}
@@ -325,7 +380,7 @@
   {#if steps.length || addingStep}
     <ul class="steps" bind:this={stepsEl} transition:fold>
       {#each steps as s (s.id)}
-        <ItemRow item={s} nested {tint} />
+        <ItemRow item={s} nested {tint} {lined} />
       {/each}
       {#if addingStep}
         <li class="add-step" transition:fold={{ duration: 240 }}>
@@ -334,7 +389,7 @@
             bind:value={stepDraft}
             bind:this={stepInput}
             placeholder={t("A step, then Enter")}
-            aria-label={t("New step")}
+            aria-labelledby={wordId("New step")}
             onkeydown={(e) => {
               if (composing(e)) return;
               if (e.key === "Enter") {
@@ -389,7 +444,7 @@
   }
   .mirror {
     position: absolute;
-    left: -6px;
+    left: -7px;
     right: 0;
     top: -2px;
     height: 24px;
@@ -413,7 +468,7 @@
     background: transparent;
   }
   /* The offer sits on its own line under the text, so the field keeps its width. */
-  .row:has(> .offer) {
+  .row.offered {
     flex-wrap: wrap;
     row-gap: 4px;
   }
@@ -463,6 +518,14 @@
   .row:hover,
   .row.menu-open {
     background: var(--hover);
+  }
+  /* (Its menu open: the time gives way to the ⋯ rather than show cut under it; the menu's own head
+     says it whole, just below. Nothing moves. App audit time L6.) */
+  .pill {
+    transition: opacity 0.15s var(--ease-out);
+  }
+  .row.menu-open > .pill {
+    opacity: 0;
   }
   .row.drop {
     background: var(--hover);
@@ -520,7 +583,14 @@
     display: grid;
     place-items: center;
     cursor: pointer;
-    transition: background-color 0.18s, border-color 0.18s, transform 0.18s var(--ease-out);
+    /* Its colours ease while it is pointed at (in and out, the pointer still on its row) or ticked
+       (`--box-ease`, below), never on a look change: that changes every row's colours at once, and
+       easing them all worked the whole board's styles out again on every frame of it. Smooth
+       round, S4. */
+    transition:
+      transform 0.18s var(--ease-out),
+      background-color var(--box-ease, 0s),
+      border-color var(--box-ease, 0s);
   }
   /* The steps' ring sits 4 px out from the box, on its middle (measured from the middle, so a
      border drawn thinner on some screens doesn't pull it off centre; a whole number of pixels
@@ -544,7 +614,7 @@
     margin: -11px;
   }
   /* The keyboard's ring goes round the steps' ring, not over it. */
-  .box:has(> .trace):focus-visible {
+  .box.traced:focus-visible {
     outline-offset: 6px;
   }
   /* Every step done: the ring has closed round the box, in full ink, and so has the box's own
@@ -575,6 +645,8 @@
     overflow-wrap: anywhere;
     cursor: grab;
     user-select: none;
+  }
+  .row.changing > .text {
     transition: color 0.2s;
   }
   .nested .text {
@@ -596,6 +668,8 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .row.changing > .count {
     transition: color 0.2s;
   }
   .count.all {
@@ -632,11 +706,12 @@
     color: #fff;
     font-weight: 600;
   }
+  /* (Its words exactly where the line's were: back by its padding and its border, 7 px.) */
   .line-input {
     flex: 1;
     min-width: 0;
     height: 24px;
-    margin: -2px 0 -2px -6px;
+    margin: -2px 0 -2px -7px;
     padding: 0 6px;
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
@@ -654,9 +729,26 @@
     gap: 2px;
     padding-left: var(--s4);
     background: linear-gradient(to right, transparent, var(--card) 14px);
-    opacity: 0;
-    pointer-events: none;
+    opacity: var(--row-acts, 0);
+    pointer-events: var(--row-acts-pe, none);
     transition: opacity 0.12s;
+  }
+  /* The pointer over the row shows its ⋯ and eases its box's colours through values the row
+     hands down, not `.row:hover .acts` / `.row:hover > .box`: a `:hover` rule's parts are looked
+     for in everything the pointer comes into or leaves, every ⋯ and box of a note on entering it
+     (with the other such rules, ~680 elements of a big note on each press). Smooth round, S13. */
+  .row:hover {
+    --row-acts: 1;
+    --row-acts-pe: auto;
+    --box-ease: 0.18s;
+  }
+  .row.changing {
+    --box-ease: 0.18s;
+  }
+  /* (The pointer just gone from the box, its row too in the same move: its ink eases back as it
+     came. lib/changing.svelte.ts `easeOut`; breakage fix round, board L1.) */
+  .box:global([data-ease-out]) {
+    --box-ease: 0.18s;
   }
   .tint .acts {
     background: linear-gradient(to right, transparent, var(--tint) 14px);
@@ -664,7 +756,6 @@
   .nested .acts {
     top: 1px;
   }
-  .row:hover .acts,
   .row.menu-open .acts,
   .acts:focus-within {
     opacity: 1;
@@ -673,6 +764,13 @@
   /* (A line held over it: its time stays in sight, not its ⋯.) */
   .row.drop .acts {
     opacity: 0;
+  }
+  /* (Being edited: the field has the whole row, the end of what is typed never under the ⋯ and
+     its fade. App audit board M5. A class, not a `:has()`: that made every restyle of a big board
+     look into each row.) */
+  .row.editing > .acts {
+    opacity: 0;
+    pointer-events: none;
   }
   .act {
     width: 26px;
@@ -688,6 +786,14 @@
   .act:hover {
     background: var(--chip);
     color: var(--ink);
+  }
+  /* (A step under an idea: its ⋯ on the idea's tint, not a white tile on it; the card's white
+     once pointed at, as the idea's own buttons. App audit board L5.) */
+  .row.tint > .acts > .act {
+    background: transparent;
+  }
+  .row.tint > .acts > .act:hover {
+    background: var(--card);
   }
   .attach {
     display: flex;

@@ -27,12 +27,16 @@ describe("tooltip", () => {
     expect(placeTip({ left: 60, top: 0, width: 40, height: 10 }, tip, view, 8, 8, "left")).toEqual({ x: 8, y: 8, below: true });
   });
   it("a line's whole words only while it is cut short (data-tip-cut)", () => {
-    const line = (scrollWidth: number, clientWidth: number) => {
+    const line = (scrollWidth: number, clientWidth: number, scrollHeight = 17, clientHeight = 17) => {
       const attrs: Record<string, string> = { "data-tip": "Changed from Paper · Dark · your picture", "data-tip-cut": "" };
-      return { scrollWidth, clientWidth, textContent: "Changed from…", getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs } as unknown as Element;
+      return { scrollWidth, clientWidth, scrollHeight, clientHeight, textContent: "Changed from…", getAttribute: (k: string) => attrs[k] ?? null, hasAttribute: (k: string) => k in attrs } as unknown as Element;
     };
     expect(tipOf(line(300, 220))?.label).toBe("Changed from Paper · Dark · your picture");
     expect(tipOf(line(220, 220))).toBeNull();
+    // Two lines at most: cut past the second (a third line's height hidden), whole on two.
+    expect(tipOf(line(220, 220, 52, 35))?.label).toBe("Changed from Paper · Dark · your picture");
+    expect(tipOf(line(220, 220, 35, 35))).toBeNull();
+    expect(tipOf(line(220, 220, 36, 35))).toBeNull();
   });
   it("splits shortcuts into key chips, with alternatives", () => {
     expect(splitKeys("Ctrl+Shift+S")).toEqual([["Ctrl", "Shift", "S"]]);
@@ -40,5 +44,16 @@ describe("tooltip", () => {
     expect(splitKeys("Ctrl++|Ctrl+,")).toEqual([["Ctrl", "+"], ["Ctrl", ","]]);
     expect(splitKeys("")).toEqual([]);
     expect(splitKeys(null)).toEqual([]);
+  });
+});
+
+describe("a press that opened something (full audit F8, speed M10)", () => {
+  it("isn't tipped again: its control expanded, or more menus and dialogs open than at the press", async () => {
+    const { pressOpened } = await import("./tip");
+    expect(pressOpened(true, 0, 0)).toBe(true);
+    expect(pressOpened(false, 2, 1)).toBe(true);
+    expect(pressOpened(false, 1, 1)).toBe(false);
+    // (One closed by the press, none opened: tipped again.)
+    expect(pressOpened(false, 0, 1)).toBe(false);
   });
 });

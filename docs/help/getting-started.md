@@ -23,16 +23,17 @@ If some of your sticky notes mention a time ("demain 9h", "Monday 14h"), a card 
 
 A moment after the first launch, Dobo offers a tour, once: "New here? A one-minute tour." with **Take the tour**. It never starts by itself.
 
-Eight short steps, under a minute:
+Nine short steps, under a minute:
 
 1. **Dump it, from anywhere**: the quick dump bar.
 2. **It waits in the Inbox**: the strip at the top of the board.
 3. **Sort it into notes**: drag a line onto its note, or onto an empty spot for a new note, or let **Tidy** do it.
 4. **Give it a time**: write it as you type, and **!** for a deadline.
-5. **Or drag it onto the hours**: the hours ruler.
-6. **Or make it a step**: drop a line onto a bigger task.
-7. **Make it yours**: the **Style** button.
-8. **Help is always here**: the **?** at the board's corner.
+5. **See it on the calendar**: the **Calendar** button, with everything that has a time, day by day (see [Calendar](calendar.md)).
+6. **Or drag it onto the hours**: the hours ruler.
+7. **Or make it a step**: drop a line onto a bigger task.
+8. **Make it yours**: the **Style** button.
+9. **Help is always here**: the **?** at the board's corner.
 
 **→** or **Enter** goes on, **←** goes back, **Esc** or **×** closes, and **Skip** ends it. Nothing in the tour is kept: its sample line, "Call the bank", never rings and leaves nothing behind.
 

@@ -252,8 +252,29 @@ export function laterChoices(now: number, day: DaySettings): LaterChoice[] {
   out.push({ label: "Tomorrow morning", at: night ? startToday : at(addDays(now, 1), day.start) });
   let d = addDays(now, 1);
   while (d.getDay() !== 1) d = addDays(d, 1);
-  out.push({ label: "Next Monday", at: at(d, day.start) });
+  // (On a Sunday, Monday morning is already "Tomorrow morning": not offered twice. App-wide fix
+  // round, time L2.)
+  const monday = at(d, day.start);
+  if (!out.some((c) => c.at === monday)) out.push({ label: "Next Monday", at: monday });
   return out.sort((a, b) => a.at - b.at);
+}
+
+/** The words, English or French, that name a "Later…" choice whole. */
+const LATER_WORDS: [Key, string[]][] = [
+  ["This evening", ["this evening", "tonight", "ce soir"]],
+  ["Tomorrow morning", ["tomorrow morning", "demain matin"]],
+  ["Next Monday", ["next monday", "lundi prochain"]],
+];
+
+/** The time of the "Later…" choice the words typed in its Pick a time field name whole
+ * ("tomorrow morning", « demain matin », "this evening", « ce soir »), in either language: the
+ * field then never says another hour than the button above it (they follow My day). Null when
+ * they name none of the choices offered: the field reads them as any typed time. (Owner's call,
+ * last fix round, times M4.) */
+export function laterPick(typed: string, choices: readonly LaterChoice[]): number | null {
+  const w = typed.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "");
+  const label = LATER_WORDS.find(([, words]) => words.includes(w))?.[0];
+  return choices.find((c) => c.label === label)?.at ?? null;
 }
 
 /** When the day's look back comes: the end of work hours on a work day (the next morning, for

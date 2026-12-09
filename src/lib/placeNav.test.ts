@@ -3,7 +3,7 @@
 // Moving around boards and folders: the tree's rows and keys, Back and Forward, which way the
 // board slides, the breadcrumb folding, a reminder's plan, a folder's card words.
 import { describe, expect, it } from "vitest";
-import { boardWords, folderIcon, foldedCrumbs, holdsWords, pushWidth, ringPlan, scrollForPlace, slideWay, stepForward, stepTo, stepUp, treeKey, treeRows, typingAt, upFrom, type RingNow } from "./placeNav";
+import { boardWords, folderIcon, foldedCrumbs, holdsWords, pushWidth, ringPlan, scrollForPlace, slideWay, stepForward, stepTo, stepUp, treeHeadDrop, treeKey, treeRows, typingAt, upFrom, upToCalendar, type RingNow } from "./placeNav";
 import { i18n } from "./i18n.svelte";
 import type { Place, PlaceKind, Space } from "./types";
 
@@ -222,5 +222,32 @@ describe("the board's scroll when another place opens", () => {
     expect(scrollForPlace(6, null, 40)).toBe(0);
     expect(scrollForPlace(1, 6, 0)).toBeNull();
     expect(scrollForPlace(6, 6, 380)).toBeNull();
+  });
+});
+
+describe("the Calendar's row above the tree (full audit F8)", () => {
+  it("↑ or Home on the first row goes up to it, as ↓ comes down from it", () => {
+    expect(upToCalendar(0, "ArrowUp")).toBe(true);
+    expect(upToCalendar(0, "Home")).toBe(true);
+  });
+  it("from any other row they stay in the tree; other keys never leave it", () => {
+    expect(upToCalendar(2, "ArrowUp")).toBe(false);
+    expect(upToCalendar(3, "Home")).toBe(false);
+    expect(upToCalendar(0, "ArrowDown")).toBe(false);
+    expect(upToCalendar(-1, "ArrowUp")).toBe(false);
+  });
+});
+
+describe("the tree's head, level with the board's top row (App audit fix D)", () => {
+  it("on a main board, level with the Inbox strip's head; with a path bar, with its Back", () => {
+    // (Measured: the strip's head 7 px below the path bar's Back at the usual size.)
+    expect(treeHeadDrop(false, false, 1)).toBe(7);
+    expect(treeHeadDrop(true, false, 1)).toBe(0);
+    expect(treeHeadDrop(true, true, 1.25)).toBe(0);
+    // Under pins or tape the board's top is 8 px taller.
+    expect(treeHeadDrop(false, true, 1)).toBe(15);
+    // At the notes' size.
+    expect(treeHeadDrop(false, false, 1.25)).toBe(13);
+    expect(treeHeadDrop(false, false, 0.5)).toBe(0);
   });
 });

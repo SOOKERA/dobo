@@ -19,6 +19,7 @@
   import { look } from "../lib/look.svelte";
   import { pushLayer } from "../lib/layers";
   import { modal, takeFocus } from "../lib/modal";
+  import { isUnreachable, quietOut } from "../lib/shield";
   import { tick } from "svelte";
   import { noteTitle } from "../lib/names";
   import { APP_NAME } from "../lib/app";
@@ -135,7 +136,7 @@
   async function nextCard(i: number) {
     await tick();
     const a = document.activeElement;
-    if (a && a !== document.body && !a.closest("[inert]") && sheetEl?.contains(a) && a !== sheetEl) return;
+    if (a && a !== document.body && !isUnreachable(a) && sheetEl?.contains(a) && a !== sheetEl) return;
     const cards = [...(sheetEl?.querySelectorAll<HTMLElement>(".list > article") ?? [])].filter((c) => !c.inert);
     const to = cards[Math.min(i, cards.length - 1)]?.querySelector<HTMLElement>(".foot .strong");
     (to ?? sheetEl)?.focus({ preventScroll: true });
@@ -167,7 +168,7 @@
 </script>
 
 <!-- (Focused when it opens, so the keyboard is in it: Backspace / Alt+Left go back from here.) -->
-<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Archive")} tabindex="-1" bind:this={sheetEl} transition:sheet|global use:modal={{ initial: "self" }}>
+<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Archive")} tabindex="-1" bind:this={sheetEl} transition:sheet|global use:quietOut use:modal={{ initial: "self" }}>
   <div class="top" data-drag-area={store.win.mode === "floating" || undefined}>
     <ViewHeader {crumbs} big={24} sub={notes.length ? t("{n} notes", { n: notes.length }) : ""} {onBack} {onClose} />
   </div>
@@ -220,7 +221,7 @@
         </div>
         <div class="meta">
           <span>{meta(n)}</span>
-          <span class="space">{#if whereOf(n).length > 1}<PathText parts={whereOf(n)} />{:else}{whereOf(n)[0]}{/if}</span>
+          <span class="space"><PathText parts={whereOf(n)} /></span>
         </div>
         {#if p.tasks.length || p.ideas.length}
           <div class="lines" aria-hidden="true">
@@ -437,19 +438,22 @@
     font-size: var(--t-sm);
     color: var(--muted);
   }
+  /* The counts (short): whole beside the path; they give way only when the path has folded to
+     its last few letters (5.5em kept for it: "… › Website" shortened, never gone). App audit
+     fixes, board-places M1: a fixed half of the line cut them beside a one-word space. */
   .meta > span:first-child {
-    flex: 1 1 0;
+    flex: none;
     min-width: 0;
+    max-width: calc(100% - var(--s2) - 5.5em);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Its space, or its board's path: whole when it fits, else its folders give way first; the
-     counts before it keep at least a third of the line. */
+  /* Its space, or its board's path: all the rest of the line, whole when it fits, else its
+     folders give way first, then its last part (with its own "…"). */
   .space {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 62%;
     display: flex;
   }
   .lines {

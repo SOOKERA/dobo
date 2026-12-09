@@ -13,11 +13,18 @@
   // path ("Style › Themes › Edit theme": earlier levels quieter and clickable, the current one
   // strongest), anything the view adds, and × (Close · Esc: straight back to the board).
   // Long paths fold their middle levels into "…" when the row is too narrow; the current page
-  // always stays whole.
+  // stays whole. When even "Settings › Work hours" can't fit whole, the earlier levels go (‹ Back
+  // already says where it leads), and a current page too long for the row on its own (a version
+  // in What's new's title) takes a step smaller before it is ever cut: each only when it makes
+  // the current page whole. The Viewer keeps its first level, the note, whole before the
+  // picture's own name (`keepFirst`); a view whose current page follows the scroll (Settings'
+  // sections: `steady`) takes one shape per width, from the widest of them, so the head holds
+  // still while you scroll.
   import type { Snippet } from "svelte";
   import Icon from "./Icon.svelte";
   import { crumbIn, crumbOut, fadeQuick } from "../lib/motion";
   import { t } from "../lib/i18n.svelte";
+  import { pathFit, TIGHT_STEP } from "../lib/crumbFit";
 
   let {
     crumbs,
@@ -26,27 +33,59 @@
     sub = "",
     big = 22,
     fit = false,
+    keepFirst = false,
+    steady = [],
     children,
-  }: { crumbs: Crumb[]; onBack: () => void; onClose: () => void; sub?: string; big?: number; fit?: boolean; children?: Snippet } = $props();
+  }: {
+    crumbs: Crumb[];
+    onBack: () => void;
+    onClose: () => void;
+    sub?: string;
+    big?: number;
+    fit?: boolean;
+    /** The first level carries the meaning (the Viewer's note): it never goes; the path only folds. */
+    keepFirst?: boolean;
+    /** Every name the current page takes in turn as the view scrolls (Settings' sections). */
+    steady?: string[];
+    children?: Snippet;
+  } = $props();
 
   let box = $state<HTMLElement>();
   let measure = $state<HTMLElement>();
+  let steadyEl = $state<HTMLElement>();
   let fold = $state(false);
+  let alone = $state(false);
+  let tight = $state(false);
 
-  // Fold the middle levels when the whole path doesn't fit (measured on an invisible copy).
+  // Fold the middle levels when the whole path doesn't fit (measured on an invisible copy); then,
+  // in a narrow row, the current page alone, a step smaller if it still doesn't fit.
+  // (Measured when the observer first gives the sizes, after the frame's own layout, still before
+  // it is painted: never a layout read in the middle of a view being made, which laid the whole
+  // view out at once, its sections out of sight too. Smooth round S12.)
   $effect(() => {
     if (!box || !measure) return;
     const b = box;
     const m = measure;
-    const check = () => (fold = crumbs.length > 2 && m.scrollWidth > b.clientWidth + 1);
-    check();
+    // (What the measure depends on besides the sizes: a change measures again.)
+    const opts = { big, fit: fit || keepFirst };
+    const check = () => {
+      const parts = [...m.querySelectorAll<HTMLElement>(".crumb:not(.dots)")].map((e) => e.offsetWidth);
+      const width = (sel: string) => m.querySelector<HTMLElement>(sel)?.offsetWidth ?? 0;
+      // (A page that follows the scroll: each of its names, so the shape holds while you scroll.)
+      const names = steadyEl ? [...steadyEl.children].map((e) => (e as HTMLElement).offsetWidth) : [];
+      // (The first level's cell keeps 2.6em of the row's own size, more than a short name takes.)
+      const floor = 2.6 * parseFloat(getComputedStyle(b).fontSize);
+      ({ fold, alone, tight } = pathFit({ room: b.clientWidth, whole: m.scrollWidth, parts, sep: width(".sep"), dots: width(".dots"), gap: 6, floor, steady: names, ...opts }));
+    };
     const ro = new ResizeObserver(check);
     ro.observe(b);
     ro.observe(m);
+    if (steadyEl) ro.observe(steadyEl);
     return () => ro.disconnect();
   });
 
   let shown = $derived.by<(Crumb & { more?: string })[]>(() => {
+    if (alone) return crumbs.slice(-1);
     if (!fold || crumbs.length <= 2) return crumbs;
     const mid = crumbs.slice(1, -1);
     // "…" jumps one level up (to the parent of where you are), like Back.
@@ -54,9 +93,9 @@
   });
 </script>
 
-<div class="vh" style:--big="{big}px">
+<div class="vh" style:--big="{tight ? big - TIGHT_STEP : big}px">
   <button class="icon back" aria-label={t("Back")} data-tip={t("Back")} data-tip-keys="Alt+Left|Backspace|Mouse back" onclick={onBack}><Icon name="chev-left" size={18} stroke={2} /></button>
-  <div class="where" class:fit>
+  <div class="where" class:fit class:keep={keepFirst}>
     <nav class="path" aria-label={t("You are here")} bind:this={box}>
       {#each shown as c, i (i)}
         {@const last = i === shown.length - 1}
@@ -76,11 +115,17 @@
       {/each}
     </nav>
     <!-- The whole path, unseen, to know whether it fits. -->
-    <span class="path measure" aria-hidden="true" bind:this={measure}>
+    <span class="path measure" aria-hidden="true" style:--big="{big}px" bind:this={measure}>
       {#each crumbs as c, i (i)}
         {#if i}<span class="sep">›</span>{/if}<span class="crumb" class:now={i === crumbs.length - 1}>{c.label}</span>
       {/each}
+      <span class="crumb dots">…</span>
     </span>
+    {#if steady.length}
+      <span class="steady measure" aria-hidden="true" style:--big="{big}px" bind:this={steadyEl}>
+        {#each steady as s, i (i)}<span class="crumb now">{s}</span>{/each}
+      </span>
+    {/if}
     {#if sub}<span class="sub-swap" transition:fadeQuick>{#key sub}<small class="sub" in:crumbIn out:crumbOut>{sub}</small>{/key}</span>{/if}
   </div>
   {#if children}{@render children()}{/if}
@@ -134,6 +179,11 @@
     min-width: 0;
     white-space: nowrap;
   }
+  .measure .dots {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
   .measure {
     position: absolute;
     left: 0;
@@ -141,6 +191,15 @@
     visibility: hidden;
     pointer-events: none;
     width: max-content;
+  }
+  /* Each name on a line of its own, as wide as its words (and no height: nothing to scroll). */
+  .steady {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    height: 0;
+    overflow: hidden;
+    white-space: nowrap;
   }
   .cell {
     display: grid;
@@ -163,6 +222,15 @@
     flex: none;
   }
   .cell:first-child:not(.last) {
+    min-width: 2.6em;
+  }
+  /* The Viewer: the note's name (which note the picture is on) keeps its room; the picture's own
+     name, a file name that is mostly numbers, gives way first (never below 2.6em). */
+  .where.keep .cell:first-child:not(.last) {
+    flex-shrink: 1;
+  }
+  .where.keep .cell.last {
+    flex-shrink: 100000;
     min-width: 2.6em;
   }
   .crumb {

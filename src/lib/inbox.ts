@@ -26,7 +26,8 @@ export function inboxGroups(): InboxGroup[] {
       const top = mine.flatMap((n) => store.itemsByNote.get(n.id) ?? []).sort(bySort);
       return {
         space,
-        tasks: doneOrder(top.filter((i) => i.kind === "task"), mine.some((n) => n.done_last)),
+        // (Done last as the note is now: the strip's list of notes may hold an older copy.)
+        tasks: doneOrder(top.filter((i) => i.kind === "task"), mine.some((n) => store.doneLastIds.has(n.id))),
         ideas: top.filter((i) => i.kind === "idea"),
         pictures: mine.flatMap((n) => store.picturesByNote.get(n.id) ?? []),
       };

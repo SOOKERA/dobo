@@ -18,9 +18,20 @@
   import { fold, widen } from "../lib/motion";
   import type { Item } from "../lib/types";
   import { t } from "../lib/i18n.svelte";
+  import { Changing } from "../lib/changing.svelte";
+  import { framed, lineTextId, rowNumber, wordId } from "../lib/wordLabels";
 
-  // (`as`: "li" in a list of lines, as in the Inbox strip.)
-  let { item, lined = false, gap = 7, as = "div" }: { item: Item; lined?: boolean; gap?: number; as?: "div" | "li" } = $props();
+  // (`as`: "li" in a list of lines, as in the Inbox strip. `steps`, `doneLast`: given by its note,
+  // NoteCard, so a write elsewhere on the board never wakes this row; else read from the store.
+  // App audit speed M12.)
+  let {
+    item,
+    lined = false,
+    gap = 7,
+    as = "div",
+    steps: stepsIn = undefined,
+    doneLast = undefined,
+  }: { item: Item; lined?: boolean; gap?: number; as?: "div" | "li"; steps?: Item[]; doneLast?: boolean } = $props();
 
   let editing = $state(false);
   let draft = $state("");
@@ -28,7 +39,7 @@
   // (A step just ticked keeps its place a moment, then glides to the end: lib/doneHold.)
   const hold = new DoneHold();
   $effect(() => () => hold.stop());
-  let steps = $derived(hold.order(store.stepsOf.get(item.id) ?? NO_ITEMS, store.doneLastIds.has(item.note_id)));
+  let steps = $derived(hold.order(stepsIn ?? store.stepsOf.get(item.id) ?? NO_ITEMS, doneLast ?? store.doneLastIds.has(item.note_id)));
   let stepsEl = $state<HTMLUListElement>();
   glideOrder(
     () => stepsEl,
@@ -38,6 +49,16 @@
   let focused = $derived(store.focus?.item === item.id);
   let dropHere = $derived(itemDrag.target?.kind === "idea" && itemDrag.target.id === item.id);
   let carried = $derived(itemDrag.item?.id === item.id || itemDrag.away.includes(item.id));
+  let allSteps = $derived(steps.length > 0 && stepsDone === steps.length);
+  // (Its count eases its colour only as its last step is ticked or unticked, never on a look
+  // change: lib/changing.svelte.ts, smooth round S4.)
+  const changing = new Changing(() => allSteps);
+  // (Its buttons say their words through the app's one copy of them and its own words, `textId`:
+  // a language switch never rewrites every idea. Smooth round, S6 a.)
+  // (Its own number in it: a line shown twice for a moment never gives two elements one id.
+  // Breakage fix round, board L3.)
+  const rowN = rowNumber();
+  let textId = $derived(lineTextId(item.id, rowN));
 
   function focusSelect(el: HTMLInputElement) {
     el.focus();
@@ -55,13 +76,14 @@
 </script>
 
 <svelte:element this={as} class="idea-wrap" class:lined transition:fold={{ gap }} class:carried>
-  <div class="idea" class:drop={dropHere} class:focused data-drop-item={item.id} data-drop-kind="idea" data-drop-label={t("Drop to make it the first step")} data-line={item.id}>
+  <div class="idea" class:drop={dropHere} class:focused class:editing class:changing={changing.on} data-drop-item={item.id} data-drop-kind="idea" data-drop-label={dropHere ? t("Drop to make it the first step") : null} data-line={item.id}>
     {#if editing}
       <input
         class="line-input idea-input"
         bind:value={draft}
         use:focusSelect
-        aria-label={t("Edit idea")}
+        id={textId}
+        aria-labelledby={wordId("Edit idea")}
         onkeydown={(e) => {
           // (A key that finishes a composed character, a dead key's accent or an IME's word, isn't ours.)
           if (composing(e)) return;
@@ -83,19 +105,22 @@
       />
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class="idea-text" ondblclick={start} onpointerdown={(e) => itemDrag.press(e, item)}>{item.text}</span>
+      <span class="idea-text" id={textId} ondblclick={start} onpointerdown={(e) => itemDrag.press(e, item)}>{item.text}</span>
     {/if}
     <!-- Its steps' progress: an idea has no checkbox, so a small pie beside the count. -->
     {#if steps.length && !editing}
-      {@const all = stepsDone === steps.length}
+      {@const all = allSteps}
       {@const label = t("{a} of {n} steps done", { a: stepsDone, n: steps.length })}
       <span class="count" class:all transition:widen={{ gap: 10 }} data-tip={label}
         ><StepTrace shape="pie" size={12} stroke={1.25} done={stepsDone} total={steps.length} /><span aria-hidden="true">{stepsDone}/{steps.length}</span><span class="visually-hidden">{label}</span></span
       >
     {/if}
+    <!-- (Hidden while it is edited, by a class: the field has the whole row, the end of what is
+         typed never under the buttons, and they fade out and back in as the task row's do. App
+         audit board M5; fixes audit board-places L4.) -->
     <span class="acts">
-      <button class="make" aria-label={t("Make it a task: “{name}”", { name: item.text })} data-tip={t("Make it a task")} data-tip-keys="Backspace" onclick={() => store.flipKind(item)}>{t("Make it a task")}</button>
-      <button class="act" data-tip={t("Delete")} data-tip-keys="Delete" aria-label={t("Delete “{name}”", { name: item.text })} onclick={() => store.deleteItem(item)}><Icon name="trash" size={14} /></button>
+      <button class="make" aria-labelledby={framed("Make it a task: “{name}”", textId)} data-tip-key="Make it a task" data-tip-keys="Backspace" onclick={() => store.flipKind(item)}>{t("Make it a task")}</button>
+      <button class="act" data-tip-key="Delete" data-tip-keys="Delete" aria-labelledby={framed("Delete “{name}”", textId)} onclick={() => store.deleteItem(item)}><Icon name="trash" size={14} /></button>
     </span>
   </div>
   {#if item.link}<div class="idea-attach" data-menu-line={item.id} transition:fold use:snap={lined}><LinkCard link={item.link} /></div>{/if}
@@ -103,7 +128,7 @@
   {#if steps.length}
     <ul class="idea-steps" bind:this={stepsEl} transition:fold>
       {#each steps as s (s.id)}
-        <ItemRow item={s} nested tint />
+        <ItemRow item={s} nested tint {lined} />
       {/each}
     </ul>
   {/if}
@@ -159,6 +184,8 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     --trace: var(--idea-ink);
+  }
+  .idea.changing > .count {
     transition: color 0.2s;
   }
   .count.all {
@@ -176,11 +203,12 @@
     cursor: grab;
     user-select: none;
   }
+  /* (Its words exactly where the line's were: back by its padding and its border, 7 px.) */
   .line-input {
     flex: 1;
     min-width: 0;
     height: 24px;
-    margin: -2px 0 -2px -6px;
+    margin: -2px 0 -2px -7px;
     padding: 0 6px;
     border: 1px solid var(--line);
     border-radius: var(--r-sm);
@@ -190,10 +218,13 @@
     color: var(--ink);
     outline: 0;
   }
+  /* (Its words as the idea's own: the same size and ink, nothing jumps on a double-click. App
+     audit board L4.) */
   .idea-input {
     font-family: var(--serif);
     font-style: italic;
-    font-size: 16px;
+    font-size: 16.5px;
+    color: var(--idea-ink);
     height: 26px;
   }
   .acts {
@@ -204,14 +235,24 @@
     gap: 2px;
     padding-left: var(--s4);
     background: linear-gradient(to right, transparent, var(--tint) 14px);
-    opacity: 0;
-    pointer-events: none;
+    opacity: var(--idea-acts, 0);
+    pointer-events: var(--idea-acts-pe, none);
     transition: opacity 0.12s;
   }
-  .idea:hover .acts,
+  /* (Shown by values the idea hands down, not `.idea:hover .acts`: a `:hover` rule's parts are
+     looked for in everything the pointer comes into, every idea's buttons of a note on entering
+     it. Smooth round, S13.) */
+  .idea:hover {
+    --idea-acts: 1;
+    --idea-acts-pe: auto;
+  }
   .acts:focus-within {
     opacity: 1;
     pointer-events: auto;
+  }
+  .idea.editing .acts {
+    opacity: 0;
+    pointer-events: none;
   }
   .act {
     width: 26px;

@@ -11,6 +11,7 @@
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
   import { clockDate, formatDueLong } from "../lib/time";
+  import { repeatLabel } from "../lib/repeat";
   import type { Kind, Note } from "../lib/types";
   import { i18n, keysText, t } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
@@ -36,7 +37,7 @@
     const { p, to } = store.readCapture(text, "task", pinned, store.now);
     // (No words left once the time, the #note and the @board are read: Enter makes nothing, and
     // the reading says so rather than promise a place.)
-    if (!p.text) return { due: p.due, into: null, deadline: p.deadline && !!p.due, board: to };
+    if (!p.text) return { due: p.due, into: null, deadline: p.deadline && !!p.due, board: to, repeat: p.due ? p.repeat : null };
     let into: string;
     if (to) {
       // (@board: its note there, or a new note there.)
@@ -49,7 +50,7 @@
       const away = !!tagged && store.hasBoards && !store.inboxIds.has(tagged.id) && !inSight(tagged) && (store.view === "all" || tagged.space === store.view);
       into = tagged ? (away ? `${boardName(tagged.space, store.noteBoard(tagged))} › ${noteTitle(tagged)}` : noteTitle(tagged)) : t("New note “{name}”", { name: titleFromTag(p.tag) });
     } else into = noteTitle(store.notes.find((n) => n.id === store.target && !n.archived) ?? null);
-    return { due: p.due, into, deadline: p.deadline && !!p.due, board: to };
+    return { due: p.due, into, deadline: p.deadline && !!p.due, board: to, repeat: p.due ? p.repeat : null };
   });
 
   let targetNote = $derived(store.notes.find((n) => n.id === store.target && !n.archived) ?? null);
@@ -57,6 +58,37 @@
   // or the hint. Each one crossfades into the next.
   let mode = $derived(preview ? "preview" : targetNote ? "target" : "hint");
   let previewHint = $derived(preview?.into == null ? "" : preview?.deadline ? "deadline" : preview?.due ? "due" : "");
+  /** The field's placeholder, whole when it fits, else its short form ("Jot it down" /
+   * « À noter… »), never cut mid-word in a narrow window: measured against the field's width
+   * each time that changes (and with the language). App audit board L2. */
+  let pen: CanvasRenderingContext2D | null = null;
+  function fitPlaceholder(node: HTMLInputElement, words: [string, string]) {
+    let [whole, brief] = words;
+    const check = () => {
+      pen ??= document.createElement("canvas").getContext("2d");
+      if (!pen) return void (node.placeholder = whole);
+      const cs = getComputedStyle(node);
+      pen.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      // (Its text box: the field less its own padding, Chromium's 2 px each side. App audit
+      // fixes, board-places L3: "- 2" let the last letter touch the end at a few widths.)
+      const box = node.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      node.placeholder = pen.measureText(whole).width <= box ? whole : brief;
+    };
+    const room = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    room?.observe(node);
+    node.placeholder = whole;
+    // (New words, the language switched: measured a frame later, the page laid out by then, never
+    // in the middle of the switch writing every word, where the read laid the page out for it
+    // (~100 ms at a slow CPU). The words are faded out meanwhile. App audit words M7, fixer F.)
+    let soon = 0;
+    return {
+      update: (next: [string, string]) => {
+        [whole, brief] = next;
+        soon ||= requestAnimationFrame(() => ((soon = 0), node.isConnected && check()));
+      },
+      destroy: () => (room?.disconnect(), cancelAnimationFrame(soon)),
+    };
+  }
   /** The time's hint, whole when it fits beside the reading, else its short form ("Deadline: end
    * with !"); when even that doesn't fit, it goes whole onto the line that never shows (`.set`).
    * Tried whole first each time the room changes (the window, the reading's chips, the language). */
@@ -80,7 +112,7 @@
   let clock = $derived(clockDate(store.now));
   // For screen readers, what the line will do (its time, its note), once typing pauses and only
   // when that changes: not every key, never the clock.
-  let reading = $derived(preview ? [preview.due ? formatDueLong(preview.due.getTime(), store.now) : "", preview.into ?? t("Add some words")].filter(Boolean).join(" · ") : "");
+  let reading = $derived(preview ? [preview.due ? formatDueLong(preview.due.getTime(), store.now) : "", preview.repeat ? repeatLabel(preview.repeat) : "", preview.into ?? t("Add some words")].filter(Boolean).join(" · ") : "");
   let spoken = $state("");
   $effect(() => {
     const r = reading;
@@ -245,7 +277,7 @@
       type="text"
       autocomplete="off"
       spellcheck="true"
-      placeholder={t("Jot something down")}
+      use:fitPlaceholder={[t("Jot something down"), t("Jot it down")]}
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={listOpen}
@@ -305,7 +337,9 @@
           {#if mode === "preview" && preview}
             <span class="pair">
               {#if preview.due}
-                <span class="chip" transition:widen><Icon name={preview.deadline ? "hourglass" : "clock"} size={12} stroke={2.2} /><span class="label">{formatDueLong(preview.due.getTime(), store.now)}</span></span>
+                <!-- (A repeat read in it: its sign after the time, as on the line's own pill; its rule
+                     on hover. App audit board L9.) -->
+                <span class="chip" transition:widen data-tip={preview.repeat ? repeatLabel(preview.repeat) : null}><Icon name={preview.deadline ? "hourglass" : "clock"} size={12} stroke={2.2} /><span class="label">{formatDueLong(preview.due.getTime(), store.now)}</span>{#if preview.repeat}<Icon name="repeat" size={12} stroke={2.2} />{/if}</span>
               {/if}
               {#if preview.into != null}<span class="chip into"><span class="label">{preview.into}</span></span>{:else}<span class="hint">{t("Add some words")}</span>{/if}
             </span>
@@ -324,9 +358,9 @@
             <!-- The whole hint, or at narrow widths the same three examples alone (never cut, never wrapped). -->
             <!-- (Once there's a board besides the main ones, it names @board too.) -->
             {#if store.anyBoards}
-              <span class="hint"><span class="full">{t("Add a time like “3pm” or “tomorrow 9am”, and #note or @board to pick where it goes")}</span><span class="brief">{t("“3pm”, “tomorrow 9am”, #note, @board")}</span></span>
+              <span class="hint"><span class="full">{t("Add a time like “3pm” or “tomorrow 9am”, and #note or @board to pick where it goes")}</span><span class="brief">{t("“3pm”, “tomorrow 9am”, #note, @board")}</span><span class="tiny">{t("“3pm”, #note, @board")}</span></span>
             {:else}
-              <span class="hint"><span class="full">{t("Add a time like “3pm” or “tomorrow 9am”, and #note to pick where it goes")}</span><span class="brief">{t("“3pm”, “tomorrow 9am”, #note")}</span></span>
+              <span class="hint"><span class="full">{t("Add a time like “3pm” or “tomorrow 9am”, and #note to pick where it goes")}</span><span class="brief">{t("“3pm”, “tomorrow 9am”, #note")}</span><span class="tiny">{t("“3pm”, “tomorrow 9am”, #note")}</span></span>
             {/if}
           {/if}
         </span>
@@ -666,7 +700,8 @@
     grid-area: 1 / 1;
   }
   .clock .short,
-  .hint .brief {
+  .hint .brief,
+  .hint .tiny {
     display: none;
   }
   /* The whole hint needs about 620 px beside the date and a 12-hour time, with room to spare: below that, its three examples alone. */
@@ -675,6 +710,16 @@
       display: none;
     }
     .hint .brief {
+      display: inline;
+    }
+  }
+  /* (Narrower still, 380 floating or a narrow docked panel: two examples and the @board, never
+     cut. App audit board L2 / words L5.) */
+  @container shell (max-width: 390px) {
+    .hint .brief {
+      display: none;
+    }
+    .hint .tiny {
       display: inline;
     }
   }

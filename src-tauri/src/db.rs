@@ -726,8 +726,71 @@ pub type Saved = (Item, Option<Vec<Done>>, Vec<Item>);
 
 /// Like `update_item`; a repeating task ticked or unticked also changes its history (returned
 /// second) and its time (`finish_tick`, `after_unticked`).
+#[cfg(test)]
 pub fn update_item_full(conn: &Connection, it: &Item) -> Result<Saved> {
     update_item_at(conn, it, now_ms())
+}
+
+/// Saves what the person can change (`update_item`), saying whether a repeat keeps its own time of
+/// day (`keep_time`: one occurrence moved on its own, as a late one moved to today; its next ones
+/// stay at the repeat's time); a repeating task ticked or unticked also changes its history
+/// (returned second) and its time (`finish_tick`, `after_unticked`).
+pub fn update_item_keeping(conn: &Connection, it: &Item, keep_time: bool, back: Option<&RingBack>) -> Result<Saved> {
+    update_item_back(conn, it, now_ms(), keep_time, back)
+}
+
+/// The reminder clock's own fields of a line (`Item`'s), as an Undo gives them back (`RingBack`).
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct RingFields {
+    pub ring_state: String,
+    pub rings: i64,
+    pub last_ring_at: Option<i64>,
+    pub snooze_until: Option<i64>,
+    pub on_it_at: Option<i64>,
+    pub check_at: Option<i64>,
+}
+
+impl RingFields {
+    pub fn of(it: &Item) -> Self {
+        RingFields {
+            ring_state: it.ring_state.clone(),
+            rings: it.rings,
+            last_ring_at: it.last_ring_at,
+            snooze_until: it.snooze_until,
+            on_it_at: it.on_it_at,
+            check_at: it.check_at,
+        }
+    }
+}
+
+/// An Undo of a change to a line's time (its day, reminder, rhythm or kind) gives back the
+/// reminder's state as it was before the change (`to`) instead of starting it again: a reminder
+/// ringing before a move rang again at once after its Undo (a new notification and sound), as a
+/// new time does. Only while the line's state is still the one that change left (`from`: nothing
+/// rang at the new time since) and the line is open, before and after; otherwise it starts again
+/// as any new time does. (Last smoothness round, store; calendar audit side note.)
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RingBack {
+    pub from: RingFields,
+    pub to: RingFields,
+}
+
+/// The ring states a line can be in (`Item::ring_state`).
+const RING_STATES: [&str; 7] = ["", "early", "ringing", "check", "on_it", "snoozed", "passed"];
+
+fn ring_back_applies(back: &RingBack, old: &Item, it: &Item) -> bool {
+    old.done_at.is_none() && it.done_at.is_none() && back.from == RingFields::of(old) && RING_STATES.contains(&back.to.ring_state.as_str()) && back.to.rings >= 0
+}
+
+/// A line's reminder state given back (`RingBack`).
+fn put_ring(conn: &Connection, id: i64, r: &RingFields) -> Result<()> {
+    conn.execute(
+        "UPDATE items SET ring_state = ?2, rings = ?3, last_ring_at = ?4, snooze_until = ?5, on_it_at = ?6, check_at = ?7 WHERE id = ?1",
+        params![id, r.ring_state, r.rings, r.last_ring_at, r.snooze_until, r.on_it_at, r.check_at],
+    )
+    .map_err(err)?;
+    Ok(())
 }
 
 /// The reminder-clock state a "Not done" sets, at `now`:
@@ -791,26 +854,43 @@ pub fn after_done(conn: &Connection, task: &Item) -> Result<Vec<i64>> {
 
 /// A repeat's own time of day (`Repeat::at`): the time it is given, kept while the time stays the
 /// same (an occurrence moved by a clock change keeps the repeat's own), set from the time
-/// otherwise.
-fn repeat_with_time(it: &Item, old: &Item) -> Option<serde_json::Value> {
+/// otherwise. With `keep` (one occurrence moved on its own: a late one moved to today), kept
+/// whatever its time: the repeat's own, else the time of the occurrence before (a repeat made
+/// before it kept its own), never the one it was moved to.
+fn repeat_with_time(it: &Item, old: &Item, keep: bool) -> Option<serde_json::Value> {
     let mut rule = it.repeat.clone()?;
     let (Some(obj), Some(due)) = (rule.as_object_mut(), it.due_at) else { return Some(rule) };
-    let kept = if old.due_at == it.due_at {
-        obj.get("at").or_else(|| old.repeat.as_ref().and_then(|r| r.get("at"))).and_then(|v| v.as_str()).filter(|s| crate::repeat::parse_hhmm(s).is_some()).map(String::from)
+    let kept = if keep || old.due_at == it.due_at {
+        // (Each in turn, the first that is a real time: the rule's own, else the old rule's; one
+        // malformed never hides the other. The preview does the same, backend.ts `repeatWithTime`.)
+        [obj.get("at"), old.repeat.as_ref().and_then(|r| r.get("at"))].into_iter().flatten().filter_map(|v| v.as_str()).find(|s| crate::repeat::parse_hhmm(s).is_some()).map(String::from)
     } else {
         None
     };
-    obj.insert("at".into(), serde_json::json!(kept.unwrap_or_else(|| crate::clock::local_hhmm(due))));
+    let own = || if keep { old.due_at.map_or_else(|| crate::clock::local_hhmm(due), crate::clock::local_hhmm) } else { crate::clock::local_hhmm(due) };
+    obj.insert("at".into(), serde_json::json!(kept.unwrap_or_else(own)));
     Some(rule)
 }
 
 /// `update_item_full` at a given time.
+#[cfg(test)]
 pub fn update_item_at(conn: &Connection, it: &Item, now: i64) -> Result<Saved> {
+    update_item_with(conn, it, now, false)
+}
+
+/// `update_item_at`, a repeat keeping its own time of day or not (`update_item_keeping`).
+#[cfg(test)]
+pub fn update_item_with(conn: &Connection, it: &Item, now: i64, keep_time: bool) -> Result<Saved> {
+    update_item_back(conn, it, now, keep_time, None)
+}
+
+/// `update_item_with`, an Undo giving the reminder's state back (`RingBack`).
+pub fn update_item_back(conn: &Connection, it: &Item, now: i64, keep_time: bool, back: Option<&RingBack>) -> Result<Saved> {
     let old = get_item(conn, it.id)?;
     // (A stale copy's history may be stale too: the board is sent the line's.)
     let (it, stale) = not_stale(it, &old);
     let it = &it;
-    let it = &Item { repeat: repeat_with_time(it, &old), ..it.clone() };
+    let it = &Item { repeat: repeat_with_time(it, &old, keep_time), ..it.clone() };
     let it = &still_ticked(it, &old, now);
     let restart = old.due_at != it.due_at || old.done_at != it.done_at || old.alarm != it.alarm || old.rhythm != it.rhythm || old.kind != it.kind;
     // All or nothing (the line, its steps' note, a repeat's history and time).
@@ -836,7 +916,10 @@ pub fn update_item_at(conn: &Connection, it: &Item, now: i64) -> Result<Saved> {
     )
     .map_err(err)?;
     if restart {
-        reset_ring(conn, it.id)?;
+        match back.filter(|b| ring_back_applies(b, &old, it)) {
+            Some(b) => put_ring(conn, it.id, &b.to)?,
+            None => reset_ring(conn, it.id)?,
+        }
     }
     // Steps (and steps of steps) follow their task into another note, with their pictures.
     if old.note_id != it.note_id {
@@ -1916,6 +1999,66 @@ mod tests {
     }
 
     #[test]
+    fn a_late_occurrence_moved_on_its_own_keeps_the_repeats_time() {
+        let c = temp_db();
+        // Every day at 08:00, Sunday 13 December's still to do on Monday at 10:30: moved to
+        // today 11:00 (the Calendar's "Today", its hour gone), only this occurrence moves.
+        let sun = local(2026, 12, 13, 8, 0);
+        let it = repeating(&c, "Pills", sun, serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}}));
+        assert_eq!(it.repeat.as_ref().unwrap()["at"], "08:00");
+        let now = local(2026, 12, 14, 10, 30);
+        let eleven = local(2026, 12, 14, 11, 0);
+        let (moved, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), ..it.clone() }, now, true).unwrap();
+        assert_eq!(moved.due_at, Some(eleven));
+        assert_eq!(moved.repeat.as_ref().unwrap()["at"], "08:00");
+        // Done at 11:05: the next one is tomorrow at 08:00 again, never 11:00.
+        let done = tick(&c, &moved, local(2026, 12, 14, 11, 5));
+        assert_eq!(done.due_at, Some(local(2026, 12, 15, 8, 0)));
+        assert_eq!(done.repeat.as_ref().unwrap()["at"], "08:00");
+        // (Its own editor moving its time still moves them all: 11:00 from then on.)
+        let it2 = repeating(&c, "Walk", sun, serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}}));
+        let (all, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), ..it2 }, now, false).unwrap();
+        assert_eq!(all.repeat.as_ref().unwrap()["at"], "11:00");
+        // (A repeat made before it kept its own time: the time of the occurrence it was at.)
+        let it3 = repeating(&c, "Old", sun, serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}}));
+        c.execute("UPDATE items SET repeat = ?2 WHERE id = ?1", params![it3.id, r#"{"freq":"day","interval":1,"ends":{"kind":"never"}}"#]).unwrap();
+        let old = get_item(&c, it3.id).unwrap();
+        assert!(old.repeat.as_ref().unwrap().get("at").is_none());
+        let (kept, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), ..old }, now, true).unwrap();
+        assert_eq!(kept.repeat.as_ref().unwrap()["at"], "08:00");
+        // (A line that doesn't repeat: only its time, as always.)
+        let n = create_note(&c, "Plain", "work", "soft", "Sage").unwrap();
+        let plain = create_item(&c, new_item(n.id, "Call", Some(sun))).unwrap();
+        let (p, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), ..plain }, now, true).unwrap();
+        assert_eq!((p.due_at, p.repeat), (Some(eleven), None));
+    }
+
+    #[test]
+    fn a_malformed_time_in_the_rule_falls_back_to_the_old_rules_then_the_occurrences() {
+        let c = temp_db();
+        let sun = local(2026, 12, 13, 8, 0);
+        let now = local(2026, 12, 14, 10, 30);
+        let eleven = local(2026, 12, 14, 11, 0);
+        // The copy sent has "25:99" (never written by the app): the rule's own 08:00 stays.
+        let it = repeating(&c, "Pills", sun, serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}}));
+        let bad = serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}, "at": "25:99"});
+        let (moved, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), repeat: Some(bad.clone()), ..it.clone() }, now, true).unwrap();
+        assert_eq!(moved.repeat.as_ref().unwrap()["at"], "08:00");
+        // Its time unchanged, without keep: the same order.
+        let (same, _, _) = update_item_with(&c, &Item { repeat: Some(bad.clone()), ..get_item(&c, it.id).unwrap() }, now, false).unwrap();
+        assert_eq!(same.repeat.as_ref().unwrap()["at"], "08:00");
+        // Both malformed: the time of the occurrence it was at, as the preview does.
+        c.execute("UPDATE items SET repeat = ?2, due_at = ?3 WHERE id = ?1", params![it.id, bad.to_string(), sun]).unwrap();
+        let old = get_item(&c, it.id).unwrap();
+        let (kept, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), ..old }, now, true).unwrap();
+        assert_eq!(kept.repeat.as_ref().unwrap()["at"], "08:00");
+        // (What parse_hhmm reads as a time is one: "8:5" is 08:05, kept as written, as the preview does.)
+        let five = serde_json::json!({"freq": "day", "interval": 1, "ends": {"kind": "never"}, "at": "8:5"});
+        let (k, _, _) = update_item_with(&c, &Item { due_at: Some(eleven), repeat: Some(five), ..get_item(&c, it.id).unwrap() }, now, true).unwrap();
+        assert_eq!(k.repeat.as_ref().unwrap()["at"], "8:5");
+    }
+
+    #[test]
     fn ticking_a_repeating_task_keeps_one_line_ticked_until_its_next_day() {
         let c = temp_db();
         // Every day at 10:00, Wednesday 18 November's ticked at 10:30.
@@ -2692,5 +2835,108 @@ mod tests {
         let restarted = update_item(&c, &edit).unwrap();
         assert_eq!(restarted.ring_state, "");
         assert_eq!(restarted.rings, 0);
+    }
+
+    #[test]
+    fn an_undo_of_a_new_time_gives_the_reminder_back_as_it_was() {
+        let c = temp_db();
+        let a = create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+        let mut it = create_item(&c, new_item(a.id, "Pay", Some(1000))).unwrap();
+        it.ring_state = "snoozed".into();
+        it.rings = 2;
+        it.last_ring_at = Some(1500);
+        it.snooze_until = Some(9000);
+        save_ring(&c, &it).unwrap();
+        let was = get_item(&c, it.id).unwrap();
+        let now = 5000;
+        // Moved: started again, quiet.
+        let (moved, _, _) = update_item_back(&c, &Item { due_at: Some(20_000), ..was.clone() }, now, false, None).unwrap();
+        assert_eq!(RingFields::of(&moved), RingFields::default());
+        // Its Undo: as it was.
+        let back = RingBack { from: RingFields::of(&moved), to: RingFields::of(&was) };
+        let (undone, _, _) = update_item_back(&c, &Item { due_at: Some(1000), ..moved.clone() }, now, false, Some(&back)).unwrap();
+        assert_eq!(undone.due_at, Some(1000));
+        assert_eq!(RingFields::of(&undone), RingFields::of(&was));
+        // Rung at the new time since (its state not the one the change left): started again.
+        let (moved, _, _) = update_item_back(&c, &Item { due_at: Some(20_000), ..undone.clone() }, now, false, None).unwrap();
+        let rang = Item { ring_state: "ringing".into(), rings: 1, last_ring_at: Some(20_001), ..moved.clone() };
+        save_ring(&c, &rang).unwrap();
+        let (undone, _, _) = update_item_back(&c, &Item { due_at: Some(1000), ..rang.clone() }, now, false, Some(&back)).unwrap();
+        assert_eq!(RingFields::of(&undone), RingFields::default());
+        // A line done meanwhile, an unknown state, or no change of time: never given back.
+        let (moved, _, _) = update_item_back(&c, &Item { due_at: Some(20_000), ..undone.clone() }, now, false, None).unwrap();
+        let back = RingBack { from: RingFields::of(&moved), to: RingFields::of(&was) };
+        let (done, _, _) = update_item_back(&c, &Item { due_at: Some(1000), done_at: Some(now), ..moved.clone() }, now, false, Some(&back)).unwrap();
+        assert_eq!(done.ring_state, "");
+        let (open, _, _) = update_item_back(&c, &Item { done_at: None, due_at: Some(20_000), ..done.clone() }, now, false, None).unwrap();
+        let odd = RingBack { from: RingFields::of(&open), to: RingFields { ring_state: "loud".into(), ..RingFields::of(&was) } };
+        let (undone, _, _) = update_item_back(&c, &Item { due_at: Some(1000), ..open.clone() }, now, false, Some(&odd)).unwrap();
+        assert_eq!(RingFields::of(&undone), RingFields::default());
+        let back = RingBack { from: RingFields::of(&undone), to: RingFields::of(&was) };
+        let (same, _, _) = update_item_back(&c, &Item { text: "Pay the rent".into(), ..undone.clone() }, now, false, Some(&back)).unwrap();
+        assert_eq!(RingFields::of(&same), RingFields::default());
+    }
+
+    // Breakage fix round, store L1: the store sends a `RingBack` for every change that starts a
+    // reminder again (`RESTART_KEYS`: time, reminder kind, rhythm, line kind), not only a new time.
+    #[test]
+    fn an_undo_of_a_new_reminder_kind_rhythm_or_line_kind_gives_the_reminder_back_as_it_was() {
+        let c = temp_db();
+        let a = create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+        let mut it = create_item(&c, new_item(a.id, "Pay", Some(1000))).unwrap();
+        it.rhythm = Some(serde_json::json!({ "preset": "normal" }));
+        let it = update_item(&c, &it).unwrap();
+        let rang = Item { ring_state: "ringing".into(), rings: 3, last_ring_at: Some(1500), ..it.clone() };
+        save_ring(&c, &rang).unwrap();
+        let was = get_item(&c, it.id).unwrap();
+        assert_eq!(was.ring_state, "ringing");
+        let now = 5000;
+        let changes: [(&str, Item); 3] = [
+            // The line menu's switch to a deadline (the path most people take).
+            ("deadline", Item { alarm: "deadline".into(), ..was.clone() }),
+            ("rhythm", Item { rhythm: Some(serde_json::json!({ "preset": "custom", "start": 60 })), ..was.clone() }),
+            ("idea", Item { kind: "idea".into(), ..was.clone() }),
+        ];
+        for (what, changed) in changes {
+            // The change: started again, quiet.
+            let (moved, _, _) = update_item_back(&c, &changed, now, false, None).unwrap();
+            assert_eq!(RingFields::of(&moved), RingFields::default(), "{what}: started again");
+            // Its Undo, with its ring back: the line and its reminder as they were.
+            let back = RingBack { from: RingFields::of(&moved), to: RingFields::of(&was) };
+            let (undone, _, _) = update_item_back(&c, &Item { ring_state: String::new(), rings: 0, ..was.clone() }, now, false, Some(&back)).unwrap();
+            assert_eq!((undone.alarm.as_str(), undone.kind.as_str(), &undone.rhythm), (was.alarm.as_str(), was.kind.as_str(), &was.rhythm), "{what}: undone");
+            assert_eq!(RingFields::of(&undone), RingFields::of(&was), "{what}: rings as it did");
+            // Its Redo then Undo again, after a ring at the new setting: `from` stale, started again.
+            let (moved, _, _) = update_item_back(&c, &changed, now, false, None).unwrap();
+            let back = RingBack { from: RingFields::of(&moved), to: RingFields::of(&was) };
+            save_ring(&c, &Item { ring_state: "check".into(), rings: 1, last_ring_at: Some(6000), ..moved.clone() }).unwrap();
+            let (reset, _, _) = update_item_back(&c, &was, now, false, Some(&back)).unwrap();
+            assert_eq!(reset.alarm, was.alarm, "{what}: stale, undone");
+            assert_eq!(RingFields::of(&reset), RingFields::default(), "{what}: stale, started again");
+            // (Back as it was for the next change.)
+            save_ring(&c, &was).unwrap();
+            assert_eq!(RingFields::of(&get_item(&c, it.id).unwrap()), RingFields::of(&was), "{what}: as it was");
+        }
+    }
+
+    // Breakage fix round, store L2: what the store sends (backend.ts `updateItem`'s `ringBack`,
+    // store.svelte.ts `ringFields`: every field said, nulls included) reads as a `RingBack`.
+    #[test]
+    fn the_ring_back_the_store_sends_reads_as_a_ring_back() {
+        let sent = r#"{"from":{"ring_state":"","rings":0,"last_ring_at":null,"snooze_until":null,"on_it_at":null,"check_at":null},"to":{"ring_state":"snoozed","rings":2,"last_ring_at":1500,"snooze_until":9000,"on_it_at":null,"check_at":null}}"#;
+        let back: RingBack = serde_json::from_str(sent).unwrap();
+        assert_eq!(back.from, RingFields::default());
+        assert_eq!(
+            back.to,
+            RingFields { ring_state: "snoozed".into(), rings: 2, last_ring_at: Some(1500), snooze_until: Some(9000), on_it_at: None, check_at: None }
+        );
+        // (Fields left out read as none: `#[serde(default)]`.)
+        let short: RingBack = serde_json::from_str(r#"{"from":{},"to":{"ring_state":"ringing","rings":1}}"#).unwrap();
+        assert_eq!(short.from, RingFields::default());
+        assert_eq!((short.to.ring_state.as_str(), short.to.rings, short.to.last_ring_at), ("ringing", 1, None));
+        // (Its own fields written back are what it reads: the same names both ways.)
+        assert_eq!(serde_json::from_value::<RingBack>(serde_json::to_value(&back).unwrap()).unwrap(), back);
+        // (A ring back without its `to` isn't one.)
+        assert!(serde_json::from_str::<RingBack>(r#"{"from":{}}"#).is_err());
     }
 }

@@ -48,6 +48,15 @@ const idleCallback = (timeout: number) =>
     }),
   );
 
+/** After this long waiting for an idle moment with `need` ms to spare, one with a frame's spare
+ * time is enough (`FRAME_ROOM`). */
+export const LONG_WAIT = 5000;
+export const FRAME_ROOM = 12;
+/** The spare time asked of an idle moment, `waited` ms into the wait. */
+export function roomFor(need: number, waited: number): number {
+  return waited >= LONG_WAIT ? Math.min(need, FRAME_ROOM) : need;
+}
+
 /** Calm right now (no input for a while, nothing moving)? */
 export function calmNow(): boolean {
   listen();
@@ -58,6 +67,7 @@ export function calmNow(): boolean {
  * browser has no idle callbacks). `stop`: something more urgent came, stop waiting (null). */
 export async function calmMoment(stop?: () => boolean, need = 8): Promise<IdleDeadline | null> {
   listen();
+  const since = performance.now();
   for (;;) {
     if (stop?.()) return null;
     const wait = QUIET - (performance.now() - last);
@@ -69,7 +79,9 @@ export async function calmMoment(stop?: () => boolean, need = 8): Promise<IdleDe
     if (stop?.()) return null;
     if (d === null && "requestIdleCallback" in window) continue;
     if (performance.now() - last < QUIET) continue;
-    if (d && (d.didTimeout || d.timeRemaining() < need)) continue;
+    // (While something draws every frame, an idle moment is never longer than what is left of a
+    // frame: after a long wait, a frame's spare time will do. App audit speed L2, fixer F.)
+    if (d && (d.didTimeout || d.timeRemaining() < roomFor(need, performance.now() - since))) continue;
     if (moving()) {
       await sleep(200);
       continue;

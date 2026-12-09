@@ -79,6 +79,8 @@ export const app = {
   "{n} notes match": { one: "{n} note correspond", other: "{n} notes correspondent" },
   "New task or idea": "Nouvelle tâche ou idée",
   "Jot something down": "Qu’avez-vous en tête ?",
+  // (Its short form, in a narrow window: app audit board L2, fixer C.)
+  "Jot it down": "À noter…",
   Task: "Tâche",
   Idea: "Idée",
   "Deadline: rings early, then more often": "Échéance : sonne en avance, puis de plus en plus souvent",
@@ -90,6 +92,8 @@ export const app = {
   "“3pm”, “tomorrow 9am”, #note": "« 15h », « demain 9h », #note",
   "Add a time like “3pm” or “tomorrow 9am”, and #note or @board to pick where it goes": "Une heure comme « 15h » ou « demain 9h », #note ou @tableau pour la ranger",
   "“3pm”, “tomorrow 9am”, #note, @board": "« 15h », « demain 9h », #note, @tableau",
+  // (Its shortest form, in the narrowest window: app audit board L2, fixer C.)
+  "“3pm”, #note, @board": "« 15h », #note, @tableau",
   Now: "Maintenant",
 
   // ---- View header ----

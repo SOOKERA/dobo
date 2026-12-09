@@ -18,6 +18,7 @@
   import { store } from "../../lib/store.svelte";
   import { pushLayer } from "../../lib/layers";
   import { modal, tabbables } from "../../lib/modal";
+  import { quietOut } from "../../lib/shield";
   import { isWindowDrag } from "../../lib/windrag";
   import { pageIn, pageOut, side } from "../../lib/motion";
   import { follow, forward, goTo, pagesAt, upTo, type Pages } from "../../lib/nav";
@@ -67,7 +68,7 @@
   const opener = new Map<PanelPage, number>();
   let pagesEl = $state<HTMLElement>();
   function land(i: number, again: boolean) {
-    // (The page leaving is inert: only the new one's controls count.)
+    // (The page leaving is out of reach, `quietOut`: only the new one's controls count.)
     const list = pagesEl ? tabbables(pagesEl) : [];
     if (!list.length && again) return void requestAnimationFrame(() => land(i, false));
     const to = list[Math.min(i, list.length - 1)] ?? panelEl?.querySelector<HTMLElement>(".head .back");
@@ -120,7 +121,7 @@
   });
 
   const NAMES: Record<PanelPage, Key> = { main: "Style", more: "More mixes", customise: "Customise", themes: "Themes", "edit-theme": "Edit theme", share: "Export & import" };
-  const SUBS: Partial<Record<PanelPage, Key>> = { more: "Watercolour", customise: "Watercolour", themes: "A Light style and a Dark style, kept together" };
+  const SUBS: Partial<Record<PanelPage, Key>> = { more: "Watercolour", customise: "Watercolour", themes: "A Light and a Dark style, together" };
   let crumbs = $derived<Crumb[]>([...nav.trail.map((p, i) => ({ label: t(NAMES[p]), go: () => upToLevel(i) })), { label: t(NAMES[look.page]) }]);
   let sub = $derived.by(() => {
     // (No theme: the look being changed, a board's own by its name, else every board's.)
@@ -133,13 +134,13 @@
 </script>
 
 <!-- (Beside the board, which stays as it is: the keyboard comes in, and Tab may go on out.) -->
-<aside class="panel" aria-label={t("Style")} tabindex="-1" bind:this={panelEl} transition:side|global use:modal={{ initial: "self", trap: false }}>
+<aside class="panel" aria-label={t("Style")} tabindex="-1" bind:this={panelEl} transition:side|global use:quietOut use:modal={{ initial: "self", trap: false }}>
   <div class="head">
     <ViewHeader {crumbs} {sub} onBack={goBack} {onClose} />
   </div>
   <div class="pages" bind:this={pagesEl}>
     {#key look.page}
-      <div class="page" in:pageIn={{ back }} out:pageOut={{ back }}>
+      <div class="page" in:pageIn={{ back }} out:pageOut={{ back }} use:quietOut>
         {#if look.page === "main"}
           <MainPage {go} />
         {:else if look.page === "more"}

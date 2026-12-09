@@ -61,6 +61,12 @@ export function treeRows(places: readonly Place[], spaces: readonly Space[], fol
  * fold or unfold a folder, or open the row. Null: not the tree's key. */
 export type TreeAction = { focus: number } | { fold: string; open: boolean } | { go: number } | null;
 
+/** ↑ or Home on the tree's first row (`at`): up to the Calendar's row above the tree, as ↓ comes
+ * down from it (full audit F8). */
+export function upToCalendar(at: number, key: string): boolean {
+  return at === 0 && (key === "ArrowUp" || key === "Home");
+}
+
 export function treeKey(rows: readonly TreeRow[], at: number, key: string): TreeAction {
   if (!rows.length) return null;
   const i = Math.max(0, Math.min(rows.length - 1, at));
@@ -243,6 +249,19 @@ export const pushWidth = (width: number, by: number, z: number, min: number): nu
 /** Where the board scrolls to when another place opens: the top (so Back and the path show),
  * unless it is there already (null). */
 export const scrollForPlace = (from: number | null, to: number | null, top: number): number | null => (from !== to && top > 0 ? 0 : null);
+
+// ---- The tree's head, level with the board's top row (App audit fix D) ----
+
+/** How far the tree's head (BOARDS and its ×) sits below its usual place, to be level with the
+ * board's first row. Its middle is level with the path bar's Back (the board's 20 px top, then
+ * 34 px: 37 px down; `barred`: a path bar or the Calendar's bar shows: 0). On a main board the
+ * Inbox strip comes first instead: its head's middle is 24 px into it at the notes' size (`zoom`),
+ * under the same top (28 px under pins or tape, `held`). */
+export function treeHeadDrop(barred: boolean, held: boolean, zoom: number): number {
+  // (Not rounded to the pixel: at the Large size, 10.6 px; rounded, half a pixel off the strip's
+  // head. App audit fixes, board-places L6. To a hundredth: no 10.599999999999998.)
+  return barred ? 0 : Math.max(0, Math.round(((held ? 28 : 20) + 24 * zoom - 37) * 100) / 100);
+}
 
 // ---- A folder's cards ----
 

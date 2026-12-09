@@ -44,6 +44,7 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
         : k.what === "move" ? e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")
         : k.what === "back" ? e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")
         : k.what === "boards" ? e.ctrlKey && e.shiftKey && latinKey(e) === "b"
+        : k.what === "calendar" ? e.ctrlKey && e.shiftKey && latinKey(e) === "a"
         : false;
       expect(used, k.accel).toBe(true);
     }
@@ -53,6 +54,10 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
     expect(accels).toContain("Ctrl+Digit6");
     expect(accels).toContain("Ctrl+Digit8");
     expect(accels).toContain("Ctrl+ArrowDown");
+  });
+  it("Ctrl+Shift+A is the Calendar's, on AZERTY too (its A is where QWERTY's Q is)", () => {
+    expect((inApp.keys as K[]).find((k) => k.accel === "Ctrl+Shift+A")?.what).toBe("calendar");
+    expect(latinKey({ key: "A", code: "KeyQ" })).toBe("a");
   });
 });
 

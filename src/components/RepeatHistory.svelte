@@ -21,6 +21,7 @@
   import { dayKey } from "../lib/plan";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, modal } from "../lib/modal";
+  import { raiseSlot } from "../lib/raiseSlot";
   import { crumbIn, crumbOut, popSwap, stepIn, stepOut } from "../lib/motion";
   import { cap, dateFmt, dayMonth, dayName, i18n, monthShort, ordinal, t, type Key } from "../lib/i18n.svelte";
   import { atPointer, type Point } from "../lib/rightclick.svelte";
@@ -296,6 +297,7 @@
   bind:this={cardEl}
   use:modal={{ initial: "self", trap: false }}
   use:closeOnLeave={onClose}
+  use:raiseSlot
   data-fit={fit}
   data-squeezed={squeezed ? "" : null}
   data-up={up ? "" : null}

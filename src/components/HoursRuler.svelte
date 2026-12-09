@@ -22,12 +22,15 @@
   import { pushLayer } from "../lib/layers";
   import { DOCK, NEAR, SLIP_EDGE, STAY, dockAt, dockLift, dockPlace, dockWake, hourLanding, within, type Box, type Dock } from "../lib/hoursDock";
   import { arrive, blip, crumbIn, crumbOut, easeHeight, fadeQuick, glide, leave, reduced } from "../lib/motion";
+  import { watchMoving } from "../lib/movingIn";
 
   // (`pinned`: at the board's top that stays in sight, under the Inbox there: lib/boardTop.ts.)
   let { pinned = false }: { pinned?: boolean } = $props();
 
-  // What the ruler is for: the carried task, or the one whose menu asked for it.
-  let carried = $derived(itemDrag.item?.kind === "task" ? itemDrag.item : null);
+  // What the ruler is for: the carried task, or the one whose menu asked for it. (Not while the
+  // Calendar is open: its days take a carried line there, Calendar K3. "Pick on today's hours"
+  // from a task's menu still opens them.)
+  let carried = $derived(itemDrag.item?.kind === "task" && !store.calendar.open ? itemDrag.item : null);
   let subject = $derived(carried ?? store.ruler?.item ?? null);
   let clickMode = $derived(!carried && !!store.ruler && store.ruler.mode !== "demo");
   // The strip while a task is carried: folded, or open into the hours (lib/hoursDock.ts).
@@ -39,7 +42,7 @@
 
   let range = $derived.by(() => {
     if (!subject) return null;
-    const space = store.notes.find((n) => n.id === subject.note_id)?.space ?? store.space;
+    const space = store.noteById(subject.note_id)?.space ?? store.space;
     return rulerRange(store.now.getTime(), space, store.day, store.workHours);
   });
   // Showing tomorrow's hours (after holding over the Tomorrow spot).
@@ -355,8 +358,10 @@
     // (Only when the card's height changes is what is under the pointer looked at again, not every
     // frame it fades.)
     let seenH = -1;
-    const moving = () =>
-      el.getAnimations({ subtree: true }).some((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+    // (What moves in it, known from the moves' own start events: never a look at all of its
+    // animations each frame, which brought its styles up to date first. App audit speed M2.)
+    const watch = watchMoving(el);
+    const moving = () => watch.any();
     const loop = () => {
       raf = 0;
       if (!itemDrag.item) return;
@@ -374,6 +379,7 @@
     ro.observe(el);
     return () => {
       ro.disconnect();
+      watch.stop();
       cancelAnimationFrame(raf);
     };
   });

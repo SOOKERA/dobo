@@ -129,8 +129,10 @@ pub fn decide(exe_dir: Option<&Path>, usual: &Path, writable: impl Fn(&Path) -> 
     let portable = || Place { kind: Kind::Portable, webview: Some(next.join("webview")), dir: next.clone(), kept_existing: false, fallback: false, blocked: None };
     let blocked = || Place { blocked: Some(next.clone()), ..at_usual(false, true, Kind::Portable) };
     // A portable data folder that already holds notes is the one; when it can't be written (a
-    // locked USB stick), the usual folder only once asked (never a half-working one).
-    if has_notes(&next) {
+    // locked USB stick), the usual folder only once asked (never a half-working one). Notes only
+    // put aside there (a recovery's damaged copy, a lone journal) count too: the recovery screen
+    // then offers them, never the computer's other notes in their place (app audit data L3).
+    if has_notes(&next) || crate::recovery::needs_a_look(&next) {
         return if writable(&next) { portable() } else { blocked() };
     }
     // Notes already on this computer (from before the portable mode): kept where they are.
@@ -407,6 +409,23 @@ mod tests {
         std::fs::create_dir_all(exe.join(DATA)).unwrap();
         assert_eq!(decide(Some(&exe), &usual, is_writable).dir, usual);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A portable data folder holding only notes put aside (a damaged copy, a lone journal) is
+    /// still the portable copy's own: never the usual folder's notes in their place.
+    #[test]
+    fn a_portable_folder_with_only_notes_put_aside_stays_the_one() {
+        for aside in ["broken-2026-12-01_090000.sqlite", "ztodo.sqlite-wal"] {
+            let (root, exe, usual) = setup("aside");
+            put_notes(&usual);
+            let next = exe.join(DATA);
+            std::fs::create_dir_all(&next).unwrap();
+            std::fs::write(next.join(aside), b"x").unwrap();
+            let p = decide(Some(&exe), &usual, is_writable);
+            assert_eq!(p.dir, next, "{aside}");
+            assert!(!p.kept_existing);
+            let _ = std::fs::remove_dir_all(&root);
+        }
     }
 
     /// The copy most people have today: ZToDo.exe (the app's working name) alone in a folder of

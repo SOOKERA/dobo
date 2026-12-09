@@ -123,6 +123,15 @@ $section = [regex]::Match($whatsNew, $sectionAt)
 if (-not $section.Success) {
     throw "docs/help/whats-new.md has no '## $version' section."
 }
+# The French What's new too (English and French always match): its own section for this version,
+# or the French guides and the update's French notes would miss it.
+$whatsNewFr = Get-Content (Join-Path $root "docs/help/fr/whats-new.md") -Raw -Encoding UTF8
+if ($whatsNewFr -match '(?mi)^##\s+(Prochaine version|Next version)\s*$') {
+    throw "docs/help/fr/whats-new.md still has '## Prochaine version' (or '## Next version'): rename that heading to '## $version' first."
+}
+if (-not [regex]::Match($whatsNewFr, $sectionAt).Success) {
+    throw "docs/help/fr/whats-new.md has no '## $version' section: write the French What's new first."
+}
 # The notes in latest.json (shown in Settings › Updates): given, or the section's first paragraph,
 # in English, then in French after a line "En français : " (scripts/update-notes.mjs: Dobo shows
 # the reader's language; Dobo 1.1 shows the whole, which still reads well).
@@ -302,9 +311,15 @@ if (-not $SkipBuild) {
         Write-Host "Signing..."
         Push-Location (Join-Path $root "src-tauri")
         try {
-            # (A development build of the same source: its console shows what it did.)
-            cargo run --quiet -- --release sign (Join-Path $out "Dobo.exe") $version $Notes
-            if ($LASTEXITCODE -ne 0) { throw "Signing failed." }
+            # (A development build of the same source: its console shows what it did.) The notes go
+            # in a file: Windows PowerShell 5.1 doesn't escape a " inside an argument to a program,
+            # so notes with one would arrive cut in pieces (src-tauri/src/release.rs).
+            $signNotes = Join-Path ([System.IO.Path]::GetTempPath()) "dobo-sign-notes-$version-$PID.txt"
+            [System.IO.File]::WriteAllText($signNotes, $Notes, (New-Object System.Text.UTF8Encoding $false))
+            try {
+                cargo run --quiet -- --release sign (Join-Path $out "Dobo.exe") $version --notes-file $signNotes
+                if ($LASTEXITCODE -ne 0) { throw "Signing failed." }
+            } finally { Remove-Item $signNotes -Force -ErrorAction SilentlyContinue }
         } finally { Pop-Location }
         # What it was built from: clean only if nothing changed before or during the build.
         $after = Get-TreeState
@@ -373,7 +388,12 @@ try {
     if ($LASTEXITCODE -eq 0) { throw "$repo already has a release $tag (perhaps a draft left by an earlier try: check it on GitHub). Nothing was published." }
     $paths = $files | ForEach-Object { Join-Path $out $_ }
     $releaseNotes = if ($Notes) { $Notes } else { "Dobo $version" }
-    Invoke-Native { gh release create $tag @paths -R $repo --draft --title "Dobo $version" --notes $releaseNotes }
+    # (In a file, for the same reason as the signing's notes: a " would cut them.)
+    $releaseNotesFile = Join-Path ([System.IO.Path]::GetTempPath()) "dobo-release-notes-$version-$PID.txt"
+    [System.IO.File]::WriteAllText($releaseNotesFile, $releaseNotes, (New-Object System.Text.UTF8Encoding $false))
+    try {
+        Invoke-Native { gh release create $tag @paths -R $repo --draft --title "Dobo $version" --notes-file $releaseNotesFile }
+    } finally { Remove-Item $releaseNotesFile -Force -ErrorAction SilentlyContinue }
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the draft release $tag in $repo." }
     # Every file on the draft, with its size and GitHub's own SHA-256, before it is published.
     $draft = Invoke-Native { gh release view $tag -R $repo --json isDraft,assets } | Out-String | ConvertFrom-Json

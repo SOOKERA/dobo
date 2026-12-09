@@ -6,6 +6,7 @@
 // a pick, a click away or Esc closes it, and that isn't remembered (it would cover the board at
 // the next start). Folded folders are remembered too (`tree_folded`).
 import { store } from "./store.svelte";
+import { LIVE } from "./keys";
 
 /** The tree's width. */
 export const TREE_W = 256;
@@ -16,6 +17,17 @@ export const PUSH_MS = 340;
 
 /** Not room enough to push the board for a stage this wide (0: not measured yet: neither). */
 export const overFor = (room: number): boolean => room > 0 && room - TREE_W < MIN_BOARD;
+
+/** The two Boards buttons that open the tree: the header's, and the chip at the head of the Inbox
+ * strip (InboxStrip.svelte). */
+export type Opener = "header" | "strip";
+export const OPENERS: Record<Opener, string> = { header: ".boards-btn", strip: "[data-boards-chip]" };
+/** The Boards button the keyboard goes back to: the one that opened the tree, else the header's
+ * (the strip's can be out of sight, under a view). `find` skips a copy on its way out (keys.ts
+ * `LIVE`), as the strip's Tab does. */
+export function openerEl(by: Opener, find: (sel: string) => HTMLElement | null): HTMLElement | null {
+  return (by === "strip" ? find(OPENERS.strip) : null) ?? find(OPENERS.header);
+}
 
 class Tree {
   /** The board's stage width, as measured (0: not yet, at launch). */
@@ -37,6 +49,9 @@ class Tree {
   /** Used with the keyboard since it opened (a key pressed in it; a click in it says no): over
    * the board, closing gives the keyboard back to the Boards button only then. */
   keyed = false;
+  /** The Boards button that opened it last (Ctrl+Shift+B, a carried note, a name field: the
+   * header's), where the keyboard goes back to. */
+  by: Opener = "header";
 
   /** The stage's width, measured: pushing or over the board. */
   setRoom(w: number) {
@@ -59,10 +74,11 @@ class Tree {
   }
 
   /** Opens or closes it (`keys`: the keyboard goes into it; `keyed`: it was asked for with the
-   * keyboard, not a click). */
-  toggle(keys = false, keyed = keys) {
+   * keyboard, not a click; `by`: the Boards button pressed, if one was). */
+  toggle(keys = false, keyed = keys, by: Opener = "header") {
     const opening = !this.open;
     this.forField = false;
+    if (opening) this.by = by;
     if (this.over) {
       if (!opening) this.keysBack(!keyed);
       else this.keyed = keyed;
@@ -91,6 +107,7 @@ class Tree {
   openForField() {
     if (this.open) return;
     this.keyed = false;
+    this.by = "header";
     if (this.over) this.overOpen = true;
     else this.pushFor = true;
     this.forField = true;
@@ -104,7 +121,8 @@ class Tree {
   }
 
   /** Closing over the board with the keyboard in it. Used with the keyboard (a row picked with
-   * Enter, Esc, Ctrl+Shift+B), the keyboard goes back to the Boards button that opened it; after
+   * Enter, Esc, Ctrl+Shift+B), the keyboard goes back to the Boards button that opened it (the
+   * header's or the Inbox strip's); after
    * a click (a row, the veil), a new board's name or a rename, it leaves the tree for the board
    * (nothing has it: the board's own keys work). */
   private keysBack(mouse: boolean) {
@@ -116,7 +134,7 @@ class Tree {
     if (!keys) return void a.blur();
     requestAnimationFrame(() => {
       const now = document.activeElement;
-      if (!now || now === document.body || !now.isConnected || now.closest("[data-tree]")) document.querySelector<HTMLElement>(".boards-btn")?.focus({ preventScroll: true });
+      if (!now || now === document.body || !now.isConnected || now.closest("[data-tree]")) openerEl(this.by, (sel) => document.querySelector<HTMLElement>(sel + LIVE))?.focus({ preventScroll: true });
     });
   }
 

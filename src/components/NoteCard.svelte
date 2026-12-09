@@ -10,18 +10,24 @@
   import AddLine from "./AddLine.svelte";
   import BlankLine from "./BlankLine.svelte";
   import NotePictures from "./NotePictures.svelte";
-  import { store, NO_PICTURES } from "../lib/store.svelte";
+  import { store, NO_ITEMS, NO_PICTURES } from "../lib/store.svelte";
   import { NO_BLANK_IDS, freshEnd, pressedIn } from "../lib/newNote";
-  import { tick, untrack } from "svelte";
+  import { flushSync, tick, untrack } from "svelte";
   import { itemDrag } from "../lib/itemdrag.svelte";
   import { fileDrop } from "../lib/filedrop.svelte";
   import { snap } from "../lib/snap";
-  import { fold, fadeQuick, drawMark, crumbIn, crumbOut, veil } from "../lib/motion";
+  import { fold, fadeQuick, drawMark, crumbIn, crumbOut, veil, replay, quietly, type Played, type Replay } from "../lib/motion";
+  import { SLICE_MARGIN, SLICE_MORE, lineMade, nextShown, sliceRows, unitHeight } from "../lib/noteSlices";
+  import { liveLine } from "../lib/keys";
+  import { START_WAIT, lastHeights } from "../lib/boardSlices";
+  import { quietOut } from "../lib/shield";
+  import { Changing } from "../lib/changing.svelte";
   import { allDone } from "../lib/allDone";
   import type { Tone } from "../lib/palette";
   import type { Item, Kind, Note } from "../lib/types";
   import { around, t } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
+  import { wordId } from "../lib/wordLabels";
   import { fromControl } from "../lib/dblclick";
   import type { Point } from "../lib/contextmenu";
 
@@ -37,6 +43,7 @@
     onGrab,
     onWiden = null,
     width = null,
+    onSlicing = null,
   }: {
     note: Note;
     items: Item[];
@@ -52,6 +59,8 @@
     onWiden?: ((e: PointerEvent) => void) | null;
     /** Its width on the board (its pictures show from their thumbs when sharp enough). */
     width?: number | null;
+    /** Its lines are still coming a few a frame (true), or it is whole again (false). */
+    onSlicing?: ((on: boolean) => void) | null;
   } = $props();
 
   let lined = $derived(note.paper === "ruled" || note.paper === "grid");
@@ -67,11 +76,50 @@
   $effect(() => () => hold.stop());
   let tasks = $derived(hold.order(items.filter((i) => i.kind === "task"), note.done_last));
   let tasksEl = $state<HTMLUListElement>();
+  let ideas = $derived(items.filter((i) => i.kind === "idea"));
+
+  // ---- A big note made a few lines a frame (smooth round, S9 b) ----
+  // A note of many lines was made whole in one frame (each of a big board's notes: 110–140 ms at a
+  // slow CPU). Now its first lines are made with it, and when those already reach past the bottom
+  // of the part in sight the rest come a few a frame after, out of sight (a note whose first
+  // lines end in sight is made whole before it is first drawn: it never grows under the eye).
+  // Until then a spacer keeps about the room they will take. They arrive as they are, with no fold
+  // in (motion.ts `quietly`). lib/noteSlices.ts.
+  let shown = $state(untrack(() => (note.folded ? Infinity : sliceRows(tasks.length + ideas.length))));
+  let shownTasks = $derived(shown >= tasks.length ? tasks : tasks.slice(0, shown));
+  let shownIdeas = $derived(shown >= tasks.length + ideas.length ? ideas : ideas.slice(0, Math.max(0, shown - tasks.length)));
+  let waiting = $derived(shown === Infinity ? 0 : Math.max(0, tasks.length + ideas.length - shownTasks.length - shownIdeas.length));
+  /** The room of one line (or one of its steps) still to come (px): the spacer's room is that much
+   * for each one waiting (lib/noteSlices `unitHeight`; last fix round, board H1). */
+  let unitH = $state(30);
+  let waitEl: HTMLElement | undefined = $state();
+  /** The lines still to come, each counted with its steps (each shows as a row of its own). */
+  let waitUnits = $derived(waiting ? units(tasks.slice(shownTasks.length)) + units(ideas.slice(shownIdeas.length)) : 0);
+  function units(lines: Item[]): number {
+    let n = 0;
+    for (const it of lines) n += 1 + (stepsHere.get(it.id)?.length ?? 0);
+    return n;
+  }
   glideOrder(
     () => tasksEl,
-    () => tasks.map((i) => i.id),
+    () => shownTasks.map((i) => i.id),
   );
-  let ideas = $derived(items.filter((i) => i.kind === "idea"));
+  // Its lines' steps, given to its rows: the same map while none of them changed, so a write
+  // elsewhere on the board (another note's line, a tick) never wakes its rows. (The store's
+  // lists of steps are kept the same when unchanged: store `stepsOf`, lib/keyedLists.svelte.ts.)
+  // App audit speed M12.
+  let stepsWere: Map<number, Item[]> = new Map();
+  let stepsHere = $derived.by(() => {
+    const all = store.stepsOf;
+    const next = new Map<number, Item[]>();
+    for (const it of items) {
+      const s = all.get(it.id);
+      if (s) next.set(it.id, s);
+    }
+    const was = stepsWere;
+    if (next.size === was.size && [...next].every(([id, s]) => was.get(id) === s)) return was;
+    return (stepsWere = next);
+  });
   // (The quick tour's lines live in the Inbox strip, never in a note.)
   let open = $derived(tasks.filter((t) => t.done_at == null).length);
   let pictures = $derived(store.picturesByNote.get(note.id) ?? NO_PICTURES);
@@ -111,16 +159,186 @@
     const h = cardH;
     if (h > 0 && !note.folded && !folding) untrack(() => (openH = h));
   });
+  // While its lines are still coming, the board never leaves it undrawn (`onSlicing`): its box
+  // would stay at the spacer's guess, out of the board's sight, and every jump past it would land
+  // on the wrong note (last fix round, board H1). It tells the board it is whole a frame after its
+  // last lines, once they are laid out and measured.
+  $effect(() => {
+    if (untrack(() => shown) === Infinity) return;
+    let frame = 0;
+    let slicing = false;
+    let stopWait = () => {};
+    const more = () => {
+      frame = requestAnimationFrame(() => {
+        quietly(() => {
+          shown = nextShown(shown, tasks.length + ideas.length, SLICE_MORE);
+          flushSync();
+        });
+        if (shown !== Infinity) more();
+        else frame = requestAnimationFrame(() => ((slicing = false), onSlicing?.(false)));
+      });
+    };
+    untrack(() => {
+      // (One read for every note made in this round: the page is laid out once, as it would be for
+      // the frame anyway.)
+      const r = cardEl.getBoundingClientRect();
+      const scroll = cardEl.closest<HTMLElement>(".scroll");
+      const view = scroll?.getBoundingClientRect().bottom ?? window.innerHeight;
+      if (!cardEl.isConnected || r.bottom <= view + SLICE_MARGIN) {
+        shown = Infinity;
+        return;
+      }
+      // (The spacer's room from the lines made, each row's own height (the spacer itself left
+      // out); or the note's own last height, when the board has seen it whole.)
+      const rows = [...cardEl.querySelectorAll<HTMLElement>(".tasks > li.wrap, .ideas > .idea-wrap")].map((el) => ({ h: el.offsetHeight, units: 1 + (el.querySelectorAll(".steps > li.wrap").length) }));
+      unitH = unitHeight(rows, waitUnits, cardEl.offsetHeight - (waitEl?.offsetHeight ?? 0), lastHeights.get(note.id));
+      slicing = true;
+      onSlicing?.(true);
+      makeWhole = () => {
+        stopWait();
+        cancelAnimationFrame(frame);
+        quietly(() => {
+          shown = Infinity;
+          flushSync();
+        });
+        frame = requestAnimationFrame(() => ((slicing = false), onSlicing?.(false)));
+      };
+      // (The start-up's window still sliding in: the rest waits for it, as the board's other notes
+      // do (`START_WAIT`), or for the board to be scrolled. Last fix round, board L3.)
+      if (store.boardSettled) return more();
+      const go = () => {
+        stopWait();
+        more();
+      };
+      const cap = setTimeout(go, START_WAIT);
+      scroll?.addEventListener("wheel", go, { passive: true });
+      scroll?.addEventListener("scroll", go, { passive: true });
+      stopWait = () => {
+        clearTimeout(cap);
+        scroll?.removeEventListener("wheel", go);
+        scroll?.removeEventListener("scroll", go);
+        stopWait = () => {};
+      };
+    });
+    return () => {
+      makeWhole = null;
+      stopWait();
+      cancelAnimationFrame(frame);
+      if (slicing) untrack(() => onSlicing?.(false));
+    };
+  });
+  // The keyboard put on a line not made yet (an arrow pressed while it is still coming a few
+  // lines a frame, a search's jump): made whole at once, and that line brought into sight, its
+  // ring on it. (Breakage fix round, board L4.)
+  let makeWhole: (() => void) | null = null;
+  $effect(() => {
+    const f = store.focus;
+    if (!f || f.note !== note.id || f.item == null) return;
+    const id = f.item;
+    untrack(() => {
+      if (shown === Infinity || !makeWhole || lineMade(id, [...shownTasks, ...shownIdeas], stepsHere)) return;
+      // (After this update: made outside it, in one go, its lines arriving as they are.)
+      queueMicrotask(() => {
+        makeWhole?.();
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+        cardEl?.querySelector<HTMLElement>(liveLine(id))?.scrollIntoView({ block: "nearest", behavior });
+      });
+    });
+  });
+
   let dropHere = $derived(
     (itemDrag.target?.kind === "note" && itemDrag.target.id === note.id) || fileDrop.note === note.id,
   );
+  // (Its border eases to the ink and back only as a line or a file is held over it, never on a
+  // look change: lib/changing.svelte.ts. Smooth round, S4.)
+  const dropChange = new Changing(() => dropHere);
 
-  // Glow when jumped to (search, a notification).
+  // ---- Its lines: made once, then kept while it is folded (smooth round, S9 a) ----
+  // Folding took the body off the page and unfolding made every line of it again (a 70-line
+  // note: ~280 ms at a slow CPU). Now the body stays: folded, it is shut (`content-visibility:
+  // hidden`: neither drawn nor laid out, and out of the keyboard's, the pointer's and screen
+  // readers' reach: lib/shield.ts `quietOut`'s marker, which the keys' live lines skip), and
+  // unfolding only shows it again. It folds and unfolds with the same motion as before (`fold`,
+  // played by motion.ts `replay`). A note folded when it is made makes its body the first time it
+  // unfolds.
+  const BODY_FOLD = { y: -6, duration: 340, room: 1, show: 0.15 };
+  let made = $state(untrack(() => !note.folded));
+  /** The body was just made by an unfold: it comes in with the fold. */
+  let madeByUnfold = false;
+  $effect.pre(() => {
+    if (note.folded || untrack(() => made)) return;
+    madeByUnfold = true;
+    made = true;
+  });
+  function shutter(node: HTMLElement, folded: boolean) {
+    let open = !folded;
+    let run: Replay | null = null;
+    /** Its sizes while a run is under way (turned back, it goes back with the same ones). */
+    let sizes: Played | null = null;
+    let asked = 0;
+    const shut = (on: boolean) => node.classList.toggle("shut", on);
+    function go(to: 0 | 1) {
+      // (Out of reach at once on its way out, as Svelte's outro made it; back at once on its way in.)
+      node.inert = !to;
+      if (to) shut(false);
+      // (Its sizes read and its frames started once the page is written, as Svelte's own `fold`.)
+      const me = ++asked;
+      queueMicrotask(() => {
+        if (me !== asked || !node.isConnected) return;
+        const from = run ? run.t() : 1 - to;
+        run?.cancel();
+        if (!sizes) {
+          const f = fold(node, BODY_FOLD, { direction: "both" });
+          sizes = typeof f === "function" ? f() : f;
+        }
+        run = replay(node, sizes, to, from, () => {
+          run = null;
+          sizes = null;
+          if (!to) shut(true);
+        });
+      });
+    }
+    if (folded) {
+      node.inert = true;
+      shut(true);
+    } else if (madeByUnfold) {
+      madeByUnfold = false;
+      go(1);
+    }
+    return {
+      update(f: boolean) {
+        if (open === !f) return;
+        open = !f;
+        go(open ? 1 : 0);
+      },
+      destroy() {
+        asked++;
+        run?.cancel();
+      },
+    };
+  }
+
+  // Glow when jumped to (search, a notification). With a line to show (the Calendar's "Show on its
+  // board"): the note centred when it fits the board's room, else its line, which is lit there,
+  // never left below the fold of a tall note (app audit time M4).
   let cardEl: HTMLElement;
+  const GLOW_FRESH_MS = 3000;
   $effect(() => {
     const g = store.glow;
     if (!g || g.id !== note.id || !cardEl) return;
-    cardEl.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // (Only a jump just made: the note made again later, its board opened again or made a few
+    // notes at a time, never scrolls the board back to it nor glows again.)
+    if (Date.now() - g.at > GLOW_FRESH_MS) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    // (The line to show: the jump's, else the line the keyboard was put on in it: Search over the
+    // Calendar, whose glow waits for the board and carries no line (it never lights it). As Board's
+    // `aimAgain` does. Pre-release fix round, board M3.)
+    const f = untrack(() => store.focus);
+    const line = g.line ?? (f?.note === note.id ? f.item : null);
+    const row = line != null ? cardEl.querySelector<HTMLElement>(`[data-line="${line}"]`) : null;
+    const room = cardEl.closest<HTMLElement>(".scroll")?.clientHeight ?? window.innerHeight;
+    if (row && cardEl.getBoundingClientRect().height > room * 0.9) row.scrollIntoView({ block: "center", behavior });
+    else cardEl.scrollIntoView({ block: "center", behavior });
     cardEl.animate(
       [
         { boxShadow: "0 0 0 0 rgba(233,196,106,0)" },
@@ -240,6 +458,7 @@
   class:folded={note.folded}
   class:focused
   class:drop={dropHere}
+  class:changing={dropChange.on}
   class:done
   aria-label={noteTitle(note)}
   data-drop-note={note.id}
@@ -247,25 +466,24 @@
   bind:clientHeight={cardH}
   onpointerdowncapture={() => (pressedAt = performance.now())}
   style:--rule={tone.corner}
-  style:--open-h={openH ? `${openH}px` : null}
   style:--lift-tilt={lifted ? `${tilt.toFixed(2)}deg` : null}
 >
   <div class="lift-shadow" aria-hidden="true"></div>
   <div class="peel" style:--peel={tone.corner} aria-hidden="true"></div>
   {#if onWiden && !note.folded}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="grip" transition:fadeQuick data-tip={note.wide ? t("Drag left to make it normal width") : t("Drag right to make it wide")} onpointerdown={onWiden} aria-hidden="true"><span></span></div>
+    <div class="grip" transition:fadeQuick data-tip-key={note.wide ? "Drag left to make it normal width" : "Drag right to make it wide"} onpointerdown={onWiden} aria-hidden="true"><span class="grip-bar"></span></div>
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="head" class:editing={editingTitle} onpointerdown={grab} ondblclick={(e) => !fromControl(e, e.currentTarget) && startTitle()}>
-    <button class="dot" aria-label={t("Colour and options for “{name}”", { name: noteTitle(note) })} data-tip={t("Note colour and options")} onclick={() => onMenu(!menuOpen)}><span style:background={tone.dot}></span></button>
+    <button class="dot" aria-label={t("Colour and options for “{name}”", { name: noteTitle(note) })} data-tip-key="Note colour and options" onclick={() => onMenu(!menuOpen)}><span class="swatch" style:background={tone.dot}></span></button>
     {#if editingTitle}
       <input
         class="title-input"
         bind:value={titleDraft}
         use:focusSelect
-        aria-label={t("Note title")}
+        aria-labelledby={wordId("Note title")}
         placeholder={fresh || leaving ? t("Title of the note") : null}
         onkeydown={(e) => {
           if (composing(e)) return;
@@ -292,20 +510,20 @@
         >{/key}</span
     >
     <span class="end">
-    <button class="more" class:shown={menuOpen} aria-haspopup="dialog" aria-label={t("Menu for “{name}”", { name: noteTitle(note) })} data-tip={t("Note menu")} aria-expanded={menuOpen} onclick={() => onMenu(!menuOpen)}><Icon name="more" size={16} /></button>
-    <button class="chev" class:shown={note.folded} aria-label={note.folded ? t("Unfold “{name}”", { name: noteTitle(note) }) : t("Fold “{name}” to its title", { name: noteTitle(note) })} aria-expanded={!note.folded} data-tip={note.folded ? t("Unfold") : t("Fold to its title")} data-tip-keys="F" onclick={toggleFold}
+    <button class="more" class:shown={menuOpen} aria-haspopup="dialog" aria-label={t("Menu for “{name}”", { name: noteTitle(note) })} data-tip-key="Note menu" aria-expanded={menuOpen} onclick={() => onMenu(!menuOpen)}><Icon name="more" size={16} /></button>
+    <button class="chev" class:shown={note.folded} aria-label={note.folded ? t("Unfold “{name}”", { name: noteTitle(note) }) : t("Fold “{name}” to its title", { name: noteTitle(note) })} aria-expanded={!note.folded} data-tip-key={note.folded ? "Unfold" : "Fold to its title"} data-tip-keys="F" onclick={toggleFold}
       ><Icon name={note.folded ? "chev-down" : "chev-up"} size={15} stroke={2.2} /></button
     >
     </span>
   </div>
 
-  {#if !note.folded}
+  {#if made}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (its "+ Add" button is the way in by keyboard) -->
-  <div class="body" transition:fold={{ y: -6, duration: 340, room: 1, show: 0.15 }} onpointerdown={emptyPress} onclick={emptyClick}>
+  <div class="body" use:quietOut use:shutter={!!note.folded} onpointerdown={emptyPress} onclick={emptyClick}>
   {#if tasks.length || blanks.task}
     <ul class="tasks" bind:this={tasksEl} transition:fold>
-      {#each tasks as it (it.id)}
-        <ItemRow item={it} />
+      {#each shownTasks as it (it.id)}
+        <ItemRow item={it} {lined} steps={stepsHere.get(it.id) ?? NO_ITEMS} doneLast={!!note.done_last} />
       {/each}
       {#each blankIds.task as id, i (id)}
         <BlankLine noteId={note.id} {id} kind="task" first={i === 0} {lined} name={noteTitle(note)} onEnd={goOn} />
@@ -313,13 +531,15 @@
     </ul>
   {/if}
 
+  {#if waiting}<div class="waiting" aria-hidden="true" bind:this={waitEl} style:height="{waitUnits * unitH}px"></div>{/if}
+
   <div use:snap={lined}><NotePictures {pictures} {width} /></div>
 
   {#if ideas.length || blanks.idea}
     <div class="ideas" transition:fold class:alone={!tasks.length && !blanks.task && !pictures.length} style:--tint={tone.bg} style:--idea-ink={tone.ink} style:--corner={tone.corner}>
       <span class="fold" aria-hidden="true"></span>
-      {#each ideas as it (it.id)}
-        <IdeaRow item={it} {lined} gap={lined ? 0 : 7} />
+      {#each shownIdeas as it (it.id)}
+        <IdeaRow item={it} {lined} gap={lined ? 0 : 7} steps={stepsHere.get(it.id) ?? NO_ITEMS} doneLast={!!note.done_last} />
       {/each}
       {#each blankIds.idea as id, i (id)}
         <BlankLine noteId={note.id} {id} kind="idea" first={i === 0} {lined} name={noteTitle(note)} onEnd={goOn} />
@@ -339,7 +559,9 @@
        paper (so it reads as behind them), never in the way of a click. It goes with the body
        when the note folds. -->
   {#if !note.folded}
-    <div class="done-layer" aria-hidden="true" transition:veil={{ duration: 220 }}>
+    <!-- (The card's open height is set here, on the only thing that reads it: on the card, every
+         change of it, a note size say, worked out the styles of everything in every note again.) -->
+    <div class="done-layer" aria-hidden="true" transition:veil={{ duration: 220 }} style:--open-h={openH ? `${openH}px` : null}>
       <svg class="done-mark" viewBox="0 0 120 96" fill="none">
         {#if done}<path d="M15 53 C24 61 34 71 44 80 C61 56 81 34 105 15" pathLength="1" transition:drawMark={{ delay: 120 }} />{/if}
       </svg>
@@ -360,6 +582,11 @@
     border-radius: var(--r-lg);
     box-shadow: var(--card-shadow);
     transform-origin: 50% 30%;
+    transition: transform 0.18s var(--ease-out);
+  }
+  /* (Its border eases only while a line or a file held over it comes or goes: a look change
+     never eases every card's border. Smooth round, S4.) */
+  .card.changing {
     transition: transform 0.18s var(--ease-out), border-color 0.15s;
   }
   /* (The tilt is set on the card alone, a property its contents don't inherit: a carry restyles
@@ -439,13 +666,16 @@
     place-items: center;
     cursor: pointer;
   }
-  .dot span {
+  /* (Its parts by a class of their own, never "span": a `:hover` rule's parts are looked for in
+     everything the pointer enters, so `.dot:hover span` restyled every span of a note the pointer
+     came into, ~680 elements of a big note. Smooth round, S13.) */
+  .swatch {
     width: 10px;
     height: 10px;
     border-radius: 50%;
     transition: transform 0.15s;
   }
-  .dot:hover span {
+  .dot:hover .swatch {
     transform: scale(1.25);
   }
   .title {
@@ -569,6 +799,16 @@
     background: var(--chip);
   }
 
+  /* Folded: its lines kept, neither drawn nor laid out (smooth round, S9 a). */
+  .body:global(.shut) {
+    content-visibility: hidden;
+  }
+
+  /* (The room of a big note's lines still to come, below the part in sight: S9 b.) */
+  .waiting {
+    pointer-events: none;
+  }
+
   .tasks {
     list-style: none;
     margin: 0;
@@ -645,7 +885,14 @@
   .card :global(.tasks .text),
   .card :global(.ideas .idea-text),
   .card :global(.ideas .row .text) {
-    /* (Its own: the colour of a tick, the opacity of a carry.) */
+    /* (Its own: the opacity of a carry.) */
+    transition:
+      filter 0.42s var(--ease-out),
+      opacity 0.18s var(--ease-out);
+  }
+  /* (The colour of a tick: on the row ticked only, while it changes. A look change, which changes
+     every row's colour at once, eases none of them: lib/changing.svelte.ts. Smooth round, S4.) */
+  .card :global(.row.changing > .text) {
     transition:
       filter 0.42s var(--ease-out),
       opacity 0.18s var(--ease-out),
@@ -664,6 +911,11 @@
     .card :global(.tasks .text),
     .card :global(.ideas .idea-text),
     .card :global(.ideas .row .text) {
+      transition:
+        filter 0.14s,
+        opacity 0.18s var(--ease-out);
+    }
+    .card :global(.row.changing > .text) {
       transition:
         filter 0.14s,
         opacity 0.18s var(--ease-out),
@@ -714,7 +966,7 @@
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .grip span {
+  .grip-bar {
     width: 5px;
     height: 30px;
     border-radius: 3px;
@@ -725,7 +977,7 @@
   .grip:hover {
     opacity: 1;
   }
-  .grip:hover span {
+  .grip:hover .grip-bar {
     box-shadow: inset 0 0 0 1.5px var(--ink);
   }
   .lifted .grip {

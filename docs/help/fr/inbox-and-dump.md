@@ -4,7 +4,7 @@ Notez tout de suite, rangez plus tard. Ce qui n’a pas encore de place va dans 
 
 ## Le bandeau « À trier »
 
-« À trier » est un bandeau sur toute la largeur du tableau, en haut. Replié, il dit combien de lignes attendent : **À trier · 3 en attente**, avec **Trier** et son épingle. Quand rien n’attend, il affiche **À trier · vide** avec l’aide « Écrivez au-dessus, ou Ctrl+Maj+D depuis n’importe où », et **Trier** s’efface jusqu’à ce qu’une ligne arrive. Il reste en haut pendant que les notes défilent dessous. Ouvert avec tant de lignes qu’il prendrait plus de la moitié du tableau environ, il défile avec les notes, comme sur un tableau trop bas (une fenêtre basse, ou la carte du moment au-dessus).
+« À trier » est un bandeau sur toute la largeur du tableau, en haut. Il commence par **Tableaux ›**, qui ouvre l’arbre de vos tableaux et dossiers (voir [Tableaux et dossiers](boards-and-folders.md)). Replié, il dit combien de lignes attendent : **À trier · 3 en attente**, avec **Trier** et son épingle. Quand rien n’attend, il affiche **À trier · vide** avec l’aide « Écrivez au-dessus, ou Ctrl+Maj+D depuis n’importe où », et **Trier** s’efface jusqu’à ce qu’une ligne arrive. Il reste en haut pendant que les notes défilent dessous. Ouvert avec tant de lignes qu’il prendrait plus de la moitié du tableau environ, il défile avec les notes, comme sur un tableau trop bas (une fenêtre basse, ou la carte du moment au-dessus).
 
 - **L’ouvrir** : cliquez sur le bandeau, ou sélectionnez-le et appuyez sur **Entrée**. Il se déplie vers le bas et vos notes descendent pour lui faire de la place. Ses lignes se mettent sur deux colonnes quand il y a la place.
 - **Le replier** : cliquez de nouveau, ou appuyez sur **Échap**.
@@ -16,6 +16,10 @@ Notez tout de suite, rangez plus tard. Ce qui n’a pas encore de place va dans 
 « À trier » ne se déplace pas, ne se renomme pas, ne s’archive pas et ne se supprime pas, et n’est jamais sur un tableau : son bandeau s’affiche en haut de chaque tableau. Chaque espace a le sien : avec **Tout**, les deux s’affichent, Travail d’abord, chacun sous son nom.
 
 Vide, il dit : « Rien en attente. Les lignes écrites sans #note arrivent ici, comme les dépôts rapides (Ctrl+Maj+D). »
+
+### « À trier » dans le calendrier
+
+Les lignes de « À trier » qui ont une heure apparaissent aussi dans le calendrier, avec un point gris et « À trier » dans leur chemin. Quand le calendrier est ouvert, le bandeau reste en haut : glissez-en une ligne sur un jour, et sa carte **Quand** s’ouvre là pour lui donner ce jour. **+ Ajouter** sur un jour du calendrier met la nouvelle tâche dans « À trier », sauf si vous l’envoyez ailleurs avec **#note** ou **@tableau**. Voir [Calendrier](calendar.md).
 
 ## La barre de dépôt rapide
 

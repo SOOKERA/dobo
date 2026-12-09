@@ -12,6 +12,7 @@ const BACK: Partial<Record<Key, [Key, Key]>> = {
   "Step added": ["Step taken out", "Step added again"],
   Deleted: ["Task put back", "Task deleted again"],
   "Idea deleted": ["Idea put back", "Idea deleted again"],
+  "Picture removed": ["Picture put back", "Picture removed again"],
   "Note added": ["Note taken out", "Note added again"],
   "Note made from a line": ["Line back in its place", "Note made again"],
   "Note deleted": ["Note put back", "Note deleted again"],
@@ -37,6 +38,8 @@ const BACK: Partial<Record<Key, [Key, Key]>> = {
   Moved: ["Line back in its place", "Line moved again"],
   "Time set": ["Time change undone", "Time change redone"],
   "Time removed": ["Time change undone", "Time change redone"],
+  "Moved to today": ["Time change undone", "Time change redone"],
+  "Moved to tomorrow": ["Time change undone", "Time change redone"],
   "Repeat set": ["Repeat change undone", "Repeat change redone"],
   "Repeat removed": ["Repeat change undone", "Repeat change redone"],
   "Deadline set": ["Reminder change undone", "Reminder change redone"],
@@ -48,6 +51,14 @@ const BACK: Partial<Record<Key, [Key, Key]>> = {
   "Board moved": ["Board back in its place", "Board moved again"],
   "Folder moved": ["Folder back in its place", "Folder moved again"],
   "Moved to another board": ["Note back on its board", "Note moved again"],
+  // Calendar K6: the Calendar's steps still to come (a line moved to another day or added on a
+  // day, K3; its saved filters, K2b) use these labels.
+  "Moved to another day": ["Time change undone", "Time change redone"],
+  "Added on a day": ["Task taken out", "Task added again"],
+  "Filter saved": ["Filter taken out", "Filter saved again"],
+  "Filter renamed": ["Old name back", "New name back"],
+  "Filter deleted": ["Filter put back", "Filter deleted again"],
+  "Filter changed": ["Filter back as it was", "Filter changed again"],
 };
 export function backWords(label: string | (() => string), way: 0 | 1): string {
   if (typeof label === "string" && isKey(label) && BACK[label]) return t(BACK[label]![way]);

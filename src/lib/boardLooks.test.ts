@@ -97,6 +97,19 @@ describe("the look that shows", () => {
     expect(look.scope).toBe("every");
     await store.setView("work");
   });
+
+  it("the Calendar open shows on the main look, whatever board waits under it; the panel changes the main look", () => {
+    const { store } = s;
+    store.goPlace(place("Workshops").id);
+    expect(look.showKey).not.toBeNull();
+    store.openCalendar();
+    expect(look.showKey).toBeNull();
+    expect(look.showActive).toEqual(look.main.light);
+    expect(look.scope).toBe("every");
+    store.closeCalendar();
+    expect(look.showActive).toMatchObject({ bg: "cork", colour: "Natural" });
+    store.goPlace(null);
+  });
 });
 
 describe("Every board | This board", () => {

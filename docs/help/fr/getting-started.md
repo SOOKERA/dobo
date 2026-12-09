@@ -23,16 +23,17 @@ Si certains pense-bêtes parlent d’une heure (« demain 9h », « lundi 14h
 
 Peu après le premier lancement, Dobo propose une visite, une seule fois : « Première fois ici ? Une visite d’une minute. », avec **Faire la visite**. Elle ne démarre jamais toute seule.
 
-Huit petits écrans, moins d’une minute :
+Neuf petits écrans, moins d’une minute :
 
 1. **Déposez-le, où que vous soyez** : la barre de dépôt rapide.
-2. **Il patiente dans À trier** : le bandeau en haut du tableau.
+2. **Il patiente dans « À trier »** : le bandeau en haut du tableau.
 3. **Rangez-le dans vos notes** : glissez une ligne sur sa note, ou sur un coin vide pour en créer une, ou laissez **Trier** s’en charger.
 4. **Donnez-lui une heure** : écrivez-la dans la ligne, et **!** pour une échéance.
-5. **Ou glissez-la sur les heures** : les heures du jour.
-6. **Ou faites-en une étape** : déposez une ligne sur une tâche plus grande.
-7. **À votre image** : le bouton **Style**.
-8. **L’aide est toujours là** : le **?** au coin du tableau.
+5. **Retrouvez-la dans le calendrier** : le bouton **Calendrier**, avec tout ce qui a une heure, jour par jour (voir [Calendrier](calendar.md)).
+6. **Ou glissez-la sur les heures** : les heures du jour.
+7. **Ou faites-en une étape** : déposez une ligne sur une tâche plus grande.
+8. **À votre image** : le bouton **Style**.
+9. **L’aide est toujours là** : le **?** au coin du tableau.
 
 **→** ou **Entrée** pour avancer, **←** pour revenir, **Échap** ou **×** pour fermer, **Passer** pour arrêter. Rien de la visite n’est gardé : sa ligne d’exemple, « Appeler la banque », ne sonne jamais et ne laisse aucune trace.
 

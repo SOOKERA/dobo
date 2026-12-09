@@ -323,10 +323,13 @@ fn create_item(
     )
 }
 
+/// Saves a line. `keep_time`: a repeat keeps its own time of day though its time changes (one
+/// occurrence moved on its own: the Calendar's late lines moved to another day). `ring_back`: an
+/// Undo of a new time gives the reminder's state back as it was (db.rs `RingBack`).
 #[tauri::command]
-fn update_item(app: AppHandle, window: tauri::Window, state: State<AppState>, item: Item) -> R<Item> {
+fn update_item(app: AppHandle, window: tauri::Window, state: State<AppState>, item: Item, keep_time: Option<bool>, ring_back: Option<db::RingBack>) -> R<Item> {
     let conn = state.db.lock().unwrap();
-    let (it, log, steps) = db::update_item_full(&conn, &item)?;
+    let (it, log, steps) = db::update_item_keeping(&conn, &item, keep_time.unwrap_or(false), ring_back.as_ref())?;
     // (While the notes are held: a ring the clock makes right after, at the new time, is never
     // cleared by this.)
     if it.ring_state.is_empty() || it.done_at.is_some() {
@@ -541,6 +544,10 @@ fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: serde
         refresh_tray(&app);
         let _ = app.emit("language", ());
     }
+    if key == "clock" && clock::set_hour12(clock::is_12_hour(Some(&value))) {
+        // Notifications follow at once; so does every window (the quick dump bar too).
+        let _ = app.emit("clock-format", clock::hour12());
+    }
     Ok(())
 }
 
@@ -549,7 +556,7 @@ fn set_setting(app: AppHandle, state: State<AppState>, key: String, value: serde
 struct LanguageNow {
     choice: String,
     system: &'static str,
-    /// Windows shows the time on a 12-hour clock ("3:00 PM").
+    /// Times show on a 12-hour clock ("3:00 PM"): Settings › Appearance › Clock.
     hour12: bool,
 }
 
@@ -872,10 +879,11 @@ fn save_picture(app: AppHandle, window: tauri::Window, state: State<AppState>, r
 
 /// The biggest picture kept with a note, pasted or dropped.
 const PICTURE_MAX: u64 = 40_000_000;
+/// Said in a toast (a dropped file): short enough to show whole at 380 px, the same words as the page's `tooBig`.
 fn too_big() -> String {
     tr!(
-        "That picture is too big to keep in a note (40 MB at most). Try a smaller copy or a screenshot of it.",
-        "Cette image est trop lourde pour une note (40 Mo au plus). Essayez une copie plus petite ou une capture d’écran."
+        "That picture is too big to keep (40 MB at most).",
+        "Cette image est trop lourde pour être gardée (40 Mo au plus)."
     )
 }
 
@@ -1051,6 +1059,22 @@ fn backup_status(state: State<AppState>) -> backup::Status {
 #[tauri::command(async)]
 fn backup_folder(app: AppHandle) -> R<String> {
     backup::folder(&app).map(|p| p.to_string_lossy().into())
+}
+
+/// Settings › Backups › Choose…: the system's folder picker, opened here rather than from the page
+/// (the dialog plugin's `open` adds a folder picked there to the asset scope, recursively, until
+/// Dobo quits; this leaves every scope alone, like the look's pickers). Opens in the folder in use.
+#[tauri::command(async)]
+fn pick_backup_folder(app: AppHandle, window: tauri::Window) -> R<Option<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut pick = app.dialog().file().set_parent(&window).set_title(tr!("Folder for the backups", "Dossier des sauvegardes"));
+    if let Some(now) = backup::folder(&app).ok().filter(|p| p.is_dir()) {
+        pick = pick.set_directory(now);
+    }
+    match pick.blocking_pick_folder() {
+        Some(p) => Ok(Some(p.into_path().map_err(|e| e.to_string())?.to_string_lossy().into())),
+        None => Ok(None),
+    }
 }
 
 /// Settings › About: installed or portable, and where the notes are.
@@ -1516,6 +1540,7 @@ enum InApp {
     Move,
     BackForward,
     Boards,
+    Calendar,
 }
 
 fn in_app_what(w: InApp) -> String {
@@ -1527,6 +1552,7 @@ fn in_app_what(w: InApp) -> String {
         InApp::Move => tr!("moving a line up or down", "monter ou descendre une ligne"),
         InApp::BackForward => tr!("Back and Forward", "Retour et Suivant"),
         InApp::Boards => tr!("the boards and folders", "les tableaux et dossiers"),
+        InApp::Calendar => tr!("the calendar", "le calendrier"),
     }
 }
 
@@ -1550,6 +1576,7 @@ static IN_APP_KEYS: std::sync::LazyLock<Vec<(String, InApp)>> = std::sync::LazyL
                 Some("move") => InApp::Move,
                 Some("back") => InApp::BackForward,
                 Some("boards") => InApp::Boards,
+                Some("calendar") => InApp::Calendar,
                 other => panic!("in-app-keys.json: unknown what {other:?}"),
             };
             (k["accel"].as_str().expect("in-app-keys.json: accel").to_string(), what)
@@ -1620,6 +1647,9 @@ pub fn reload_settings(app: &AppHandle) {
         }
         look::changed(app, &conn);
         window::reload_prefs(app, &conn);
+        if clock::load(&conn) {
+            let _ = app.emit("clock-format", clock::hour12());
+        }
         (
             db::get_setting(&conn, "edge_open").and_then(|v| v.as_bool()).unwrap_or(false),
             db::get_setting(&conn, "edge_peek").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -1676,9 +1706,6 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let place = paths::init(&app.path().app_data_dir()?);
     let dir = place.dir.clone();
     std::fs::create_dir_all(&dir)?;
-    // The clock as Windows shows it (12 or 24 hours) before anything shows a time: the recovery
-    // screen shows the date of a backup.
-    clock::refresh_hour12();
     // Pictures in a portable data folder show too (the config allows $APPDATA's).
     for folder in ["pictures", "previews", "backgrounds"] {
         let _ = app.asset_protocol_scope().allow_directory(dir.join(folder), true);
@@ -1731,7 +1758,9 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
     // The installed copy tells Dobo Setup its language once at start, when it differs (Windows'
     // language changed while Dobo follows it, or an install from before 1.1).
     install::tell_setup(i18n::resolve(&i18n::choice(&conn)));
-    clock::refresh_hour12();
+    // 12 or 24 hours, as Settings says (24 until chosen; the recovery screen, before the notes
+    // open, shows 24 too).
+    clock::load(&conn);
     // A portable copy using the usual folder says so there: uninstalling the installed copy
     // then keeps these notes. (Release builds only: a development run has notes of its own.)
     #[cfg(not(debug_assertions))]
@@ -2078,6 +2107,7 @@ pub fn run() {
             backup_restore,
             backup_status,
             backup_folder,
+            pick_backup_folder,
             data_info,
             open_data_folder,
             own_folders,
@@ -2411,6 +2441,9 @@ mod tests {
         // Nothing broad: no core:default (trays, menus, images from any path, devtools).
         for file in [include_str!("../capabilities/main.json"), include_str!("../capabilities/dump.json")] {
             assert!(!file.contains("core:default") && !file.contains(":default\""));
+            // No system dialog from the page: the plugin's `open` would add what is picked to the
+            // asset scope. The pickers are Dobo's own commands (pick_backup_folder, look.rs).
+            assert!(!file.contains("\"dialog:"), "no dialog permission for the page");
         }
     }
 
@@ -2467,6 +2500,33 @@ mod tests {
         let moved = db::get_setting(&conn, "shortcut_moved").unwrap();
         assert_eq!(moved[0]["which"], "toggle");
         assert_eq!(moved[0]["from"], "Ctrl+Shift+S");
+    }
+
+    /// Ctrl+Shift+A opens the Calendar inside the app (Calendar K2b): a global shortcut or the
+    /// search shortcut saved on it earlier goes back to its default at the next start, said once.
+    #[test]
+    fn a_shortcut_on_the_calendars_key_moves_at_the_next_start() {
+        assert!(in_app_key("Ctrl+Shift+A"));
+        assert!(in_app_key("Shift+Ctrl+A"));
+        assert!(!in_app_key("Ctrl+Alt+A"));
+        assert_eq!(refused("Ctrl+Shift+A"), Some("in_app"));
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_dump", &serde_json::json!("Ctrl+Shift+A")).unwrap();
+        db::set_setting(&conn, "shortcut_search", &serde_json::json!("Shift+Ctrl+A")).unwrap();
+        let k = stored_keys(&conn);
+        assert_eq!((k.toggle.as_str(), k.dump.as_str()), (DEFAULT_TOGGLE, DEFAULT_DUMP));
+        assert_eq!(db::get_setting(&conn, "shortcut_dump"), Some(serde_json::json!(DEFAULT_DUMP)));
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!(DEFAULT_SEARCH)));
+        let moved = db::get_setting(&conn, "shortcut_moved").unwrap();
+        assert_eq!((moved[0]["which"].as_str(), moved[0]["from"].as_str(), moved[0]["why"].as_str()), (Some("dump"), Some("Ctrl+Shift+A"), Some("in_app")));
+        assert_eq!((moved[1]["which"].as_str(), moved[1]["why"].as_str()), (Some("search"), Some("in_app")));
+        // Said in the words of what it does inside.
+        assert!(matches!(IN_APP_KEYS.iter().find(|(k, _)| k == "Ctrl+Shift+A"), Some((_, InApp::Calendar))));
+        // Another key with A stays as it is.
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_toggle", &serde_json::json!("Ctrl+Alt+A")).unwrap();
+        assert_eq!(stored_keys(&conn).toggle, "Ctrl+Alt+A");
+        assert!(db::get_setting(&conn, "shortcut_moved").is_none());
     }
 
     #[test]

@@ -7,7 +7,7 @@
 
 /** Other words for each section (by its title), lower case, accents optional. */
 export const SYNONYMS: Record<string, string[]> = {
-  appearance: ["dark", "light", "theme", "night", "day mode", "dark mode", "colour", "color", "black", "sombre", "clair", "nuit", "jour", "theme", "apparence", "mode sombre", "mode clair", "couleur", "noir", "language", "langue", "francais", "french", "english", "anglais", "lang"],
+  appearance: ["dark", "light", "theme", "night", "day mode", "dark mode", "colour", "color", "black", "sombre", "clair", "nuit", "jour", "theme", "apparence", "mode sombre", "mode clair", "couleur", "noir", "language", "langue", "francais", "french", "english", "anglais", "lang", "clock", "time format", "hour format", "12-hour", "24-hour", "12h", "24h", "am", "pm", "am/pm", "military time", "horloge", "heure", "format de l'heure", "format de l’heure", "format horaire", "12 h", "24 h", "12 heures", "24 heures"],
   window: ["width", "wide", "narrow", "dock", "docked", "floating", "float", "on top", "always on top", "edge", "side", "left", "right", "peek", "panel", "wait", "delay", "timer", "fenetre", "largeur", "bord", "cote", "flottant", "ancre", "au-dessus", "premier plan", "panneau", "gauche", "droite", "attendre", "delai", "minuterie"],
   notes: ["size", "zoom", "bigger", "smaller", "small", "normal", "large", "compact", "comfortable", "text", "font", "date", "dates", "smart", "taille", "police", "texte", "plus grand", "petite", "petites", "normale", "normales", "grande", "grandes", "compacte", "compactes", "confortable", "confortables", "date"],
   archive: ["archive", "archived", "archives", "archiver", "archivee", "archivees", "archive note", "put away", "hidden notes", "old notes", "deleted notes", "trash", "bin", "notes rangees", "ranger", "anciennes notes", "notes cachees", "corbeille"],
@@ -20,14 +20,17 @@ export const SYNONYMS: Record<string, string[]> = {
   help: ["help", "bug", "report", "problem", "crash", "feedback", "support", "contact", "email", "signaler", "probleme", "plantage", "rapport", "assistance", "tour", "tutorial", "guide", "intro", "introduction", "how to", "learn", "gesture", "gestures", "drag", "f1", "aide", "visite", "didacticiel", "tutoriel", "apprendre", "geste", "gestes", "glisser", "comment", "step", "steps", "subtask", "subtasks", "etape", "etapes", "sous-tache", "sous-taches", "strip", "bandeau", "inbox", "a trier", "template", "templates", "new note", "empty spot", "hours", "timeline", "modele", "modeles", "nouvelle note", "coin vide", "heures"],
   about: ["version", "portable", "installed", "install", "installer", "data", "data folder", "folder", "where", "location", "usb", "privacy", "private", "internet", "online", "offline", "network", "a propos", "installe", "installee", "installation", "donnees", "dossier", "dossier des donnees", "emplacement", "ou sont", "cle usb", "confidentialite", "vie privee", "reseau", "en ligne", "hors ligne", "licence", "license", "gpl", "open source", "free software", "sookera", "credits", "logiciel libre"],
   updates: ["update", "updates", "upgrade", "new version", "latest", "version", "download", "restart", "check for updates", "auto update", "automatic", "up to date", "latest version", "once a day", "mise a jour", "mises a jour", "mettre a jour", "nouvelle version", "telecharger", "redemarrer", "automatique", "maj", "derniere version", "une fois par jour", "what's new", "what’s new", "whats new", "new features", "changelog", "release notes", "nouveautes", "quoi de neuf", "notes de version"],
+  calendar: ["calendar", "agenda", "week", "month", "schedule", "planner", "planning", "day by day", "names", "path", "done tasks", "repeats", "later times", "opens on", "layout", "calendrier", "semaine", "mois", "echeances", "jour par jour", "noms", "chemin", "taches faites", "repetitions", "a venir", "s'ouvre sur", "s’ouvre sur", "vue", "vues", "deadlines", "overdue", "emploi du temps", "retard"],
   start: ["startup", "boot", "launch", "autostart", "login", "sticky", "sticky notes", "import", "demarrage", "demarrer", "lancer", "lancement", "ouverture", "importer", "pense-bete"],
 };
 
-/** Lower case without accents ("Écran" → "ecran"). */
+/** Lower case without accents ("Écran" → "ecran"), a non-breaking hyphen read as "-"
+ * (« Pense‑bêtes » is found by "pense-bêtes"). */
 export function fold(s: string): string {
   return s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
+    .replace(/‑/g, "-")
     .toLowerCase();
 }
 

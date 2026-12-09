@@ -1292,4 +1292,20 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Setup removes a downloaded update that isn't in place yet (with the other update leftovers),
+    /// so the version it installs is the one that runs: `apply_at_start` would otherwise swap in a
+    /// newer `Dobo.new.exe` at the next start. The names match what this file writes.
+    #[test]
+    fn setup_drops_a_pending_update() {
+        let hooks = include_str!("../installer/hooks.nsh");
+        let start = hooks.find("!macro NSIS_HOOK_POSTINSTALL").expect("POSTINSTALL hook");
+        let post = &hooks[start..start + hooks[start..].find("!macroend").unwrap()];
+        for name in ["new.exe", "update.json", "new.*.part", "old.exe", "bad.exe"] {
+            assert!(post.contains(&format!(r#"Delete "$INSTDIR\${{MAINBINARYNAME}}.{name}""#)), "{name}");
+        }
+        // The download's part name: Dobo.new.<pid>-<ms>.part, which the pattern above matches.
+        let part = PathBuf::from("Dobo.new.exe").with_extension("12-34.part");
+        assert_eq!(part.to_string_lossy(), "Dobo.new.12-34.part");
+    }
 }

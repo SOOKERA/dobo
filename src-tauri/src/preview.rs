@@ -205,7 +205,7 @@ pub fn parse(html: &str, url: &str) -> (String, String, Option<String>) {
     let title = meta.get("og:title").or(meta.get("twitter:title")).cloned().or(title_tag).unwrap_or_default();
     let host = host_of(url);
     let site = meta.get("og:site_name").cloned().unwrap_or_else(|| host.trim_start_matches("www.").to_string());
-    let image = meta.get("og:image").or(meta.get("og:image:url")).or(meta.get("twitter:image")).map(|i| absolute(i, url));
+    let image = meta.get("og:image").or(meta.get("og:image:url")).or(meta.get("twitter:image")).and_then(|i| absolute(i, url));
     (title, site, image)
 }
 
@@ -214,16 +214,13 @@ fn host_of(url: &str) -> String {
     rest.split(['/', '?', '#']).next().unwrap_or("").to_string()
 }
 
-fn absolute(src: &str, page: &str) -> String {
-    if src.starts_with("http://") || src.starts_with("https://") {
-        src.to_string()
-    } else if let Some(r) = src.strip_prefix("//") {
-        format!("https://{r}")
-    } else {
-        let scheme = page.split("://").next().unwrap_or("https");
-        let host = host_of(page);
-        if src.starts_with('/') { format!("{scheme}://{host}{src}") } else { format!("{scheme}://{host}/{src}") }
-    }
+/// The picture's address as a browser reads it on that page (`img/a.jpg` on `/blog/post` is
+/// `/blog/img/a.jpg`; `//cdn…` takes the page's scheme; `?v=2` stays on the page's path). Only a web
+/// address comes out: anything else (data:, file:, javascript:…) means no picture.
+fn absolute(src: &str, page: &str) -> Option<String> {
+    let base = tauri::Url::parse(page).ok()?;
+    let u = base.join(src.trim()).ok()?;
+    matches!(u.scheme(), "http" | "https").then(|| u.to_string())
 }
 
 pub fn fetch(url: &str, dir: &Path) -> Result<Preview, String> {
@@ -377,5 +374,23 @@ mod tests {
         assert_eq!(t, "A page");
         assert_eq!(s, "site.fr");
         assert_eq!(i.as_deref(), Some("https://www.site.fr/img.png"));
+    }
+
+    /// A picture's relative address is read from the page's own folder, as a browser does.
+    #[test]
+    fn relative_pictures_follow_the_page() {
+        let page = "https://site.fr/blog/post";
+        assert_eq!(absolute("img/cover.jpg", page).as_deref(), Some("https://site.fr/blog/img/cover.jpg"));
+        assert_eq!(absolute("../img/a.png", "https://site.fr/blog/2026/post").as_deref(), Some("https://site.fr/blog/img/a.png"));
+        assert_eq!(absolute("/img/a.png", page).as_deref(), Some("https://site.fr/img/a.png"));
+        assert_eq!(absolute("?v=2", page).as_deref(), Some("https://site.fr/blog/post?v=2"));
+        assert_eq!(absolute("//cdn.site.fr/a.png", "http://site.fr/").as_deref(), Some("http://cdn.site.fr/a.png"));
+        assert_eq!(absolute(" https://other.fr/a.png ", page).as_deref(), Some("https://other.fr/a.png"));
+        assert_eq!(absolute("cover.jpg", "https://site.fr/blog/").as_deref(), Some("https://site.fr/blog/cover.jpg"));
+        for odd in ["data:image/png;base64,AAAA", "file:///C:/a.png", "javascript:alert(1)"] {
+            assert_eq!(absolute(odd, page), None, "{odd}");
+        }
+        let (_, _, i) = parse("<meta property=og:image content=img/c.jpg>", "https://site.fr/blog/post");
+        assert_eq!(i.as_deref(), Some("https://site.fr/blog/img/c.jpg"));
     }
 }

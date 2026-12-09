@@ -216,6 +216,23 @@ button {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* (While the board is held under the Now card's room opening or closing, its bars' thumbs are
+   drawn by stand-ins, the same, where the browser would draw them at each frame's height:
+   lib/roomHold.) */
+[data-held-bar]::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+.held-thumb {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  background: var(--edge);
+  border-radius: 6px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
 
 /* A menu kept to the board's height (rightclick.svelte.ts `atPointer`): past it, it scrolls
    inside itself, without going on to scroll the board (and itself with it) at its end. */
@@ -282,8 +299,10 @@ button {
   color: var(--muted);
 }
 
-/* Words found by the Settings search (CSS Custom Highlight API). */
-::highlight(settings-find) {
+/* Words found by the Settings search (CSS Custom Highlight API). (Only inside Settings' sheet:
+   a highlight rule for every element is tried on every element of the board at each restyle;
+   under a class, all but Settings' own pass it by at once.) */
+.sheet[role="dialog"] ::highlight(settings-find) {
   background-color: rgba(233, 196, 106, 0.55);
   color: inherit;
 }
@@ -364,19 +383,35 @@ button {
   initial-value: -2.5deg;
 }
 
-/* Switching language: only the words fade (out, change, back in); cards and colours stay. */
-@property --lang-a {
+/* Switching language: only the words fade (out, change, back in); cards and colours stay. Only
+   the elements with words in sight fade, each its own (`data-lang-w`, `--lang-w` animated on it
+   alone: not inherited, so no other element is restyled at each frame; lib/i18n.svelte.ts
+   `fadeWords`). In between, the whole view's words are clear (`lang-off`, inherited: one change,
+   not one a frame). */
+@property --lang-w {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+[data-lang-w] {
+  -webkit-text-fill-color: color-mix(in srgb, currentColor calc(var(--lang-w) * 100%), transparent);
+}
+/* (A field's hint: `--lang-p`, the same value, animated on fields only, reaches it inherited.) */
+@property --lang-p {
   syntax: "<number>";
   inherits: true;
   initial-value: 1;
 }
-.lang-swap,
-.lang-swap * {
-  -webkit-text-fill-color: color-mix(in srgb, currentColor calc(var(--lang-a) * 100%), transparent);
+input[data-lang-w]::placeholder,
+textarea[data-lang-w]::placeholder {
+  opacity: var(--lang-p);
 }
-.lang-swap input::placeholder,
-.lang-swap textarea::placeholder {
-  opacity: var(--lang-a);
+.lang-off {
+  -webkit-text-fill-color: transparent;
+}
+.lang-off input::placeholder,
+.lang-off textarea::placeholder {
+  opacity: 0;
 }
 
 /* The window's drag areas (lib/windrag): a press there moves the window, never selects words. */
@@ -386,12 +421,13 @@ button {
 }
 
 /* A change of look (lib/look.svelte.ts, crossfade): the old page fades into the new one, and a
-   click meanwhile goes on to the page under it. */
-::view-transition {
+   click meanwhile goes on to the page under it. (`html`: only the page's root is ever tried
+   against these, not every element at each restyle. Smoothness round S16.) */
+html::view-transition {
   pointer-events: none;
 }
-::view-transition-old(root),
-::view-transition-new(root) {
+html::view-transition-old(root),
+html::view-transition-new(root) {
   animation-duration: 200ms;
   animation-timing-function: ease;
 }

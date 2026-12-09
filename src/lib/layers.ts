@@ -19,13 +19,16 @@ interface Layer {
   /** A card beside the board (look back, a reminder's "later" choices): the board's own keys
    * still work while it shows. */
   beside?: boolean;
+  /** A view in the board's place (the Calendar): the page's own keys (Page Up / Down, Home /
+   * End, F1's menu) still work while it shows. */
+  place?: boolean;
 }
 const stack: Layer[] = [];
 
 /** Registers something that Esc closes (and, with `nav`, how it goes back and forward);
  * returns the function to call when it closes. */
-export function pushLayer(close: () => void, nav?: Nav, opts: { beside?: boolean } = {}): () => void {
-  const l: Layer = { close, nav, beside: opts.beside };
+export function pushLayer(close: () => void, nav?: Nav, opts: { beside?: boolean; place?: boolean } = {}): () => void {
+  const l: Layer = { close, nav, beside: opts.beside, place: opts.place };
   stack.push(l);
   return () => {
     const i = stack.lastIndexOf(l);
@@ -48,6 +51,11 @@ export function layerCount(): number {
 /** Is something open over the board (not just a card beside it)? */
 export function boardCovered(): boolean {
   return stack.some((l) => !l.beside);
+}
+
+/** Is something open over the board, or over the view in its place (the Calendar)? */
+export function pageCovered(): boolean {
+  return stack.some((l) => !l.beside && !l.place);
 }
 
 /** Back one level in whatever is on top. False when nothing is open (the board stays as it is). */

@@ -41,6 +41,8 @@ export const en: Partial<Record<Key, Entry>> = {
   // (The ⋯ never alone at a line's start, away from its menu.)
   "Make your own: {action}, in any note’s ⋯ menu.": "Make your own: {action}, in any note’s ⋯ menu.",
   "Copied (text)": "Copied",
+  // App audit fix D: "This space" in Search's smallest window.
+  "Here (search scope)": "Here",
   "Stopped (problem)": "Stopped",
   "Couldn’t start (problem)": "Couldn’t start",
   "Dark (look)": "Dark",
@@ -84,4 +86,12 @@ export const en: Partial<Record<Key, Entry>> = {
   "Studio (sample note)": "Studio",
   // (As the French says it: "My theme (copy)".)
   "{name} copy": "{name} (copy)",
+  "{n} not done, their time has passed": { one: "{n} not done, its time has passed", other: "{n} not done, their time has passed" },
+  "{n} tasks moved to today": { one: "{n} task moved to today", other: "{n} tasks moved to today" },
+  "{n} tasks moved to tomorrow": { one: "{n} task moved to tomorrow", other: "{n} tasks moved to tomorrow" },
+  // Calendar K2b (part B): the filter menu.
+  "{n} boards with nothing timed aren’t listed": { one: "{n} board with nothing timed isn’t listed", other: "{n} boards with nothing timed aren’t listed" },
+  "{n} lines with a time": { one: "{n} line with a time", other: "{n} lines with a time" },
+  // Calendar K6: Names on each line (French « Aucun », not the look's « Rien »).
+  "None (names)": "None",
 };

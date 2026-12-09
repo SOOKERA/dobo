@@ -12,6 +12,11 @@
 /** Containers whose buttons are one set of choices. */
 const SETS = ".grid3, .swatches, .papers, .seg, .tabs, .days, .modes, .opts, .chips, .bgchips, .row-sw, [role='radiogroup'], [role='tablist'], [data-grid]";
 
+/** The row or grid of choices `el` is in, if any (Calendar K2b-a: its keys leave them their arrows). */
+export function inChoices(el: Element): Element | null {
+  return el.closest(SETS);
+}
+
 function typing(el: Element | null): boolean {
   const a = el as HTMLElement | null;
   return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
@@ -65,6 +70,39 @@ export function roving(group: HTMLElement) {
       mo.disconnect();
       group.removeEventListener("focusin", sync);
       group.removeEventListener("focusout", left);
+    },
+  };
+}
+
+/** The Tab stop of a list of boxes (`rovingList`): the one the keyboard was on last while it is
+ * still there (`last`: its index now, -1 when gone or never), else the first (pure, for tests). */
+export function listStop(n: number, last: number): number {
+  return n === 0 ? -1 : last >= 0 && last < n ? last : 0;
+}
+
+/** On a list of boxes (checkboxes: none is "the chosen one"), one Tab stop too (Calendar fix F6,
+ * the filter card's boards): the box the keyboard is on or was on last, else the first; the
+ * arrows go between them (gridKey, as `data-grid`). Kept as boxes come and go. */
+export function rovingList(group: HTMLElement) {
+  let last: HTMLElement | null = null;
+  const sync = () => {
+    const all = choicesOf(group);
+    const here = group.ownerDocument.activeElement as HTMLElement | null;
+    if (here && all.includes(here)) last = here;
+    const stop = listStop(all.length, last ? all.indexOf(last) : -1);
+    all.forEach((b, i) => {
+      const ti = i === stop ? 0 : -1;
+      if (b.tabIndex !== ti) b.tabIndex = ti;
+    });
+  };
+  sync();
+  const mo = new MutationObserver(sync);
+  mo.observe(group, { subtree: true, childList: true });
+  group.addEventListener("focusin", sync);
+  return {
+    destroy: () => {
+      mo.disconnect();
+      group.removeEventListener("focusin", sync);
     },
   };
 }

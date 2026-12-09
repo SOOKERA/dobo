@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // The quick tour (eight steps, under a minute): a soft veil over the panel with a lit window on
+  // The quick tour (nine steps, under a minute): a soft veil over the panel with a lit window on
   // the real thing each step is about, and a bubble beside it with one sentence. The window and
   // the bubble glide from one place to the next (and back the same way); each step's words slide
   // the way you go. Small live demos instead of long text: the quick dump bar types a thought;
@@ -29,10 +29,11 @@
     inbox: { title: "It waits in the Inbox", text: "What you dump lands in this strip, like anything you type at the top." },
     tidy: { title: "Sort it into notes", text: "Drag a line onto the note it belongs to, or onto an empty spot for a new note. Or let Tidy sort them, one card at a time." },
     time: { title: "Give it a time", text: "Write a time as you type; end with\u00a0! for a deadline that rings early, then more often." },
+    calendar: { title: "See it on the calendar", text: "Everything with a time, day by day: click this button or press {keys}. The word “Next” opens it too." },
     ruler: { title: "Or drag it onto the hours", text: "Carry a task just under the Inbox: today’s hours open there." },
     step: { title: "Or make it a step", text: "Drop it onto a bigger task: it becomes one of its steps." },
     style: { title: "Make it yours", text: "Click Style or press {keys} to change the board’s look: background, colours, notes." },
-    more: { title: "Help is always here", text: "The tour again, keyboard shortcuts, the Archive, Help & settings: one click away." },
+    more: { title: "Help is always here", text: "The tour again, keyboard shortcuts, the Archive, what’s new, reporting a problem, Help & settings: one click away." },
   };
   // The Style button gives way as the panel narrows: its brush alone, or inside the ⋯ menu.
   const STYLE_WORDS: Record<typeof styleButton.shown, Key> = {
@@ -41,7 +42,7 @@
     menu: "Style is in here: it changes the board’s look. Or press {keys}.",
   };
   /** The keys a step's words name. */
-  const STEP_KEYS: Partial<Record<StepId, () => string>> = { dump: () => store.shortcuts.dump, style: () => "Ctrl+Shift+S" };
+  const STEP_KEYS: Partial<Record<StepId, () => string>> = { dump: () => store.shortcuts.dump, calendar: () => "Ctrl+Shift+A", style: () => "Ctrl+Shift+S" };
   const MARK = "⁣";
   let words = $derived(tour.step === "style" ? { ...WORDS.style, text: STYLE_WORDS[styleButton.shown] } : WORDS[tour.step]);
   let parts = $derived(around(t(words.text, { keys: MARK }), MARK));
@@ -209,6 +210,8 @@
       if (!field) return null;
       return { a: pad(hints ? union(field, { ...hints, x: field.x, w: field.w }) : field, 6), b: null, r: 18 };
     }
+    // The header's calendar button (never tucked into the ⋯ menu).
+    if (step === "calendar") return one(document.querySelector("[data-calendar-btn]"), 4, 12);
     if (step === "ruler") {
       const line = onBoard(rectOf(sampleLineEl()), sampleLineEl());
       const ruler = rectOf(document.querySelector(".shell .ruler"));
@@ -833,7 +836,7 @@
   let moreKeys = $derived([
     [t("Help and the quick tour"), "F1"],
     [t("Settings"), "Ctrl+Shift+P"],
-    [t("Show or hide, from any app"), store.shortcuts.toggle],
+    [t("Open or hide, from anywhere"), store.shortcuts.toggle],
     [t("Undo"), "Ctrl+Z"],
   ]);
 </script>

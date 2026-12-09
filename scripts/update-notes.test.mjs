@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FRENCH, introOf, updateNotes } from "./update-notes.mjs";
+import { FRENCH, introOf, missingIntro, updateNotes } from "./update-notes.mjs";
 import { notesIn } from "../src/lib/updateWords";
 
 const EN = "# What's new\n\n## 1.2.0\n\nDobo 1.2.0 keeps your notes **in place**\nwhile you carry a task.\n\n### Highlights\n\n- One.\n\n## 1.1.1\n\nOlder.\n";
@@ -25,6 +25,14 @@ describe("an update's notes in latest.json", () => {
     // No French section: the English alone.
     expect(updateNotes(EN, FR, "1.1.1")).toBe("Older.");
     expect(updateNotes(EN, null, "1.2.0")).toBe("Dobo 1.2.0 keeps your notes in place while you carry a task.");
+  });
+
+  it("are refused when either language has no intro for the version (English and French match)", () => {
+    expect(missingIntro(EN, FR, "1.2.0")).toBeNull();
+    expect(missingIntro(EN, FR, "1.1.1")).toBe("French");
+    expect(missingIntro(EN, null, "1.2.0")).toBe("French");
+    expect(missingIntro(EN, "## 1.2.0\n\n- Only a list.\n", "1.2.0")).toBe("French");
+    expect(missingIntro(EN, FR, "1.3.0")).toBe("English");
   });
 
   it("show the reader's language in Dobo, the whole text when there is no French part", () => {

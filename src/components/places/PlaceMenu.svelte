@@ -78,7 +78,9 @@
       { label: t("Move to…"), run: () => placeUi.openPicker(at, { place: p.id }) },
       { label: t("Delete…"), danger: true, run: () => void remove() },
     ];
-    if (p.kind === "board") return [{ label: t("Open"), run: () => (store.goPlace(p.id), picked()) }, ...lookLines(placeKey(p.id), () => store.goPlace(p.id)), ...tail];
+    // (From the path, the board already open: no Open, it would do nothing.)
+    const here = w.path && store.openPlace?.id === p.id;
+    if (p.kind === "board") return [...(here ? [] : [{ label: t("Open"), run: () => (store.goPlace(p.id), picked()) }]), ...lookLines(placeKey(p.id), () => store.goPlace(p.id)), ...tail];
     return [
       ...(w.at === "cards" ? [{ label: t("Open"), run: () => store.goPlace(p.id) }] : []),
       { label: t("New board here"), sep: w.at === "cards", run: () => placeUi.startNew("board", { parent: p.id, space: p.space }) },
@@ -113,10 +115,20 @@
     const node = el;
     if (!node) return void (asking = to);
     const a = node.getBoundingClientRect();
+    // (Opened above the pointer, for want of room below: it keeps its foot by the pointer, so
+    // the question stays by the row it is about, growing and shrinking upward.)
+    const up = motion.y > 0;
     asking = to;
     await tick();
     // (Its new words from their first line, whatever the old ones were scrolled to.)
     node.scrollTop = 0;
+    if (up) {
+      const r = node.getBoundingClientRect();
+      // (In its host's own px: a menu among a folder's cards is at the notes' size.)
+      const z = node.offsetHeight ? r.height / node.offsetHeight : 1;
+      const dy = (a.bottom - r.bottom) / z;
+      if (Math.abs(dy) > 0.5) node.style.top = `${(parseFloat(node.style.top || "0") + dy).toFixed(1)}px`;
+    }
     fit(node);
     const b = node.getBoundingClientRect();
     if (reduced()) return;

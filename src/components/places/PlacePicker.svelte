@@ -9,10 +9,8 @@
   import { tick } from "svelte";
   import Icon from "../Icon.svelte";
   import { store } from "../../lib/store.svelte";
-  import { tree } from "../../lib/tree.svelte";
   import { placeUi, type PickFor } from "../../lib/placeUi.svelte";
   import { boardChoices, firstPick, folderChoices, nextPick, type PickRow } from "../../lib/placeEdit";
-  import { placeKey } from "../../lib/placeNav";
   import { atPointer, type Point } from "../../lib/rightclick.svelte";
   import { pushLayer } from "../../lib/layers";
   import { composing } from "../../lib/compose";
@@ -56,12 +54,8 @@
     if (note) {
       await store.moveNoteTo(note, { space: r.space, board: r.id });
     } else if (place) {
-      const p = place;
-      if (await store.movePlace(p, r.id)) {
-        // (Where it went shows, and it is lit there a moment.)
-        if (r.id != null && tree.folded.has(r.id)) tree.setFolded([r.id], false);
-        placeUi.lit(placeKey(p.id));
-      }
+      // (Where it went shows, lit there a moment, and is said, with Undo.)
+      await placeUi.movePlace(place, r.id);
     }
   }
 

@@ -55,11 +55,15 @@ export function findRepeat(text: string): FoundRepeat | null {
       /\b(?:every|each)\s+(?:weekday|week\s*day|working\s+day|work\s*day)s?\b|\bweekdays\b|\b(?:tous\s+les|chaque)\s+jours?\s+(?:ouvr[ée]s?|ouvrables?|de\s+la\s+semaine)\b|\ben\s+semaine\b/i,
       () => ({ freq: "weekday", interval: 1, days: [], monthday: null, ends: never }),
     ],
-    // every 1st (of the month) · every 15th · chaque 1er du mois · le 15 de chaque mois
+    // every 1st (of the month) · every 15th · the 15th of every month · chaque 1er du mois · le 15
+    // de chaque mois · tous les 15. ("On the 15th" / « le 15 » alone is one date, the next 15th:
+    // capture.ts reads it. Owner's call, fix B, board H2.) « Tous les 15 » only with nothing but
+    // the line's end, a stop or an hour after it: « tous les 3 enfants » is no date. (Last fix
+    // round, times H1.)
     [
-      /\b(?:every|each|on\s+the)\s+(\d{1,2})(?:st|nd|rd|th)(?:\s+(?:of\s+)?(?:the|each|every)\s+month)?\b|\b(?:chaque|tous\s+les|le)\s+(1er|\d{1,2})\s+(?:du\s+mois|de\s+chaque\s+mois)\b/i,
+      /\b(?:every|each)\s+(\d{1,2})(?:st|nd|rd|th)(?:\s+(?:of\s+)?(?:the|each|every)\s+month)?\b|\b(?:on\s+)?the\s+(\d{1,2})(?:st|nd|rd|th)\s+of\s+(?:each|every)\s+month\b|\b(?:chaque|tous\s+les|le)\s+(1er|\d{1,2})\s+(?:du\s+mois|de\s+chaque\s+mois)\b|\btous\s+les\s+(1er|\d{1,2})(?!\d)(?=\s*(?:$|[,;!?]|\.(?!\d)|:(?!\d)|[àa]\s+\d|\d{1,2}\s*h(?![\p{L}])|\d{1,2}:\d))/iu,
       (m) => {
-        const d = Number(String(m[1] ?? m[2]).replace(/er$/i, ""));
+        const d = Number(String(m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/er$/i, ""));
         if (d < 1 || d > 31) return null;
         return { freq: "month", interval: 1, days: [], monthday: d, ends: never };
       },
@@ -141,13 +145,29 @@ export function wallClock(y: number, mo: number, d: number, h: number, m: number
   return new Date(y, mo, d, h, m).getTime();
 }
 
+/** A repeat's own time of day as the Rust side reads one (repeat.rs `parse_hhmm`): one or two
+ * digits each side of the colon, white space around it and after the colon ("8:5", " 08:05",
+ * "8: 05"), a real hour and minute; its minutes in the day, else null (not a time). */
+export function parseAt(v: unknown): number | null {
+  const m = typeof v === "string" ? /^(\d{1,2}):\s*(\d{1,2})$/.exec(v.trim()) : null;
+  return m && +m[1] <= 23 && +m[2] <= 59 ? +m[1] * 60 + +m[2] : null;
+}
+/** A real time of day (`parseAt`). */
+export const validAt = (v: unknown): v is string => parseAt(v) != null;
+
+/** The longest step the Rust side takes ("every 3650 days", repeat.rs `INTERVAL_MAX`); a bigger
+ * one, or none, is cut as it cuts it. */
+const INTERVAL_MAX = 3650;
+const stepOf = (rule: Repeat) => Math.min(INTERVAL_MAX, Math.max(1, Math.trunc(rule.interval) || 1));
+
 /** The occurrence after `prev`, at the repeat's own time of day (else the time of `prev`), as
- * the Rust side computes it. */
+ * the Rust side computes it (a hand-edited or damaged rule read as it reads it: its `at`, its
+ * step and its day of the month cut to what it takes). */
 export function nextOccurrence(rule: Repeat, prev: number): number | null {
   const p = new Date(prev);
-  const n = Math.max(1, rule.interval || 1);
-  const own = /^(\d{1,2}):(\d{2})$/.exec(rule.at ?? "");
-  const [h, m] = own ? [Number(own[1]), Number(own[2])] : [p.getHours(), p.getMinutes()];
+  const n = stepOf(rule);
+  const own = parseAt(rule.at);
+  const [h, m] = own != null ? [Math.floor(own / 60), own % 60] : [p.getHours(), p.getMinutes()];
   // (The day is counted at noon: no clock change moves it to another date.)
   const d = new Date(p.getFullYear(), p.getMonth(), p.getDate(), 12);
   const at = (x: Date) => wallClock(x.getFullYear(), x.getMonth(), x.getDate(), h, m);
@@ -171,12 +191,23 @@ export function nextOccurrence(rule: Repeat, prev: number): number | null {
       return null;
     }
     case "month": {
-      const want = rule.monthday ?? p.getDate();
+      const want = Math.min(31, Math.max(1, rule.monthday ?? p.getDate()));
       const c = new Date(p.getFullYear(), p.getMonth() + n, 1, 12);
       c.setDate(Math.min(want, daysInMonth(c.getFullYear(), c.getMonth())));
       return at(c);
     }
   }
+}
+
+/** A repeat's rule with its day of the week (every week) or of the month (every month) written in
+ * when it went by its time's (`days` empty, no `monthday`), from `due`: one occurrence moved to
+ * another day never moves the ones after it (`moveLate`). */
+export function ownDays<R extends Repeat | null | undefined>(rule: R, due: number): R {
+  if (!rule) return rule;
+  const d = new Date(due);
+  if (rule.freq === "week" && !rule.days?.length) return { ...rule, days: [d.getDay()] } as R;
+  if (rule.freq === "month" && rule.monthday == null) return { ...rule, monthday: d.getDate() } as R;
+  return rule;
 }
 
 /** Next occurrence once the one due at `due` is done, with the new "done" count; null when

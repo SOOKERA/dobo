@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
-import { backendPromise, onSaveFailed, type Backend } from "./backend";
+import { untrack } from "svelte";
+import { PICTURE_MAX, backendPromise, onSaveFailed, tooBig, writesInFlight, type Backend, type RingBack, type RingFields } from "./backend";
+import { KeyedCells, KeyedLists, sameList } from "./keyedLists.svelte";
 import { boardRefs, findBoard, findNoteForTag, normalize, parseCapture, sameBoard, titleFromTag, type BoardRef, type Near, type Parsed } from "./capture";
 import { defaultCustom, rotation, type CustomColour } from "./palette";
-import { History, changedKeys, withFields, type Step as HistoryStep } from "./history";
+import { History, KeptStep, changedKeys, withFields, type Step as HistoryStep } from "./history";
 import { dropFromSteps, dropNotesFromSteps, putBackInSteps, type SavedSteps, type Step } from "./arrange";
 import { dayKey, defaultDay, inWorkHours, lookbackDay, spanDay, type DaySettings } from "./plan";
 import { backWords } from "./undoWords";
 import { SAMPLE_ITEM, inMemory } from "./sample";
-import { i18n, keysText, readChoice, t as tr, tMaybe, type Key, type Words } from "./i18n.svelte";
+import { i18n, isHour12, keysText, readChoice, t as tr, tMaybe, type Key, type Words } from "./i18n.svelte";
 import { noteTitle } from "./names";
 import { APP_NAME } from "./app";
 import { arrivedSince, firstInboxes, inboxesLost, isInbox, savedInboxes } from "./inboxes";
@@ -17,9 +19,16 @@ import { copyText } from "./contextmenu";
 import { lineInNote, titleFromLine } from "./lineNote";
 import { blankIds, blanksOf, isBlank, spaceForSpot, withoutBlank, type BlankIds, type BoardPoint } from "./newNote";
 import { daysApart, nextOne, shiftDays, waitsUntil } from "./doneLog";
+import { ownDays, parseAt, validAt } from "./repeat";
 import { boardOf, mainBoardName, createProblem, descendants, moveProblem, pathOf, problemText, renameProblem, shownIds, type PlaceProblem } from "./places";
 import { noteLanding } from "./placeEdit";
 import { mainKey, placeKey, ringPlan, stepForward, stepTo, stepUp, typingAt, type RingPlan } from "./placeNav";
+import type { AgendaSource } from "./agenda";
+import { noonOf } from "./calendar";
+import { dueOnDay, type WhenFields } from "./dayDrop";
+import { formatDueInline } from "./time";
+import { filtersAgain, pickChange, viewsAgain, type FilterChange } from "./calendarFilterEdit";
+import { boardsOf, calendarFilters, filtersBack, folderGone, lastBack, layoutLast, openLayout, pruneFilters, sameValue, selectionFor, showDone, showRepeats, type CalendarLayout, type Rewritten, type Selection } from "./calendarSettings";
 import type {
   Alarm,
   DeletedPlace,
@@ -104,6 +113,57 @@ const RING_ORDER: Record<string, number> = { check: 0, ringing: 1, early: 2 };
 /** The reminder clock's own fields: never put back by an undo (the backend keeps its own). */
 const RING_KEYS = new Set<keyof Item>(["ring_state", "rings", "last_ring_at", "snooze_until", "on_it_at", "check_at"]);
 
+/** What the Calendar reads of a note (agenda.ts: its lines' note, `linePath`, `swatchOf`,
+ * `noteBoard`): a change to any other field (a fold, a paper, a size, its order on the board)
+ * leaves the Calendar's notes as they were (`Store.notesWritten`). */
+const CALENDAR_NOTE_KEYS = ["id", "title", "space", "palette", "color", "archived", "board_id"] as const satisfies readonly (keyof Note)[];
+/** What the board's lists of notes (`spaceNotes`, then `visibleNotes`, `boardNotes`, `stripNotes`)
+ * hold a note for: every field but what only its card shows (folded, paper, colour, palette, done
+ * last), which their readers take from `noteById`. A fold, a paper, a colour keeps the same lists:
+ * nothing reading them wakes (last smoothness fix round, board M2; the store's `noteById`). */
+const LIST_NOTE_KEYS = ["id", "title", "space", "sort", "archived", "archived_at", "created_at", "wide", "board_id"] as const satisfies readonly (keyof Note)[];
+/** A note as the board's lists hold it: only `LIST_NOTE_KEYS`, so a card's own fields (folded,
+ * paper, colour, palette, done last), which may be stale there, can't be read from it, nor the
+ * note handed to a store method as it is (both refused by the type check): read `noteById`.
+ * (Breakage fix round, store L3: the rule kept by the compiler, not by convention.) */
+export type ListNote = Readonly<Pick<Note, (typeof LIST_NOTE_KEYS)[number]>>;
+
+/** The same things in the same order, each the same object or the same in these fields. */
+function sameIn<T extends object>(a: readonly T[], b: readonly T[], keys: readonly (keyof T)[]): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i] || keys.every((k) => x[k] === b[i][k]));
+}
+/** The same note, a field missing the same as an empty one (null: the backend says each one;
+ * the preview's sample leaves some out). One there but undefined isn't null. */
+function sameNote(a: Note | undefined, b: Note): boolean {
+  if (!a) return false;
+  const of = (n: Note, k: keyof Note) => (k in n ? n[k] : null);
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Note>) if (!sameValue(of(a, k), of(b, k))) return false;
+  return true;
+}
+function sameSet<V>(a: ReadonlySet<V>, b: ReadonlySet<V>): boolean {
+  if (a.size !== b.size) return false;
+  for (const v of a) if (!b.has(v)) return false;
+  return true;
+}
+function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v || !b.has(k)) return false;
+  return true;
+}
+
+/** A plain copy of a line or a note, its own objects too (a repeat's rule, a link's preview):
+ * never the board's object nor one a component watches (read through), as `$state.snapshot`
+ * gives, without its structured clone of every single field (~90 µs a line at a slow CPU; Move
+ * all copied two per line: calendar M2, last smoothness round). */
+export function plain<T>(v: T): T {
+  if (v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => plain(x)) as T;
+  if (Object.getPrototypeOf(v) !== Object.prototype) return $state.snapshot(v) as T;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(v)) out[k] = plain((v as Record<string, unknown>)[k]);
+  return out as T;
+}
+
 /** The list of nothing: one for all (a new empty list each time would look like a change). */
 export const NO_ITEMS: Item[] = [];
 export const NO_PICTURES: Picture[] = [];
@@ -117,16 +177,6 @@ function keepSame<K, V>(prev: Map<K, V[]> | null, next: Map<K, V[]>): Map<K, V[]
     if (was && was.length === list.length && was.every((v, i) => v === list[i])) next.set(k, was);
   }
   return next;
-}
-
-/** The same plain value (fields in any order). */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false;
-  const ka = Object.keys(a);
-  const kb = Object.keys(b);
-  if (ka.length !== kb.length) return false;
-  return ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && sameValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
 /** The rows read again: each one that is the same as before is the old object (and when all of
@@ -163,12 +213,113 @@ export type RingBanner = Extract<RingPlan, { kind: "show" | "offer" }> & {
 /** How long a note takes to fade off the board (Board.svelte's noteLeaves). */
 const LEAVE_MS = 240;
 
+/** A line's save under way (`Store.startWrite`): the line to save, as the board had it before
+ * (`prev`), its steps for an Undo that puts it back to waiting, and the history it showed at once.
+ * `memory`: the tour's sample, never saved. */
+interface Write {
+  memory: boolean;
+  next: Item;
+  prev: Item | undefined;
+  steps: Item[] | null;
+  shown: number | null;
+  unshown: Done[];
+  undoable: boolean;
+}
+
+/** How a saved line's change is taken back and done again (`Store.endWrite`). `plan`: what an
+ * undo or redo of it writes, without writing it (`putItems` writes them all at once): the line,
+ * null when there is nothing to do, or a way of its own (a waiting repeat put back, `backToWaiting`). */
+interface Back {
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
+  plan: (dir: "undo" | "redo") => Revert | null | (() => Promise<void>);
+}
+/** A line an Undo or Redo writes, and whether its repeat keeps the time of day it is given
+ * (`keepTime`: never one the backend would set from the line's time). `ring`: its reminder's
+ * state given back (an Undo of a new time: `RingBack`). */
+interface Revert {
+  line: Item;
+  keep: boolean;
+  ring?: RingBack;
+}
+
+/** The fields whose change starts a line's reminder again (db.rs `update_item_with`'s `restart`,
+ * its done time aside): an Undo of such a change gives the reminder's state back (`RingBack`). */
+const RESTART_KEYS = new Set<keyof Item>(["due_at", "alarm", "rhythm", "kind"]);
+
+/** A line's reminder fields alone (`RingBack`). */
+function ringFields(x: Item): RingFields {
+  return { ring_state: x.ring_state ?? "", rings: x.rings ?? 0, last_ring_at: x.last_ring_at ?? null, snooze_until: x.snooze_until ?? null, on_it_at: x.on_it_at ?? null, check_at: x.check_at ?? null };
+}
+
+/** Whether a line has the same time, reminder, rhythm, kind and done time as another copy of it:
+ * nothing that starts its reminder again changed between them. */
+function sameStart(a: Item, b: Item): boolean {
+  return a.due_at === b.due_at && a.done_at === b.done_at && a.alarm === b.alarm && a.kind === b.kind && sameValue(a.rhythm ?? null, b.rhythm ?? null);
+}
+interface Written {
+  saved: Item;
+  back: Back | null;
+}
+
+/** How long a Calendar layout switch's motion lasts (CalendarView's fade: 60 ms late, 240 ms long):
+ * its setting is written after it (`setCalendarLayout`). */
+const LAYOUT_SAVE_MS = 320;
+
+/** Whether a line was done or undone (its tick, a repeat's count): an occurrence moved on its own
+ * (`keepTime`) is left as it is by its Undo and Redo once this changed. */
+const doneState = (x: Item) => [x.done_at ?? "", x.repeat?.ticked?.due ?? "", x.repeat?.ticked?.done ?? "", x.repeat?.done || 0].join("|");
+/** Whether a repeating task was done or undone since (its count; a line that isn't a repeat, its
+ * tick): any other change to its time or rule is left as it is by its Undo and Redo once this
+ * changed. A ticked one opening again on its own day doesn't change it. */
+const doneCount = (x: Item) => (x.repeat ? `r${x.repeat.done || 0}` : `t${x.done_at ?? ""}`);
+
+/** An Undo or Redo that puts back a repeat's rule writes it exactly: its own time of day as it
+ * was, never one the backend sets from the line's time (an occurrence moved on its own, its time
+ * not the rule's, changed again: its Undo would re-time the whole series, db.rs
+ * `repeat_with_time`). A rule with no real time of day of its own (an old one) as before. */
+const exactRule = (keys: readonly (keyof Item)[], line: Item) => keys.includes("repeat") && validAt(line.repeat?.at);
+
+/** A repeat's occurrence whose time of day isn't its rule's own: one moved on its own (Today,
+ * Tomorrow, Pick a day…). Moved again, it moves on its own again (`reschedule`). */
+function offItsTime(it: Item): boolean {
+  const own = parseAt(it.repeat?.at);
+  if (own == null || it.due_at == null) return false;
+  const d = new Date(it.due_at);
+  return d.getHours() * 60 + d.getMinutes() !== own;
+}
+
+/** How long a toast stays once the pointer or the keyboard leaves it (at the least). */
+export const TOAST_AFTER_HOLD = 2000;
+
 class Store {
   // The notes, lines and pictures are plain objects, never changed in place: a change is always
   // a new object in a new list (replaceItem, upsertItem…). The board reads them as they are,
   // without a watched copy of every field of every line.
-  notes = $state.raw<Note[]>([]);
-  items = $state.raw<Item[]>([]);
+  // (Each write also gives anew what reads only some of their fields, and each note's own cell,
+  // only where those changed: `notesWritten`. A fold, a colour, a paper or a size woke every
+  // reader of the notes before: the Calendar under the board redid all its lines' places for
+  // it. Last smoothness round, store.)
+  #notes = $state.raw<Note[]>([]);
+  get notes(): Note[] {
+    return this.#notes;
+  }
+  set notes(next: Note[]) {
+    const prev = this.#notes;
+    this.#notes = next;
+    if (next !== prev) untrack(() => this.notesWritten(next));
+  }
+  // (The lines: written only as a whole new list, like the notes; each write also gives each
+  // note's lines and each line's steps anew, only the lists it changed: `groupLines`.)
+  #items = $state.raw<Item[]>([]);
+  get items(): Item[] {
+    return this.#items;
+  }
+  set items(next: Item[]) {
+    const prev = this.#items;
+    this.#items = next;
+    if (next !== prev) untrack(() => this.groupLines(prev, next));
+  }
   pictures = $state.raw<Picture[]>([]);
   /** Repeating tasks' history: each time one was done (the History card, the look back). */
   doneLog = $state.raw<Done[]>([]);
@@ -209,8 +360,9 @@ class Store {
    * under it (a reminder only offers, Back and Undo wait), or it would land where it can't be
    * seen. */
   carrying = $state(false);
-  /** A note that just got jumped to (it glows for a moment). */
-  glow = $state<{ id: number; at: number } | null>(null);
+  /** A note that just got jumped to (it glows for a moment); `line`: the line of it to bring into
+   * sight with it (the Calendar's "Show on its board"; app audit time M4, fixer C). */
+  glow = $state<{ id: number; at: number; line?: number | null } | null>(null);
   /** Keyboard focus on the board: a note, and maybe one of its lines. */
   focus = $state<{ note: number; item: number | null } | null>(null);
   /** The short message at the bottom ("Deleted · Undo", "Undone · Redo"). */
@@ -295,6 +447,18 @@ class Store {
    * until it is closed, then today's so far; in the night part of work hours that cross
    * midnight, "today" is the day that night began, so what was ticked since it began is in it). */
   get lookback(): Date | null {
+    return this.#lookback;
+  }
+  // (The same Date while its day is the same (all that reads it reads its calendar day): what
+  // reads it (the board's measure kept for it, the look back itself) wakes only when the day
+  // changes, never at each clock tick or setting written. App audit speed M5, fixer F.)
+  #lookbackWas: Date | null = null;
+  #lookback = $derived.by((): Date | null => {
+    const d = this.#lookbackNow();
+    const was = this.#lookbackWas;
+    return (this.#lookbackWas = d && was && dayKey(d) === dayKey(was) ? was : d);
+  });
+  #lookbackNow(): Date | null {
     const d = lookbackDay(this.now.getTime(), this.day, this.workHours);
     const closed = !!d && this.settings.lookback_dismissed === dayKey(d);
     if (this.lookbackOpen) return this.lookbackFor != null ? new Date(this.lookbackFor) : d && !closed ? d : spanDay(this.now.getTime(), this.workHours);
@@ -311,7 +475,25 @@ class Store {
   showToast(text: Words, action?: Toast["action"], ms = 5200, more?: Toast["more"]) {
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toast = { id: Date.now(), text, action, more };
+    this.toastEnds = performance.now() + ms;
     this.toastTimer = setTimeout(() => (this.toast = null), ms);
+  }
+
+  // App audit fix D: a toast never goes from under the pointer or the keyboard (a slow reach for
+  // Undo or Show): it waits while held (Toast.svelte), then goes after what it had left, at
+  // least TOAST_AFTER_HOLD.
+  private toastEnds = 0;
+  holdToast() {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+  }
+  releaseToast() {
+    const id = this.toast?.id;
+    if (id == null || this.toastTimer) return;
+    const ms = Math.max(TOAST_AFTER_HOLD, this.toastEnds - performance.now());
+    this.toastTimer = setTimeout(() => {
+      if (this.toast?.id === id) this.toast = null;
+    }, ms);
   }
 
   /** A shortcut set long ago on a key Dobo now uses inside (Ctrl+Shift+S, Ctrl+Shift+P, Ctrl+,),
@@ -340,53 +522,242 @@ class Store {
     this.showToast(() => keys.map((k) => tr("{keys} is taken by another app, so it does nothing now. Choose another in Settings › Keyboard", { keys: k })).join(" · "), undefined, 12_000);
   }
 
+  /** Changes under way between their writes, when nothing of theirs is being saved: notes still
+   * playing their way off the board (`leaveBoard`), a delete still reading what goes
+   * (`deleteNotes`), the Inbox read again (`inboxId`). */
+  private underway = new Set<Promise<unknown>>();
+
+  /** `go`, counted as a change under way until it ends (`underway`, `settleWrites`). */
+  private async track<T>(go: Promise<T>): Promise<T> {
+    this.underway.add(go);
+    try {
+      return await go;
+    } finally {
+      this.underway.delete(go);
+    }
+  }
+
+  /** Waits for the changes still on their way (sent and not answered, or under way between their
+   * writes: a note still leaving the board, a delete still reading what goes) and for their steps
+   * to be recorded: an Undo pressed right after a tick or a delete takes back that change, never
+   * the step before it, and the change never lands on what that Undo left. A few seconds at most
+   * (a save that hangs never holds Undo for good). Nothing on its way: at once. App audit data M1,
+   * fix audit data L1. */
+  private async settleWrites(limit = 3000) {
+    const until = Date.now() + limit;
+    for (;;) {
+      const on = [...writesInFlight(), ...this.underway];
+      const left = until - Date.now();
+      if (!on.length || left <= 0) return;
+      await Promise.race([Promise.allSettled(on), new Promise((r) => setTimeout(r, left))]);
+      // (What each answer does next, its step recorded, runs before this goes on.)
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
   async undo() {
     // (Not in the middle of a carry: an Undo may open another place under it.)
     if (this.carrying) return;
-    const label = await this.history.undo();
+    await this.settleWrites();
+    if (this.carrying) return;
+    // (A change that can't be saved is said: `saveFailed`, once.)
+    const label = await this.history.undo().catch((e) => void this.undoFailed(e, false));
+    if (label === undefined) return;
     if (label) this.showToast(() => backWords(label, 0), { label: () => tr("Redo"), run: () => void this.redo() });
     else this.showToast(() => tr("Nothing to undo"));
   }
 
   async redo() {
     if (this.carrying) return;
-    const label = await this.history.redo();
+    await this.settleWrites();
+    if (this.carrying) return;
+    const label = await this.history.redo().catch((e) => void this.undoFailed(e, true));
+    if (label === undefined) return;
     if (label) this.showToast(() => backWords(label, 1), { label: () => tr("Undo"), run: () => void this.undo() });
     else this.showToast(() => tr("Nothing to redo"));
   }
 
-  /** Saves a line; with a label, the change can be undone. */
-  private async putItem(next: Item, label: Key | null): Promise<Item> {
+  /** An Undo (or Redo) that couldn't be saved. Done only in part (`KeptStep`, some of its lines):
+   * said so, with the way back the step kept (Redo after an Undo, Undo after a Redo), never only
+   * "couldn't be saved" as if nothing had happened; the board as saved, once. */
+  private undoFailed(e: unknown, redo: boolean) {
+    if (!(e instanceof KeptStep)) return this.saveFailed(e);
+    if (!e.some) return this.saveFailed(e.reason);
+    const error = String(e.reason);
+    if (e.behind)
+      // (A change made meanwhile came after it: the step is under that change in Undo, history.ts
+      // `keep`. Fix audit data L2.)
+      this.showToast(
+        () =>
+          redo
+            ? tr("Only partly redone. Undo twice to take it all back ({error})", { error })
+            : tr("Only partly undone. Undo twice for the rest ({error})", { error }),
+        { label: () => tr("Undo"), run: () => void this.undo() },
+        10_000,
+      );
+    else
+      this.showToast(
+        () => (redo ? tr("Only partly redone. You can still undo all of it ({error})", { error }) : tr("Only partly undone. You can still redo all of it ({error})", { error })),
+        { label: () => tr(redo ? "Undo" : "Redo"), run: () => void (redo ? this.undo() : this.redo()) },
+        10_000,
+      );
+    // (Each refusal was already said and the board read again, backend.ts `guardWrites`; this
+    // takes that message's place.)
+    if (Date.now() - this.resynced < 2000) return;
+    this.resynced = Date.now();
+    void this.reload().catch(() => {});
+  }
+
+  /** Saves a line; with a label, the change can be undone. `keepTime`: a repeat keeps its own
+   * time of day (one occurrence moved on its own: `moveLate`), its Undo and Redo too. */
+  private async putItem(next: Item, label: Key | null, keepTime = false, ring?: RingBack): Promise<Item> {
+    const { saved, back } = await this.writeItem(next, label != null, keepTime, ring);
+    if (label && back) this.history.record({ label, ...back });
+    return saved;
+  }
+
+  /** Saves several lines as ONE change (one Undo step brings them all back, one Redo does them
+   * all again; the Calendar's "Move all to today"). Each is written as `putItem` writes it, all at
+   * once, and the saved lines come back onto the board in one go (one redraw however many there
+   * are, however their replies come); its Undo gives each only the fields its own change made.
+   * One the backend refused: the others keep their step all the same, then the refusal is thrown.
+   * Its Undo and Redo write the lines the same way, all at once in one update; a line gone from
+   * the board meanwhile is nothing to do; one that can't be saved never holds back the others: the
+   * step is kept and the refusal said (`KeptStep`). */
+  async putItems(nexts: Item[], label: Key, keepTime = false): Promise<Item[]> {
+    const done = await this.writeItems(nexts, true, () => keepTime);
+    const ok = done.flatMap((d) => (d.status === "fulfilled" ? [d.value] : []));
+    const backs = ok.flatMap((d) => (d.back ? [d.back] : []));
+    if (backs.length) {
+      const all = async (dir: "undo" | "redo") => {
+        const plans = backs.map((b) => b.plan(dir));
+        const lines = plans.filter((p): p is Revert => p != null && typeof p !== "function" && this.items.some((x) => x.id === p.line.id));
+        const own = plans.filter((p): p is () => Promise<void> => typeof p === "function");
+        // (Each line's repeat keeping its time or not, and its reminder given back or not, as its
+        // own Undo would.)
+        const keeps = new Map(lines.map((p) => [p.line.id, p.keep]));
+        const rings = new Map(lines.map((p) => [p.line.id, p.ring]));
+        const results = [...(await this.writeItems(lines.map((p) => p.line), false, (id) => keeps.get(id) ?? keepTime, (id) => rings.get(id))), ...(await Promise.allSettled(own.map((run) => run())))];
+        const bad = results.find((d) => d.status === "rejected");
+        if (bad) throw new KeptStep(bad.reason, results.some((d) => d.status === "fulfilled"));
+      };
+      this.history.record({ label, undo: () => all("undo"), redo: () => all("redo") });
+    }
+    const refused = done.find((d) => d.status === "rejected");
+    if (refused) throw refused.reason;
+    return ok.map((d) => d.saved);
+  }
+
+  /** Several lines saved at once (`putItems`, its Undo and Redo): each as `writeItem` saves it, the
+   * board changed in ONE update before the replies and one after them (one redraw however many
+   * there are, however their replies come; none after them when each was kept as sent). What each
+   * came to, in their order. `keep`: whether a line's repeat keeps its own time (by its id);
+   * `ring`: its reminder's state given back (an Undo: `RingBack`). */
+  private async writeItems(nexts: Item[], undoable: boolean, keep: (id: number) => boolean, ring: (id: number) => RingBack | undefined = () => undefined): Promise<PromiseSettledResult<Written>[]> {
+    const writes = nexts.map((n) => this.startWrite(n, undoable));
+    const sent = writes.filter((w) => !w.memory);
+    if (sent.length) {
+      const ids = new Map(sent.map((w) => [w.next.id, w.next]));
+      this.items = this.items.map((x) => ids.get(x.id) ?? x);
+    }
+    const replies = await Promise.allSettled(sent.map((w) => this.api.updateItem(w.next, keep(w.next.id), ring(w.next.id))));
+    const saved = new Map<number, Item>();
+    const on = new Map(this.items.map((x) => [x.id, x]));
+    replies.forEach((r) => r.status === "fulfilled" && !sameValue(r.value, on.get(r.value.id)) && saved.set(r.value.id, r.value));
+    if (saved.size) this.items = this.items.map((x) => saved.get(x.id) ?? x);
+    return writes.map((w): PromiseSettledResult<Written> => {
+      if (w.memory) return { status: "fulfilled", value: { saved: w.next, back: null } };
+      const r = replies[sent.indexOf(w)];
+      return r.status === "fulfilled" ? { status: "fulfilled", value: this.endWrite(w, r.value, keep(w.next.id)) } : r;
+    });
+  }
+
+  /** What saving a line is (`putItem`, `putItems`): the line saved as the backend kept it and,
+   * when `undoable`, how to take the change back and do it again (null: nothing to undo, a line
+   * the board didn't have). */
+  private async writeItem(next: Item, undoable: boolean, keepTime = false, ring?: RingBack): Promise<Written> {
+    const w = this.startWrite(next, undoable);
+    if (w.memory) return { saved: w.next, back: null };
+    this.replaceItem(w.next);
+    const saved = await this.api.updateItem(w.next, keepTime, ring);
+    // (Kept as it was put on the board (most saves): left as it is, nothing redrawn a second time
+    // for the same line.)
+    if (!sameValue(saved, this.items.find((x) => x.id === saved.id))) this.replaceItem(saved);
+    return this.endWrite(w, saved, keepTime);
+  }
+
+  /** A line's save begun (`writeItem`): the copies it needs, its history shown at once (a tick's
+   * time); the caller puts `next` on the board. `memory`: the tour's sample, never saved. */
+  private startWrite(next: Item, undoable: boolean): Write {
     // The tour's sample is never saved nor undone.
-    if (inMemory(next.id) || inMemory(next.note_id) || inMemory(next.parent_id)) return next;
-    // Plain copies (not the board's live objects), for the backend and for undo.
-    const found = this.items.find((x) => x.id === next.id);
-    const prev = found ? ($state.snapshot(found) as Item) : undefined;
-    next = $state.snapshot(next) as Item;
+    if (inMemory(next.id) || inMemory(next.note_id) || inMemory(next.parent_id)) return { memory: true, next, prev: undefined, steps: null, shown: null, unshown: [], undoable };
+    // A plain copy (never the caller's object, which it may still hold), for the backend and for
+    // undo. The line as it was is the board's own: never changed in place, it needs none (`plain`:
+    // calendar M2, last smoothness round).
+    const prev = this.items.find((x) => x.id === next.id);
+    next = plain(next);
     // (A ticked repeating task waiting for its next day: the change may open it at once, its
     // steps fresh; as they are now, for that Undo.)
-    const steps = label && prev && waitsUntil(prev, this.day) != null ? this.snapshotItem(prev).items.filter((x) => x.id !== prev.id) : null;
-    this.replaceItem(next);
+    const steps = undoable && prev && waitsUntil(prev, this.day) != null ? this.snapshotItem(prev).items.filter((x) => x.id !== prev.id) : null;
     const had = this.doneLog;
     const shown = this.logTick(prev, next);
     const unshown = had.filter((r) => !this.doneLog.includes(r));
-    const saved = await this.api.updateItem(next);
-    this.replaceItem(saved);
+    return { memory: false, next, prev, steps, shown, unshown, undoable };
+  }
+
+  /** A line's save done (`writeItem`), once the board has the line as saved: its history set right,
+   * and how to undo and redo it. */
+  private endWrite(w: Write, saved: Item, keepTime: boolean): Written {
+    const { next, prev, steps, shown, unshown, undoable } = w;
     // (A tick the backend didn't take, the copy being from another moment of the line, db.rs
     // `not_stale`: no time of it in the history. An untick it didn't take: its time back.)
     if (shown != null && saved.done_at != null && saved.done_at !== next.done_at) this.doneLog = this.doneLog.filter((r) => r.id !== shown);
     if (unshown.length && saved.done_at != null) this.doneLog = [...this.doneLog, ...unshown.filter((r) => !this.doneLog.some((x) => x.id === r.id))];
-    if (label && prev) {
-      // (With what the backend changed with it: "Repeat removed" on a ticked task also takes it
-      // back to the time ticked, and its Undo gives that time back too. Not when the backend
-      // kept the line's own "done", time and rule (a copy from another moment, `not_stale`), nor
-      // when the change opened it at once: those are not this change's, and an Undo of them
-      // would undo what the copy never saw.)
-      const kept = saved.done_at !== next.done_at || (saved.done_at == null && !!next.repeat?.ticked && !saved.repeat?.ticked);
-      const keys = [...new Set([...changedKeys(prev, next), ...(kept ? [] : changedKeys(prev, saved))])].filter((k) => !RING_KEYS.has(k));
-      this.history.record({ label, undo: () => (steps ? this.backToWaiting(prev, keys, steps) : this.revertItem(prev, keys)), redo: () => this.revertItem(next, keys) });
-    }
-    return saved;
+    if (!undoable || !prev) return { saved, back: null };
+    // (With what the backend changed with it: "Repeat removed" on a ticked task also takes it
+    // back to the time ticked, and its Undo gives that time back too. Not when the backend
+    // kept the line's own "done", time and rule (a copy from another moment, `not_stale`), nor
+    // when the change opened it at once: those are not this change's, and an Undo of them
+    // would undo what the copy never saw.)
+    const kept = saved.done_at !== next.done_at || (saved.done_at == null && !!next.repeat?.ticked && !saved.repeat?.ticked);
+    const keys = [...new Set([...changedKeys(prev, next), ...(kept ? [] : changedKeys(prev, saved))])].filter((k) => !RING_KEYS.has(k));
+    // (Its Redo puts the rule back as this change left it: its time of day as the backend set it
+    // then, `exactRule`.)
+    const again = !kept && keys.includes("repeat") && next.repeat && validAt(saved.repeat?.at) ? { ...next, repeat: { ...next.repeat, at: saved.repeat!.at } } : next;
+    // (One occurrence moved on its own (`keepTime`: the Late lines, Pick a day…), or any change
+    // to a repeating task's time or rule: its Undo and Redo leave a line done or undone since as
+    // it is (ticked from its notification: it would come back late, its count one short, or its
+    // next one take this one's time, db.rs `still_ticked`), as the move itself does; a line gone
+    // is nothing to do.)
+    const timed = !!(prev.repeat || next.repeat) && keys.some((k) => k === "due_at" || k === "repeat");
+    const seen = keepTime || timed ? { undo: saved, redo: prev, by: keepTime ? doneState : doneCount } : null;
+    // (A new time, reminder, rhythm or kind starts the reminder again, quiet. Its Undo gives the
+    // reminder's state back as it was (ringing, snoozed, its rings counted…) instead of ringing at
+    // once, a new notification and sound: while the line is open and as that change left it,
+    // nothing that starts its reminder changed since (`RingBack`; the backend also checks that
+    // nothing rang at the new time). Last smoothness round, store: the calendar audit's side note.)
+    const restarts = prev.done_at == null && saved.done_at == null && keys.some((k) => RESTART_KEYS.has(k));
+    const ringOf = (was: Item): RingBack | null => (restarts && !sameValue(ringFields(was), ringFields(saved)) ? { from: ringFields(saved), to: ringFields(was) } : null);
+    let ring = ringOf(prev);
+    const plan: Back["plan"] = (dir) => {
+      if (dir === "undo" && steps) return () => this.backToWaiting(prev, keys, steps);
+      const line = this.revertLine(dir === "undo" ? prev : again, keys, seen?.[dir], seen?.by);
+      if (!line) return null;
+      const now = this.items.find((x) => x.id === prev.id);
+      // (A Redo starts the reminder again, as the change did: the Undo after it gives back the
+      // state the line had just before that Redo (it may have rung, been snoozed or answered
+      // since the first Undo), never the one before the first change: an older last ring would
+      // ring again at once, its count going back. Ringback audit.)
+      if (dir === "redo" && now) ring = now.done_at == null ? ringOf(now) : null;
+      const back = dir === "undo" && ring && now && sameStart(now, saved) ? ring : undefined;
+      return { line, keep: keepTime || exactRule(keys, line), ...(back ? { ring: back } : {}) };
+    };
+    const run = async (dir: "undo" | "redo") => {
+      const p = plan(dir);
+      if (typeof p === "function") return p();
+      if (p) await this.putItem(p.line, null, p.keep, p.ring);
+    };
+    return { saved, back: { undo: () => run("undo"), redo: () => run("redo"), plan } };
   }
 
   /** Undo of a change to a ticked repeating task waiting for its next day (`prev`; `steps`, its
@@ -398,7 +769,7 @@ class Store {
     const now = this.items.find((x) => x.id === prev.id);
     const opens = waitsUntil(prev, this.day);
     if (now && now.done_at == null && opens != null && Date.now() < opens && (now.repeat?.done ?? 0) === (prev.repeat?.done ?? 0)) {
-      const want = withFields($state.snapshot(now) as Item, prev, [...new Set<keyof Item>([...keys, "done_at", "due_at", "repeat"])]);
+      const want = withFields(plain(now), prev, [...new Set<keyof Item>([...keys, "done_at", "due_at", "repeat"])]);
       return this.undoTick(want, null, steps, prev.repeat?.ticked?.due ?? null);
     }
     return this.revertItem(prev, keys);
@@ -406,10 +777,18 @@ class Store {
 
   /** An undo or redo of a change to a line: only the fields that change made, onto the line as it
    * is now (`withFields`). */
-  private async revertItem(want: Item, keys: (keyof Item)[]) {
+  private async revertItem(want: Item, keys: (keyof Item)[], keepTime = false) {
+    const line = this.revertLine(want, keys);
+    if (line) await this.putItem(line, null, keepTime || exactRule(keys, line));
+  }
+
+  /** What `revertItem` writes. With `seen` (the line as the change left it): null when the line
+   * is gone, or was done or undone since (`doneState`, or `by`). */
+  private revertLine(want: Item, keys: (keyof Item)[], seen?: Item, by: (x: Item) => string = doneState): Item | null {
     const now = this.items.find((x) => x.id === want.id);
-    if (!now) return void (await this.putItem(want, null));
-    const line = withFields($state.snapshot(now) as Item, want, keys);
+    if (!now) return seen ? null : want;
+    if (seen && by(now) !== by(seen)) return null;
+    const line = withFields(plain(now), want, keys);
     // (A change made while it waited ticked for its next day, undone or redone once it is open
     // again: its time and its rule, never its tick. An open line never takes a `ticked`, db.rs
     // `not_stale`, which would keep the line and lose the Undo; nor a tick from it: it would be
@@ -420,13 +799,13 @@ class Store {
       line.repeat = repeat;
       line.done_at = null;
     }
-    await this.putItem(line, null);
+    return line;
   }
 
   /** The same for a note. */
   private async revertNote(want: Note, keys: (keyof Note)[]) {
     const now = this.notes.find((x) => x.id === want.id);
-    await this.putNote(now ? withFields($state.snapshot(now) as Note, want, keys) : want, null);
+    await this.putNote(now ? withFields(plain(now), want, keys) : want, null);
   }
 
   /** Changes some of a note's fields, on the note as the board has it now: a caller holding an
@@ -434,19 +813,21 @@ class Store {
    * back what changed since, its board above all. */
   private patchNote(n: Pick<Note, "id">, fields: Partial<Note>, label: Key | null): Promise<Note> {
     const now = this.notes.find((x) => x.id === n.id);
-    const base = now ? ($state.snapshot(now) as Note) : (n as Note);
+    const base = now ? plain(now) : (n as Note);
     return this.putNote({ ...base, ...fields }, label);
   }
 
   private async putNote(next: Note, label: Key | null): Promise<Note> {
     if (inMemory(next.id)) return next;
-    const found = this.notes.find((x) => x.id === next.id);
-    const prev = found ? ($state.snapshot(found) as Note) : undefined;
+    // (The note as it was is the board's own, never changed in place: `startWrite`.)
+    const prev = this.notes.find((x) => x.id === next.id);
     const had = savedInboxes(this.notes);
-    next = $state.snapshot(next) as Note;
+    next = plain(next);
     this.replaceNote(next);
     const saved = await this.api.updateNote(next);
-    this.replaceNote(saved);
+    // (Kept as it was put on the board (a fold, a colour, a rename…): left as it is, the notes not
+    // written a second time for the same change. Last smoothness round, looks: fold.)
+    if (!sameNote(this.notes.find((x) => x.id === saved.id), saved)) this.replaceNote(saved);
     await this.keepInboxes(had);
     if (label && prev) {
       const keys = changedKeys(prev, next);
@@ -557,11 +938,15 @@ class Store {
 
   /** Every note of the space showing (both when All), on any board, the Inbox too: what the Next
    * line, the hours and the tour's sample cover. */
-  spaceNotes = $derived(
-    this.notes
-      .filter((n) => !n.archived && (this.view === "all" || n.space === this.view))
-      .sort((a, b) => a.sort - b.sort || a.id - b.id),
-  );
+  #spaceWas: readonly ListNote[] = [];
+  spaceNotes = $derived.by((): readonly ListNote[] => {
+    const next = this.notes.filter((n) => !n.archived && (this.view === "all" || n.space === this.view)).sort((a, b) => a.sort - b.sort || a.id - b.id);
+    // (The same list while only what a card shows changed: `LIST_NOTE_KEYS`. Its notes may then be
+    // older copies: a card's own fields are read from `noteById`.)
+    const was = this.#spaceWas;
+    if (sameIn(was, next, LIST_NOTE_KEYS)) return was;
+    return (this.#spaceWas = next);
+  });
 
   /** Each board's space, by id (a note on a board of the other space, or on one that's gone, is
    * on its main board: `noteBoard`). */
@@ -595,28 +980,78 @@ class Store {
   });
 
   // (The lists as last given: a list whose lines are all the same is given again as it was.)
-  private lastLines: { top: Map<number, Item[]>; steps: Map<number, Item[]> } | null = null;
   private lastPictures: Map<number, Picture[]> | null = null;
 
-  /** Top-level lines of each note, and the steps of each line: both from one sorted pass. */
-  private lines = $derived.by(() => {
+  // Each note's lines and each line's steps, one reactive list per note and per line (keyedLists):
+  // a tick, an edit or an Undo wakes the one note (and the one line's steps) it changed, never
+  // every reader of every note as a new Map at each write did. Each list in (sort, id) order; a
+  // list whose lines are all the same is given again as it was. Smoothness S14, fixer G6.
+  /** Top-level lines of each note (steps are under their task). */
+  readonly itemsByNote = new KeyedLists<Item>();
+  /** The steps of each line. */
+  readonly stepsOf = new KeyedLists<Item>();
+
+  /** The lists after a write of the lines (`items`, `prev` before it): a write that only changed
+   * lines in place (a tick, an edit, an Undo, Move all: the same lines, each in its note, at its
+   * place) or added some at the end patches just their lists; any other (a line gone, moved,
+   * re-sorted, the lines read again) sorts them all again (`regroupLines`). */
+  private groupLines(prev: Item[], next: Item[]) {
+    if (!this.patchLines(prev, next)) this.regroupLines(next);
+  }
+
+  /** The lists patched (false: not a write this can patch). */
+  private patchLines(prev: Item[], next: Item[]): boolean {
+    if (!prev.length || next.length < prev.length) return false;
     const top = new Map<number, Item[]>();
     const steps = new Map<number, Item[]>();
-    for (const it of [...this.items].sort((a, b) => a.sort - b.sort || a.id - b.id)) {
+    const listFor = (it: Item) => {
+      const step = it.parent_id != null;
+      const key = it.parent_id ?? it.note_id;
+      const map = step ? steps : top;
+      let list = map.get(key);
+      if (!list) map.set(key, (list = [...((step ? this.stepsOf : this.itemsByNote).peek(key) ?? [])]));
+      return list;
+    };
+    for (let i = 0; i < prev.length; i++) {
+      const a = prev[i];
+      const b = next[i];
+      if (a === b) continue;
+      if (a.id !== b.id || a.note_id !== b.note_id || a.parent_id !== b.parent_id || a.sort !== b.sort) return false;
+      const list = listFor(b);
+      const at = list.indexOf(a);
+      if (at < 0) return false;
+      list[at] = b;
+    }
+    const added: number[] = [];
+    for (let i = prev.length; i < next.length; i++) {
+      const b = next[i];
+      const list = listFor(b);
+      if (list.some((x) => x.id === b.id)) return false;
+      const at = list.findIndex((x) => x.sort > b.sort || (x.sort === b.sort && x.id > b.id));
+      list.splice(at < 0 ? list.length : at, 0, b);
+      added.push(b.id);
+    }
+    this.itemsByNote.write(top);
+    this.stepsOf.write(steps, added);
+    return true;
+  }
+
+  /** Every list made again from the lines, in one sorted pass. */
+  private regroupLines(items: Item[]) {
+    const top = new Map<number, Item[]>();
+    const steps = new Map<number, Item[]>();
+    for (const it of [...items].sort((a, b) => a.sort - b.sort || a.id - b.id)) {
       const map = it.parent_id == null ? top : steps;
       const key = it.parent_id ?? it.note_id;
       const list = map.get(key);
       if (list) list.push(it);
       else map.set(key, [it]);
     }
-    const last = this.lastLines;
-    return (this.lastLines = { top: keepSame(last?.top ?? null, top), steps: keepSame(last?.steps ?? null, steps) });
-  });
-
-  /** Top-level lines of each note (steps are under their task). */
-  itemsByNote = $derived(this.lines.top);
-
-  stepsOf = $derived(this.lines.steps);
+    this.itemsByNote.replace(top);
+    // (Every line watches its own steps, also while it has none: a first step given to another
+    // line wakes only that one.)
+    this.stepsOf.replace(steps, items.map((it) => it.id));
+  }
 
   picturesByNote = $derived.by(() => {
     const map = new Map<number, Picture[]>();
@@ -642,26 +1077,40 @@ class Store {
   });
 
   /** Open timed tasks of the space showing (every board), soonest first (overdue first). */
+  // (These lists of lines, given again as they were while the same lines show in the same order:
+  // a write to another line leaves their readers asleep. Smoothness S14, fixer G6.)
+  private lastTimed: Item[] = NO_ITEMS;
+  private lastRinging: Item[] = NO_ITEMS;
+  private lastWaiting: Item[] = NO_ITEMS;
   timed = $derived.by(() => {
-    const visible = new Set(this.spaceNotes.map((n) => n.id));
-    return this.items
+    // (The notes of the space showing, read from the notes as the Calendar reads them: a fold or a
+    // colour leaves this list asleep.)
+    const view = this.view;
+    const visible = new Set(this.#calendarNotes.flatMap((n) => (!n.archived && (view === "all" || n.space === view) ? [n.id] : [])));
+    const next = this.items
       .filter((i) => i.kind === "task" && i.due_at != null && i.done_at == null && visible.has(i.note_id))
       .sort((a, b) => (a.due_at ?? 0) - (b.due_at ?? 0));
+    return sameList(this.lastTimed, next) ? this.lastTimed : (this.lastTimed = next);
   });
 
   /** What is ringing now (the Now card), in every space: reminders always ring, except in
    * archived notes (put away, silent until they come back). */
   ringing = $derived.by(() => {
-    const archived = new Set(this.notes.filter((n) => n.archived).map((n) => n.id));
-    return this.items
+    const archived = this.#archivedIds;
+    const next = this.items
       .filter((i) => i.done_at == null && i.ring_state in RING_ORDER && !archived.has(i.note_id))
       .sort((a, b) => RING_ORDER[a.ring_state] - RING_ORDER[b.ring_state] || (a.due_at ?? 0) - (b.due_at ?? 0));
+    return sameList(this.lastRinging, next) ? this.lastRinging : (this.lastRinging = next);
   });
 
   /** Each space's one Inbox: its first note called "Inbox" (the one the backend files into). A
    * second one (an Inbox archived before 1.0 and put back, a note given that name) is a plain
    * note on the board, which can be renamed, archived or deleted like any other. */
-  inboxIds = $derived(new Set(firstInboxes(this.notes).values()));
+  // (Written with the notes, given anew only when they change: `notesWritten`.)
+  #inboxIds = $state.raw<ReadonlySet<number>>(new Set());
+  get inboxIds(): ReadonlySet<number> {
+    return this.#inboxIds;
+  }
   /** The Inbox of a space, when there is one. */
   inboxOf(space: Space): Note | undefined {
     return this.notes.find((n) => n.space === space && this.inboxIds.has(n.id));
@@ -718,20 +1167,28 @@ class Store {
   );
 
   /** Each note's space (a look-up instead of a search through the notes for every line). */
-  private spaceOfNote = $derived(new Map(this.notes.map((n) => [n.id, n.space])));
+  // (These two written with the notes, given anew only when they change: `notesWritten`.)
+  #spaceOfNote = $state.raw<ReadonlyMap<number, Space>>(new Map());
+  private get spaceOfNote(): ReadonlyMap<number, Space> {
+    return this.#spaceOfNote;
+  }
   /** The notes that put their done tasks at the end (a look-up for every line and step, never a
    * search through the notes). */
-  doneLastIds = $derived(new Set(this.notes.filter((n) => n.done_last).map((n) => n.id)));
+  #doneLastIds = $state.raw<ReadonlySet<number>>(new Set());
+  get doneLastIds(): ReadonlySet<number> {
+    return this.#doneLastIds;
+  }
 
   /** Open lines waiting in the Inbox (of the space showing; both when All). The tour's sample
    * line counts, as if just dumped, also while "Or make it a step" shows it as one; the bigger
    * task it is dropped onto there doesn't (the badge stays still under the tour's veil). */
-  inboxWaiting = $derived(
-    this.items
+  inboxWaiting = $derived.by(() => {
+    const next = this.items
       .filter((i) => (i.id === SAMPLE_ITEM || (i.parent_id == null && !inMemory(i.id))) && i.done_at == null && this.inboxIds.has(i.note_id))
       .filter((i) => this.view === "all" || this.spaceOfNote.get(i.note_id) === this.view)
-      .sort((a, b) => a.sort - b.sort || a.id - b.id),
-  );
+      .sort((a, b) => a.sort - b.sort || a.id - b.id);
+    return sameList(this.lastWaiting, next) ? this.lastWaiting : (this.lastWaiting = next);
+  });
 
   /** When the board last showed what is saved after a change that couldn't be (one at a time). */
   private resynced = 0;
@@ -756,6 +1213,8 @@ class Store {
       if (v === "work" || v === "personal" || v === "all") this.view = v;
       this.win = await this.api.windowInfo();
       this.applyClock(true);
+      // (Never in the way of the start: kept as they are when it can't be saved.)
+      await this.pruneCalendarFilters().catch(() => {});
       (await import("./look.svelte")).look.init();
       this.loaded = true;
       this.sayMovedShortcuts();
@@ -800,6 +1259,7 @@ class Store {
     thumbs.fill(this.api, this.pictures);
     if (!sameValue($state.snapshot(this.settings), all.settings)) this.settings = all.settings;
     i18n.choice = readChoice(all.settings.language);
+    i18n.hour12 = isHour12(all.settings.clock);
     document.documentElement.lang = i18n.lang;
     // The Inbox was a card on the board until 1.0: its places in the board's saved columns go.
     const steps = dropNotesFromSteps(this.settings.board_steps as SavedSteps | undefined, [...this.inboxIds]);
@@ -819,6 +1279,41 @@ class Store {
 
   private replaceNote(n: Note) {
     this.notes = this.notes.map((x) => (x.id === n.id ? n : x));
+  }
+
+  // ---- What reads only some of the notes' fields (last smoothness round, store) ----
+  // Each is written when the notes are (their setter), in the same step, and given anew only when
+  // what it holds changed: a fold, a colour, a paper or a note's size wakes none of their readers
+  // (a `$derived` over the notes made a new Set at every write, waking every line that asked
+  // whether its note is an Inbox).
+
+  /** The notes as the Calendar reads them (agenda.ts: the lines' note, its name, colour and place;
+   * the tree's counts; the timed tasks): the same list while none of `CALENDAR_NOTE_KEYS` changed.
+   * Its notes may be older copies, the same in those fields. */
+  #calendarNotes = $state.raw<Note[]>([]);
+  /** The archived notes' ids (what rings: `ringing`). */
+  #archivedIds = $state.raw<ReadonlySet<number>>(new Set());
+  /** One cell per note: `noteById`. */
+  readonly #noteCells = new KeyedCells<Note>();
+
+  /** The note with this id as it is now (undefined: none), waking only when THIS note changes. */
+  noteById(id: number): Note | undefined {
+    return this.#noteCells.get(id);
+  }
+
+  /** The notes just written (`notes`' setter): what reads only some of their fields, given anew
+   * where that changed. */
+  private notesWritten(next: Note[]) {
+    this.#noteCells.replace(next);
+    if (!sameIn(this.#calendarNotes, next, CALENDAR_NOTE_KEYS)) this.#calendarNotes = next;
+    const inbox = new Set(firstInboxes(next).values());
+    if (!sameSet(this.#inboxIds, inbox)) this.#inboxIds = inbox;
+    const spaces = new Map(next.map((n) => [n.id, n.space]));
+    if (!sameMap(this.#spaceOfNote, spaces)) this.#spaceOfNote = spaces;
+    const last = new Set(next.flatMap((n) => (n.done_last ? [n.id] : [])));
+    if (!sameSet(this.#doneLastIds, last)) this.#doneLastIds = last;
+    const archived = new Set(next.flatMap((n) => (n.archived ? [n.id] : [])));
+    if (!sameSet(this.#archivedIds, archived)) this.#archivedIds = archived;
   }
   /** A line's history, all of it. */
   private setLog(itemId: number, rows: Done[]) {
@@ -862,8 +1357,237 @@ class Store {
     // (A plain copy for the backend: a value made from the settings, like the board's saved
     // columns, may still hold their live objects.)
     value = $state.snapshot(value);
-    this.settings = { ...this.settings, [key]: value };
+    // (Written in place: only what reads this one setting wakes. A new settings object woke every
+    // reader of any setting at each write: the look back's measure, the Calendar's names, the
+    // note size's readers. App audit speed M7, fixer F.)
+    this.settings[key] = value;
     await this.api.setSetting(key, value);
+  }
+
+  // ---- The Calendar (CalendarView; calendarSettings.ts, agenda.ts) ----
+
+  /** The Calendar: open or not, its layout, the day picked (its noon, ms; shared by its three
+   * layouts, never saved: each opening starts on today). Opening it writes nothing; the layout is
+   * saved only when someone switches it. */
+  calendar = $state<{ open: boolean; layout: CalendarLayout; day: number }>({ open: false, layout: "agenda", day: 0 });
+
+  openCalendar() {
+    // (The board's keyboard place goes: the board waits under the Calendar, out of reach.)
+    this.focus = null;
+    this.calendarReturn = null;
+    this.calendar = { open: true, layout: openLayout(this.settings), day: noonOf(this.now).getTime() };
+  }
+  closeCalendar() {
+    if (!this.calendar.open) return;
+    this.calendar = { ...this.calendar, open: false };
+    // (App-wide fix round, time L1, owner's call: the Now card's Later… list, left open over the
+    // Calendar, closes with it; here, every way the Calendar closes (a board picked in the tree,
+    // "Show on its board", a note's path…), not Back alone. Last fix round, L1.)
+    this.laterFor = null;
+  }
+  /** Closed and out of sight: its day goes back to today (the next opening starts there, nothing
+   * left to redraw then). Whether it had another. */
+  restCalendar(): boolean {
+    // (Not while "Back to the calendar" is offered: it comes back to the day it was on.)
+    if (this.calendar.open || this.calendarReturn || !this.calendar.day || this.calendar.day === noonOf(this.now).getTime()) return false;
+    this.calendar = { ...this.calendar, day: 0 };
+    return true;
+  }
+  /** The header's calendar button, the word "Next", the tree's Calendar row: open, or closed
+   * again (the header's button only: the others open it). */
+  toggleCalendar() {
+    if (this.calendar.open) this.closeCalendar();
+    else this.openCalendar();
+  }
+  /** The day picked (its noon, ms): today's before the Calendar was first opened (what its
+   * rehearsal off the page shows, rehearse.ts). */
+  get calendarDay(): number {
+    return this.calendar.day || noonOf(this.now).getTime();
+  }
+  /** Agenda, Week or Month, by hand: remembered for "Opens on: the last one used", once the
+   * switch's motion is over (its fade, CalendarView: a setting written in the click's own task
+   * wakes every reader of the settings in the switch's first frame). Switched again meanwhile:
+   * only the last one is written. */
+  async setCalendarLayout(layout: CalendarLayout) {
+    if (this.calendar.layout !== layout) this.calendar = { ...this.calendar, layout };
+    if (layoutLast(this.settings) === layout) return;
+    await new Promise((done) => setTimeout(done, LAYOUT_SAVE_MS));
+    if (this.calendar.layout === layout && layoutLast(this.settings) !== layout) await this.setSetting("calendar_layout_last", layout);
+  }
+  /** The day picked (any time of it). */
+  pickCalendarDay(d: Date | number) {
+    const day = noonOf(d).getTime();
+    if (this.calendar.day !== day) this.calendar = { ...this.calendar, day };
+  }
+
+  // Calendar K2b-a: a line or a note shown on its board from the Calendar, and the way back.
+  /** "Back to the calendar" (CalendarReturn.svelte), offered once a line or a note was shown on
+   * its board from the Calendar (a line's "Show on its board", a Search hit, a toast's Show): the
+   * Calendar as it was (its layout, its day, its scroll), and where the board then showed (another
+   * view or place showing since takes the offer away). */
+  calendarReturn = $state.raw<CalendarReturn | null>(null);
+  /** The Calendar's scroll (the view sets how it is read: calendarLines.svelte.ts). */
+  calendarScroll: () => number = () => 0;
+  /** A note to glow (and its line to light) once the board is back from under the Calendar (it
+   * waits there out of sight: a glow then would be lost). */
+  glowLater = $state.raw<{ note: number; line: number | null } | null>(null);
+  /** The Calendar as it is now, to come back to (the view it shows too: a note shown in the other
+   * space switches it). */
+  private calendarHere(): Omit<CalendarReturn, "view" | "place"> {
+    return { layout: this.calendar.layout, day: this.calendarDay, scroll: this.calendarScroll(), calendarView: this.view };
+  }
+  /** A line shown on its board (its menu's "Show on its board"): its space and its board show
+   * UNDER the Calendar, which stays a moment (the board waiting there comes back at that place),
+   * the Inbox opening for an Inbox line. The caller closes the Calendar next; the note glows and
+   * its line lights once the board is back (`glowLater`). False: its note is gone. */
+  showLine(it: Pick<Item, "id" | "note_id">): boolean {
+    const n = this.notes.find((x) => x.id === it.note_id);
+    if (!n) return false;
+    const back = this.calendar.open ? this.calendarHere() : null;
+    if (this.view !== "all" && this.view !== n.space) {
+      this.banner = null;
+      void this.setView(n.space);
+    }
+    if (!this.inboxIds.has(n.id) && !n.archived && !this.visibleNotes.some((x) => x.id === n.id)) {
+      this.banner = null;
+      this.openAt(this.noteBoard(n));
+    }
+    if (this.inboxIds.has(n.id)) {
+      if (!this.inboxShown) this.inboxOpenedAt = performance.now();
+      this.inboxOpen = true;
+    }
+    // (Its note unfolds to show it, as for a reminder.)
+    if (n.folded) void this.patchNote(n, { folded: false }, null);
+    this.glowLater = { note: n.id, line: it.id };
+    if (back) this.calendarReturn = { ...back, view: this.view, place: this.shownHere(this.view) };
+    return true;
+  }
+  /** "Back to the calendar": it opens again as it was (its layout and day; the view puts its
+   * scroll back: calendarLines.svelte.ts). What it comes back to (null: nothing offered). */
+  backToCalendar(): CalendarReturn | null {
+    const r = this.calendarReturn;
+    if (!r) return null;
+    this.focus = null;
+    this.glowLater = null;
+    // (In the view it was reading, its lines, filter and counts: a note shown in the other space
+    // switched it, as that switch did.)
+    if (r.calendarView !== this.view) {
+      this.banner = null;
+      void this.setView(r.calendarView);
+    }
+    this.calendar = { open: true, layout: r.layout, day: r.day };
+    this.calendarReturn = null;
+    return r;
+  }
+
+  /** What the Calendar shows in the view showing: every board (null), a saved filter's id, or
+   * boards ticked unsaved. */
+  calendarSelection = $derived.by((): Selection => selectionFor(this.settings, this.view));
+  /** The boards it shows (keys; null: every board). The same set while its keys stay the same (a
+   * setting written that changes nothing here leaves the Calendar's lines as they are). */
+  calendarBoards = $derived.by(() => {
+    const now = boardsOf(this.calendarSelection, calendarFilters(this.settings), this.places);
+    const was = this.lastBoards;
+    if (now && was && now.size === was.size && [...now].every((k) => was.has(k))) return was;
+    return (this.lastBoards = now);
+  });
+  private lastBoards: Set<string> | null = null;
+  /** Done tasks and repeats shown or not (their own values: a setting written that isn't theirs
+   * never reaches the Calendar's lines). */
+  private calendarShowDone = $derived(showDone(this.settings));
+  private calendarShowRepeats = $derived(showRepeats(this.settings));
+  private calendarDayStart = $derived(this.day.start);
+  private calendarDayEnd = $derived(this.day.end);
+
+  /** What agenda.ts reads the Calendar's lines from. */
+  calendarSource = $derived.by(
+    (): AgendaSource => ({
+      view: this.view,
+      notes: this.#calendarNotes,
+      items: this.items,
+      doneLog: this.doneLog,
+      places: this.places,
+      inboxIds: this.inboxIds,
+      noteBoard: (n) => this.noteBoard(n),
+      boards: this.calendarBoards,
+      showDone: this.calendarShowDone,
+      showRepeats: this.calendarShowRepeats,
+      myDay: { start: this.calendarDayStart, end: this.calendarDayEnd },
+    }),
+  );
+
+  /** At the start: the boards and folders gone since leave the Calendar's filters (the rest of
+   * each kept), and a view whose filter is gone shows every board again. Only at the start (never
+   * as a view is drawn): a board deleted and its Undo find it as it was. */
+  async pruneCalendarFilters() {
+    await this.rewriteCalendarFilters(pruneFilters(this.settings, this.places));
+  }
+
+  /** The Calendar's filters rewritten (calendarSettings.ts): only what changed is written. Never
+   * throws: a write that fails stops there (the save-failed note says so and reads the settings
+   * again), and what was written can still be taken back. Gives back how to put them as they were
+   * (for an Undo), entry by entry: a filter's or a view's choice changed since keeps that change,
+   * the others go back (calendarSettings.ts `filtersBack` / `lastBack`). */
+  private async rewriteCalendarFilters(re: Rewritten | null): Promise<(() => Promise<void>) | null> {
+    if (!re) return null;
+    const done: { key: string; was: unknown; wrote: unknown }[] = [];
+    for (const [key, value] of [
+      ["calendar_filters", re.filters],
+      ["calendar_filter_last", re.last],
+    ] as const) {
+      if (value == null) continue;
+      const was = $state.snapshot(this.settings[key]);
+      try {
+        await this.setSetting(key, value);
+      } catch {
+        break;
+      }
+      done.push({ key, was, wrote: $state.snapshot(value) });
+    }
+    if (!done.length) return null;
+    return async () => {
+      for (const d of done) {
+        const now = $state.snapshot(this.settings[d.key]);
+        const back = d.key === "calendar_filters" ? filtersBack(d.was, d.wrote, now) : lastBack(d.was, d.wrote, now);
+        if (back !== undefined) await this.setSetting(d.key, back).catch(() => {});
+      }
+    };
+  }
+
+  // ---- Calendar K2b: its filter menu (calendarFilterEdit.ts, FilterMenu) ----
+
+  /** A change from the Calendar's filter menu (a filter saved, renamed or deleted, a box ticked,
+   * another one picked), as ONE Undo step (`label`). Undo and Redo put back only what it changed
+   * and is still as it left it, filter by filter and view by view (`filtersAgain`, `viewsAgain`).
+   * A write refused stops there (the save-failed note says so): what was written is the step.
+   * Whether it was all written. */
+  async editCalendarFilters(change: FilterChange | null, label: Key): Promise<boolean> {
+    if (!change) return true;
+    const done: { key: string; was: unknown; wrote: unknown }[] = [];
+    for (const [key, value] of [
+      ["calendar_filters", change.filters],
+      ["calendar_filter_last", change.last],
+    ] as const) {
+      if (value === undefined) continue;
+      const was = $state.snapshot(this.settings[key]);
+      try {
+        await this.setSetting(key, value);
+      } catch {
+        break;
+      }
+      done.push({ key, was, wrote: $state.snapshot(value) });
+    }
+    if (!done.length) return false;
+    const again = async (back: boolean) => {
+      for (const d of done) {
+        const now = $state.snapshot(this.settings[d.key]);
+        const [from, to] = back ? [d.wrote, d.was] : [d.was, d.wrote];
+        const next = d.key === "calendar_filters" ? filtersAgain(from, to, now) : viewsAgain(from, to, now);
+        if (next !== undefined) await this.setSetting(d.key, next);
+      }
+    };
+    this.history.record({ label, undo: () => again(true), redo: () => again(false) });
+    return done.length === [change.filters, change.last].filter((v) => v !== undefined).length;
   }
 
   // ---- Work hours: the clock switches the space showing (never the reminders) ----
@@ -921,7 +1645,8 @@ class Store {
     const n = this.notes.find((x) => x.id === e.item.note_id);
     const board = n && !n.archived && !this.inboxIds.has(n.id) ? this.noteBoard(n) : undefined;
     const here = { all: this.shownHere("all"), work: this.shownHere("work"), personal: this.shownHere("personal") };
-    const plan = ringPlan({ view: this.view, here, space: e.space, board, typing: this.carrying || this.typingOnBoard() });
+    // (The Calendar open is like words being typed: what is read there stays, the banner offers it.)
+    const plan = ringPlan({ view: this.view, here, space: e.space, board, typing: this.carrying || this.typingOnBoard() || this.calendar.open });
     if (plan.kind !== "stay") {
       const b: RingBanner = { ...plan, space: e.space, board };
       if (plan.kind === "show") this.showRung(b);
@@ -944,6 +1669,8 @@ class Store {
   showBanner() {
     const b = this.banner;
     if (b?.kind !== "offer") return;
+    // (Shown on its board: the Calendar steps away.)
+    this.closeCalendar();
     const here = { all: this.shownHere("all"), work: this.shownHere("work"), personal: this.shownHere("personal") };
     const plan = ringPlan({ view: this.view, here, space: b.space, board: b.board, typing: false });
     if (plan.kind === "stay") this.banner = null;
@@ -967,20 +1694,129 @@ class Store {
     if (this.laterFor === it.id) this.laterFor = null;
   }
 
+  /** The line as the board has it now (a plain copy), else the caller's. */
+  private lineNow(it: Item): Item {
+    const now = this.items.find((x) => x.id === it.id);
+    return now ? plain(now) : it;
+  }
+
+  /** Changes some of a line's fields, on the line as the board has it now (as `patchNote`): a
+   * caller holding an older copy (a line carried while its notification's "Done" ticked it, a
+   * menu open since before) never puts back what changed since, its tick above all. App audit
+   * data M2. */
+  private patchItem(it: Item, fields: Partial<Item>, label: Key | null, keepTime = false): Promise<Item> {
+    return this.putItem({ ...this.lineNow(it), ...fields }, label, keepTime);
+  }
+
   async setAlarm(it: Item, alarm: Alarm, rhythm: RhythmChoice | null = it.rhythm) {
-    await this.putItem({ ...it, alarm, rhythm: alarm === "deadline" ? (rhythm ?? null) : null }, alarm === "deadline" ? "Deadline set" : "Reminder set");
+    await this.patchItem(it, { alarm, rhythm: alarm === "deadline" ? (rhythm ?? null) : null }, alarm === "deadline" ? "Deadline set" : "Reminder set");
   }
 
   async setDue(it: Item, due: number | null) {
-    const next: Item = { ...it, due_at: due, kind: due != null ? "task" : it.kind };
     // A repeat keeps its pattern but follows the new time.
-    await this.putItem(next, due == null ? "Time removed" : "Time set");
+    await this.patchItem(it, { due_at: due, kind: due != null ? "task" : this.lineNow(it).kind }, due == null ? "Time removed" : "Time set");
+  }
+
+  /** A late line given another day and time from its When calendar (the Calendar's Late lines:
+   * "Pick a day…"): as `setDue` ("Time set", one Undo), but a repeat keeps its own time of day
+   * and day, only this occurrence moving (`moveLate`). Its line gone, or done meanwhile (from its
+   * notification, while its When calendar was open), nothing is written: a waiting repeat would
+   * take the day picked for its next one. */
+  async setDueOnce(it: Item, due: number) {
+    const now = this.items.find((x) => x.id === it.id);
+    if (!now || now.done_at != null) return;
+    await this.putItem({ ...now, due_at: due, kind: "task", repeat: ownDays(now.repeat, now.due_at ?? due) }, "Time set", true);
+  }
+
+  /** Late lines given a new time (the Calendar's Late list: Today, Tomorrow, "Move all to
+   * today"), all in ONE Undo step, said in a toast with its Undo (they leave the list being looked
+   * at). Each line as the board has it now, only its time changed; one done or not late any more
+   * meanwhile (ticked from its notification) is left as it is. A repeat stays one line and only
+   * this occurrence moves: the repeat keeps its own time of day and its day of the week or the
+   * month (`keepTime`; its next one comes at its usual time, as before). Moved past today (the
+   * day's last minute gone: midnight is its next whole hour), it says tomorrow. */
+  async moveLate(moves: { it: Item; due: number }[], label: "Moved to today" | "Moved to tomorrow") {
+    const at = Date.now();
+    const nexts = moves.flatMap(({ it, due }) => {
+      const now = this.items.find((x) => x.id === it.id);
+      if (!now || inMemory(now.id) || now.done_at != null || now.due_at == null || now.due_at >= at) return [];
+      return [{ ...now, due_at: due, kind: "task" as const, repeat: ownDays(now.repeat, now.due_at) }];
+    });
+    if (!nexts.length) return;
+    if (label === "Moved to today" && nexts.every((n) => dayKey(n.due_at) !== dayKey(at))) label = "Moved to tomorrow";
+    await this.putItems(nexts, label, true);
+    const one = nexts.length === 1 ? nexts[0].text : null;
+    const n = nexts.length;
+    const today = label === "Moved to today";
+    const said = label;
+    this.showToast(
+      () => (one != null ? tr("{what}: “{text}”", { what: tr(said), text: one.length > 40 ? one.slice(0, 38) + "…" : one }) : tr(today ? "{n} tasks moved to today" : "{n} tasks moved to tomorrow", { n })),
+      { label: () => tr("Undo"), run: () => void this.undo() },
+    );
+  }
+
+  // Calendar K3: the When card's Set (a line carried to a day, Pick a day…) and "+ Add on a day".
+  /** A line given its day and time, its reminder or deadline and its repeat at once, from the
+   * When card (a line carried onto a day: "Moved to another day"; a late one's Pick a day…: "Time
+   * set"): ONE write, ONE Undo step that gives back every field it changed. An idea becomes a
+   * task. `once`: a late line's own move, where a repeat moves this occurrence only (its own time
+   * of day and day kept, as `setDueOnce`), unless its repeat was changed in the card too (then the
+   * series follows, as from its menu). An occurrence already moved on its own (its time of day
+   * not its repeat's own: Today, Pick a day…) moves on its own again, late or not. `it`: the line
+   * as the card opened on it; its repeat left as it was there, the line's own as it is now is
+   * written (ticked and open again meanwhile: never the card's older count). Its line gone, or
+   * done meanwhile: nothing is written (false). On a board the Calendar doesn't show (an Inbox
+   * line under a filter): said, with the way to it. */
+  async reschedule(it: Item, w: WhenFields, label: Key, once = false): Promise<boolean> {
+    const now = this.items.find((x) => x.id === it.id);
+    if (!now || now.done_at != null || inMemory(now.id)) return false;
+    const untouched = sameValue(w.repeat ?? null, it.repeat ?? null);
+    const keep = (once || offItsTime(now)) && !!now.repeat && untouched;
+    const repeat = !untouched ? w.repeat : keep ? ownDays(now.repeat, now.due_at ?? w.due_at) : (now.repeat ?? null);
+    const saved = await this.putItem({ ...now, kind: "task", due_at: w.due_at, alarm: w.alarm, rhythm: w.alarm === "deadline" ? w.rhythm : null, repeat }, label, keep);
+    if (!this.calendarShowsNote(saved.note_id)) this.notShown(saved, true);
+    return true;
+  }
+
+  /** "+ Add on Thursday" (the Calendar): a task typed for a day, into the Inbox of the space new
+   * lines go to (never the note picked on the board), or where its #note or @board says. Its time:
+   * the When card's (`w`); else a time typed with no day ("Call Paul 3pm", "tonight", « ce soir »)
+   * on that day; a day typed ("Friday 3pm", "tomorrow") as typed, said in a toast; a repeat from
+   * that day on. No time typed and no card: "card" (the When card opens for it). "!" and repeat
+   * words count, as in the entry line. One Undo step ("Added on a day"). On a board the Calendar
+   * doesn't show (its filter leaves out the Inbox): said, with the way to it. */
+  async captureOn(raw: string, day: Date, w?: WhenFields | null): Promise<Item | "card" | null> {
+    const ref = new Date();
+    const { p, to } = this.readCapture(raw, "task", null, ref);
+    if (!p.text) return null;
+    let when = w ?? null;
+    if (!when) {
+      // ("tonight", « ce soir »: the hour they mean, on the day added on, as "this evening".)
+      const at = p.partHm != null && p.due && !p.dayTyped ? { ...p, due: new Date(ref.getFullYear(), ref.getMonth(), ref.getDate(), 0, p.partHm) } : p;
+      const got = dueOnDay(at, day, ref, (r) => this.readCapture(raw, "task", null, r).p);
+      if (!got) return "card";
+      when = { due_at: got.due, alarm: p.deadline ? "deadline" : "reminder", rhythm: null, repeat: got.repeat };
+    }
+    const q: Parsed = { ...p, due: new Date(when.due_at), repeat: when.repeat, deadline: when.alarm === "deadline" };
+    let made = await this.fileLine(q, "task", to, { inbox: true, label: "Added on a day" });
+    if (made && when.alarm === "deadline" && when.rhythm && !inMemory(made.id)) {
+      made = await this.api.updateItem({ ...made, rhythm: when.rhythm });
+      this.replaceItem(made);
+    }
+    // (On a board the Calendar doesn't show (its filter): said, where it went, with the way to it.
+    // A day typed that isn't the one added on: said, the line being out of sight there.)
+    if (made && !inMemory(made.id) && !this.calendarShowsNote(made.note_id)) this.notShown(made, false);
+    else if (made && !to && !p.tag && dayKey(when.due_at) !== dayKey(day)) {
+      const at = when.due_at;
+      this.showToast(() => tr("Added: {when}", { when: formatDueInline(at, new Date()) }), { label: () => tr("Undo"), run: () => void this.undo() });
+    }
+    return made;
   }
 
   /** A repeat needs a time: without one, the first occurrence is given one (09:00). */
   /** `due`: the time it is given with it (null: none any more; left out: the time it has). */
   async setRepeat(it: Item, repeat: Repeat | null, due?: number | null) {
-    await this.putItem({ ...it, repeat, kind: "task", due_at: due === undefined ? it.due_at : due }, repeat ? "Repeat set" : "Repeat removed");
+    await this.patchItem(it, { repeat, kind: "task", due_at: due === undefined ? this.lineNow(it).due_at : due }, repeat ? "Repeat set" : "Repeat removed");
   }
 
   // ---- Lines ----
@@ -998,12 +1834,18 @@ class Store {
   }
 
   async inboxId(space: Space): Promise<number> {
-    const id = await this.api.inboxFor(space);
-    if (!this.notes.some((n) => n.id === id)) {
-      const all = await this.api.loadAll();
-      this.notes = all.notes;
-    }
-    return id;
+    // (Under way as a whole: a line filed into it is written right after the notes are read
+    // again, and an Undo pressed during that read waits for it. Fix audit data L1.)
+    return this.track(
+      (async () => {
+        const id = await this.api.inboxFor(space);
+        if (!this.notes.some((n) => n.id === id)) {
+          const all = await this.api.loadAll();
+          this.notes = all.notes;
+        }
+        return id;
+      })(),
+    );
   }
 
   /** A line typed in the capture box. Returns the item made, or null. `pick`: the board chosen
@@ -1012,29 +1854,30 @@ class Store {
   async capture(raw: string, kind: Kind, pick?: BoardPick | null): Promise<Item | null> {
     const { p, to } = this.readCapture(raw, kind, pick);
     if (!p.text) return null;
-    if (to) return this.captureOnBoard(p, kind, to);
+    return this.fileLine(p, kind, to);
+  }
+
+  /** Where a typed line goes, and it made there (`capture`): its @board, its #note, else the note
+   * picked on the board (`target`), else the Inbox. `inbox`: never the note picked (the Calendar's
+   * "+ Add on Thursday", `captureOn`); `label`: its Undo's words (else "Task added"). */
+  private async fileLine(p: Parsed, kind: Kind, to: BoardRef | null, opts: { inbox?: boolean; label?: Key } = {}): Promise<Item | null> {
+    if (to) return this.captureOnBoard(p, kind, to, opts.label);
     let noteId: number | null = null;
-    let elsewhere: Note | null = null;
     if (p.tag) {
       const found = findNoteForTag(p.tag, this.notes, this.space, (n) => this.onOpenBoard(n));
       if (found) noteId = found.id;
       else {
-        const c = this.startColour();
         // (On the board open; in a folder, on the space's main board, said.)
         const at = noteLanding(this.openPlace, this.space);
-        const n = await this.api.createNote(titleFromTag(p.tag), at.space, c.palette, c.color, at.board);
-        this.notes = [...this.notes, n];
-        noteId = n.id;
-        if (at.elsewhere) elsewhere = n;
+        return this.noteWithLine(titleFromTag(p.tag), at.space, at.board, p, kind);
       }
-    } else if (this.target != null && !inMemory(this.target) && this.notes.some((n) => n.id === this.target && !n.archived)) {
+    } else if (!opts.inbox && this.target != null && !inMemory(this.target) && this.notes.some((n) => n.id === this.target && !n.archived)) {
       noteId = this.target;
     } else {
       noteId = await this.inboxId(this.space);
     }
-    const made = await this.createLine(noteId, p, kind);
-    if (elsewhere) this.madeElsewhere(elsewhere);
-    else if (p.tag) this.landedElsewhere(noteId);
+    const made = await this.createLine(noteId, p, kind, opts.label);
+    if (p.tag) this.landedElsewhere(noteId);
     return made;
   }
 
@@ -1099,17 +1942,25 @@ class Store {
   }
 
   /** A line sent to an @board (`boardTarget`): into its note there, or into a new note there,
-   * made with it. The new note and its line are one step Undo takes back whole. */
-  private async captureOnBoard(p: Parsed, kind: Kind, to: BoardRef): Promise<Item | null> {
+   * made with it. The new note and its line are one step Undo takes back whole. `label`: the Undo
+   * words of a line added into a note there (else "Task added"; a new note is "Note added"). */
+  private async captureOnBoard(p: Parsed, kind: Kind, to: BoardRef, label?: Key): Promise<Item | null> {
     const where = this.boardTarget(p, to);
     if ("note" in where) {
-      const made = await this.createLine(where.note.id, p, kind);
+      const made = await this.createLine(where.note.id, p, kind, label);
       this.landedElsewhere(where.note.id);
       return made;
     }
-    const title = where.title;
+    return this.noteWithLine(where.title, to.space, to.id, p, kind);
+  }
+
+  /** A new note made with the line typed into it (an @board with no such note there, a #tag no
+   * note answers to): ONE step Undo takes back whole (the note and its line), said with Undo, and,
+   * out of sight (another board), the way to it. App audit board M2 (the #tag's note had no step
+   * nor word). */
+  private async noteWithLine(title: string, space: Space, board: number | null, p: Parsed, kind: Kind): Promise<Item> {
     const c = this.startColour();
-    const n = await this.api.createNote(title, to.space, c.palette, c.color, to.id);
+    const n = await this.api.createNote(title, space, c.palette, c.color, board);
     this.notes = [...this.notes, n];
     let it = await this.api.createItem({ noteId: n.id, kind, text: p.text, dueAt: p.due ? p.due.getTime() : null, alarm: p.deadline && p.due ? "deadline" : "reminder" });
     if (p.repeat && kind === "task") it = await this.api.updateItem({ ...it, repeat: p.repeat });
@@ -1144,11 +1995,7 @@ class Store {
     // Said, with Undo; out of sight (another board), with the way to it too.
     const name = noteTitle(n);
     if (this.visibleNotes.some((x) => x.id === id)) this.showToast(() => tr("New note “{name}”", { name }), { label: () => tr("Undo"), run: () => void this.undo() });
-    else {
-      const space = to.space;
-      const board = to.id;
-      this.showToast(() => tr("New note “{name}” on the board {board}", { name, board: this.boardWords(space, board) }), { label: () => tr("Undo"), run: () => void this.undo() }, 6500, { label: () => tr("Show"), run: () => this.focusNote(id) });
-    }
+    else this.showToast(() => tr("New note “{name}” on the board {board}", { name, board: this.boardWords(space, board) }), { label: () => tr("Undo"), run: () => void this.undo() }, 6500, { label: () => tr("Show"), run: () => this.focusNote(id) });
     return it;
   }
 
@@ -1163,6 +2010,43 @@ class Store {
     const space = n.space;
     const board = this.noteBoard(n);
     this.showToast(() => tr("Added to “{name}” on the board {board}", { name, board: this.boardWords(space, board) }), { label: () => tr("Undo"), run: () => void this.undo() }, 6500, { label: () => tr("Show"), run: () => this.focusNote(noteId) });
+  }
+
+  // Calendar fix F1: a line the Calendar doesn't show once added or moved there.
+  /** Whether the Calendar shows the lines of this note: in its view, on the boards it shows (an
+   * Inbox line counts as its space's main board's, agenda.ts `candidates`). */
+  calendarShowsNote(noteId: number): boolean {
+    const n = this.notes.find((x) => x.id === noteId);
+    if (!n || (this.view !== "all" && n.space !== this.view)) return false;
+    const boards = this.calendarBoards;
+    if (!boards) return true;
+    const b = this.inboxIds.has(n.id) ? null : this.noteBoard(n);
+    return boards.has(b == null ? mainKey(n.space) : placeKey(b));
+  }
+  /** A line added on a day ("+ Add") or carried onto one (`moved`) that the Calendar's filter
+   * leaves out (its board not among those shown): said, where it went, with Undo and "Show every
+   * board" (it would vanish without a word). A note of the other space says nothing, as on the
+   * board. */
+  private notShown(it: Item, moved: boolean) {
+    const n = this.notes.find((x) => x.id === it.note_id);
+    if (!n || (this.view !== "all" && n.space !== this.view) || !this.calendarBoards) return;
+    const inbox = this.inboxIds.has(n.id);
+    const text = it.text.length > 40 ? it.text.slice(0, 38) + "…" : it.text;
+    const name = noteTitle(n);
+    const space = n.space;
+    const board = this.noteBoard(n);
+    const due = it.due_at;
+    const words = (): string => {
+      const where = { name, board: this.boardWords(space, board) };
+      if (!moved) return inbox ? tr("Added to the Inbox: “{text}” (not on the boards shown)", { text }) : tr("Added to “{name}” on the board {board} (not on the boards shown)", where);
+      const when = due != null ? formatDueInline(due, new Date()) : "";
+      return inbox ? tr("Moved to {when}, in the Inbox (not on the boards shown)", { when }) : tr("Moved to {when}, in “{name}” on the board {board} (not on the boards shown)", { ...where, when });
+    };
+    const view = this.view;
+    this.showToast(words, { label: () => tr("Undo"), run: () => void this.undo() }, 6500, {
+      label: () => tr("Show every board"),
+      run: () => void (this.view === view && this.editCalendarFilters(pickChange(this.settings, view, null), "Filter changed")),
+    });
   }
 
   /** A new note made while a folder is open: it's on the space's main board, out of sight. Said,
@@ -1183,7 +2067,7 @@ class Store {
     return this.createLine(noteId, p, kind);
   }
 
-  private async createLine(noteId: number, p: Parsed, kind: Kind): Promise<Item> {
+  private async createLine(noteId: number, p: Parsed, kind: Kind, label?: Key): Promise<Item> {
     let it = await this.api.createItem({
       noteId,
       kind,
@@ -1193,7 +2077,7 @@ class Store {
     });
     if (p.repeat && kind === "task") it = await this.api.updateItem({ ...it, repeat: p.repeat });
     this.items = [...this.items, it];
-    this.recordAdded(it, kind === "task" ? "Task added" : "Idea added");
+    this.recordAdded(it, label ?? (kind === "task" ? "Task added" : "Idea added"));
     return it;
   }
 
@@ -1229,7 +2113,7 @@ class Store {
    * its steps fresh); unticked while it waits, it is back as it was. */
   async toggleDone(it: Item) {
     if (inMemory(it.id)) return;
-    const prev = $state.snapshot(this.items.find((x) => x.id === it.id) ?? it) as Item;
+    const prev = plain(this.items.find((x) => x.id === it.id) ?? it);
     // (Its steps as they were: opening again makes them fresh, and Undo gives them back.)
     const steps = prev.repeat && prev.done_at == null ? this.snapshotItem(prev).items.filter((x) => x.id !== prev.id) : [];
     const next = { ...prev, done_at: prev.done_at == null ? Date.now() : null };
@@ -1304,13 +2188,21 @@ class Store {
   async editItem(it: Item, text: string, due?: number | null) {
     const t = text.trim();
     if (!t) return this.deleteItem(it);
-    const next: Item = { ...it, text: t, ...(due !== undefined ? { due_at: due, kind: "task" as const } : {}) };
-    if (next.text === it.text && next.due_at === it.due_at) return;
-    await this.putItem(next, due !== undefined && due !== it.due_at ? "Edited with a time" : "Edited");
+    // (On the line as it is now: data M2.)
+    const now = this.lineNow(it);
+    const next: Item = { ...now, text: t, ...(due !== undefined ? { due_at: due, kind: "task" as const } : {}) };
+    if (next.text === now.text && next.due_at === now.due_at) return;
+    await this.putItem(next, due !== undefined && due !== now.due_at ? "Edited with a time" : "Edited");
   }
 
   async flipKind(it: Item) {
-    const next: Item = { ...it, kind: it.kind === "task" ? "idea" : "task", due_at: it.kind === "task" ? null : it.due_at, repeat: it.kind === "task" ? null : it.repeat };
+    // (A step stays a task: drawn as a step, an idea there would change nothing in sight and could
+    // no longer be ticked. A step saved as an idea before can still be made a task again. App audit
+    // board M1, fixer C.)
+    // (Read on the line as it is now, with the words being typed in it: data M2, fixer A.)
+    const now = this.lineNow(it);
+    if (now.parent_id != null && now.kind === "task") return;
+    const next: Item = { ...now, text: it.text, kind: now.kind === "task" ? "idea" : "task", due_at: now.kind === "task" ? null : now.due_at, repeat: now.kind === "task" ? null : now.repeat };
     await this.putItem(next, next.kind === "idea" ? "Made an idea" : "Made a task");
   }
 
@@ -1361,14 +2253,16 @@ class Store {
     if (to.parentId === it.id || inMemory(it.id) || inMemory(to.noteId) || inMemory(to.parentId)) return;
     const siblings = this.items.filter((x) => x.note_id === to.noteId && (x.parent_id ?? null) === (to.parentId ?? null) && x.id !== it.id);
     const sort = siblings.reduce((m, x) => Math.max(m, x.sort), -1) + 1;
+    // (On the line as it is now, never the copy held since the carry began: data M2.)
+    const now = this.lineNow(it);
     const next: Item = {
-      ...it,
+      ...now,
       note_id: to.noteId,
       parent_id: to.parentId ?? null,
-      kind: to.kind ?? (to.parentId != null ? "task" : it.kind),
-      due_at: to.dueAt !== undefined ? to.dueAt : it.due_at,
-      alarm: to.alarm ?? it.alarm,
-      text: to.text?.trim() || it.text,
+      kind: to.kind ?? (to.parentId != null ? "task" : now.kind),
+      due_at: to.dueAt !== undefined ? to.dueAt : now.due_at,
+      alarm: to.alarm ?? now.alarm,
+      text: to.text?.trim() || now.text,
       sort,
     };
     if (next.kind === "idea") next.due_at = null;
@@ -1497,15 +2391,10 @@ class Store {
   /** "Keep for later" in the tidy view: to the end of the Inbox. */
   async later(it: Item) {
     if (inMemory(it.id)) return;
-    const max = this.items.filter((x) => x.note_id === it.note_id).reduce((m, x) => Math.max(m, x.sort), 0);
-    const next = { ...it, sort: max + 1 };
-    this.replaceItem(next);
-    await this.api.updateItem(next);
-  }
-
-  async setLink(it: Item, link: LinkPreview | null) {
-    if (inMemory(it.id)) return;
-    const next = { ...it, link };
+    // (On the line as it is now: data M2.)
+    const now = this.lineNow(it);
+    const max = this.items.filter((x) => x.note_id === now.note_id).reduce((m, x) => Math.max(m, x.sort), 0);
+    const next = { ...now, sort: max + 1 };
     this.replaceItem(next);
     await this.api.updateItem(next);
   }
@@ -1558,7 +2447,9 @@ class Store {
   /** The board plays the cards' way out first (those that show on it). */
   private async leaveBoard(ids: number[]) {
     const shown = ids.filter((id) => this.visibleNotes.some((n) => n.id === id));
-    if (shown.length && this.noteLeaves) await this.noteLeaves(shown);
+    if (!shown.length || !this.noteLeaves) return;
+    // (An Undo pressed meanwhile waits for the change it comes before: `settleWrites`.)
+    await this.track(this.noteLeaves(shown));
   }
 
   /** Into the archive: off the board, its reminders quiet, kept as it is (the Archive page). */
@@ -1659,7 +2550,9 @@ class Store {
     const undo = { label: () => tr("Undo"), run: () => void this.undo() };
     // (Out of sight, on another board or in the other space: the way to it too.)
     const id = n.id;
-    const show = this.visibleNotes.some((x) => x.id === id) ? undefined : { label: () => tr("Show"), run: () => this.focusNote(id) };
+    // (Pressed in the Archive, where Restore is: the Archive goes first, so the note is seen
+    // glowing on its board, not behind it.)
+    const show = this.visibleNotes.some((x) => x.id === id) ? undefined : { label: () => tr("Show"), run: () => ((this.archiveOpen = null), this.focusNote(id)) };
     if (prev.board_id != null && board == null && !this.inboxIds.has(n.id)) this.showToast(() => tr("Restored to {board}: its board is gone", { board: mainBoardName(space) }), undo, 6500, show);
     else if (board != null || this.places.some((p) => p.kind === "board" && p.space === space && this.shown.has(p.id)))
       this.showToast(() => tr("“{name}” is back on the board {board}", { name, board: this.boardWords(space, board) }), undo, show ? 6500 : 5200, show);
@@ -1727,7 +2620,9 @@ class Store {
       await this.restoreAll(snap.notes, snap.items, snap.pictures);
     };
     try {
-      await drop();
+      // (Under way from its first read: an Undo pressed while it reads what goes waits for the
+      // delete and takes it back, never the step before it. Fix audit data L1.)
+      await this.track(drop());
     } finally {
       // (Recorded even when a delete failed partway, the disk full say: those already gone
       // can still be put back. Undo puts back what was read, whatever is still there.)
@@ -2038,7 +2933,8 @@ class Store {
   async resizeDocked(width: number, snap: boolean, save: boolean): Promise<number> {
     const w = (await this.api.resizeDocked(width, snap, save)) ?? this.win.width;
     this.win = { ...this.win, width: w };
-    if (save) this.settings = { ...this.settings, docked_width: w };
+    // (In place, as `setSetting`.)
+    if (save) this.settings.docked_width = w;
     return w;
   }
 
@@ -2050,6 +2946,10 @@ class Store {
   focusNote(id: number) {
     const n = this.notes.find((x) => x.id === id);
     if (!n) return;
+    // (Shown on its board: the Calendar steps away; "Back to the calendar" is offered, and the note
+    // glows once the board is back.)
+    const back = this.calendar.open ? this.calendarHere() : null;
+    this.closeCalendar();
     // (Elsewhere now: a reminder's banner, whose Back was for where you were, goes.)
     if (this.view !== "all" && this.view !== n.space) {
       this.banner = null;
@@ -2066,7 +2966,10 @@ class Store {
       if (!this.inboxShown) this.inboxOpenedAt = performance.now();
       this.inboxOpen = true;
     }
-    this.glow = { id, at: Date.now() };
+    if (back) {
+      this.calendarReturn = { ...back, view: this.view, place: this.shownHere(this.view) };
+      this.glowLater = { note: id, line: null };
+    } else this.glow = { id, at: Date.now() };
   }
 
   // ---- Boards and folders (places.ts) ----
@@ -2088,6 +2991,8 @@ class Store {
   /** Goes to a board or folder from the tree, the breadcrumb or a folder's card (null: the main
    * board): up to one above, Forward can walk back down again. A reminder's banner goes. */
   goPlace(id: number | null) {
+    // (A board picked in the tree, the path, a folder's card: it shows, the Calendar steps away.)
+    this.closeCalendar();
     const s = stepTo(this.places, { here: this.shownHere(this.view), ahead: this.placeAhead[this.view] }, id);
     this.banner = null;
     this.setHere(this.view, s.here, true, s.ahead);
@@ -2105,6 +3010,7 @@ class Store {
   /** A space's main board, from All (its row in the tree, the first part of the path): that space
    * shows, at its main board. */
   async openMainOf(space: Space) {
+    this.closeCalendar();
     this.banner = null;
     this.setHere(space, null, false);
     await this.setView(space);
@@ -2135,7 +3041,7 @@ class Store {
    * a board's id): the tree's counts. */
   boardCounts = $derived.by(() => {
     const out = new Map<string, number>();
-    for (const n of this.notes) {
+    for (const n of this.#calendarNotes) {
       if (n.archived || this.inboxIds.has(n.id)) continue;
       const b = this.noteBoard(n);
       const k = b == null ? mainKey(n.space) : placeKey(b);
@@ -2236,12 +3142,17 @@ class Store {
 
   /** Deletes a board or folder, losing nothing: a board's notes (archived ones too) go to the main
    * board; a folder's contents move up one level, a name there already taking "Name (2)". The
-   * views where it was open go up a level. One step Undo takes back whole, with the same ids. */
+   * views where it was open go up a level; the Calendar's filters that ticked a folder whole tick
+   * what it held instead (calendarSettings.ts `folderGone`). One step Undo takes back whole, with
+   * the same ids, the filters too. */
   async deletePlace(p: Place): Promise<boolean> {
     const found = this.places.find((x) => x.id === p.id);
     if (!found) return false;
     const before = this.here;
     let gone = await this.api.deletePlace(found.id);
+    // (While the places still hold it, before they're read again.)
+    const unfilter = () => this.rewriteCalendarFilters(folderGone(this.settings, this.places.find((x) => x.id === found.id) ?? found, this.places));
+    let ticksBack = await unfilter();
     // (Once it is gone: what keeps something of it, its look's pictures, look.svelte.ts. Its look
     // is still there, pruned only at the next start.)
     const keep = async () => (await this.placeGone?.(found).catch(() => null)) ?? null;
@@ -2253,6 +3164,7 @@ class Store {
       // (The views it was open in show it again, unless something else was opened there since.)
       undo: async () => {
         await this.putBack(gone);
+        await ticksBack?.();
         await this.placeRestored?.(kept);
         const views = (Object.keys(before) as SpaceView[]).filter((v) => before[v] !== after[v] && this.here[v] === after[v]);
         if (views.length) this.here = { ...this.here, ...Object.fromEntries(views.map((v) => [v, before[v]])) };
@@ -2260,6 +3172,7 @@ class Store {
       redo: async () => {
         if (!this.places.some((x) => x.id === found.id)) return;
         gone = await this.api.deletePlace(found.id);
+        ticksBack = await unfilter();
         kept = await keep();
         await this.afterDelete(gone);
       },
@@ -2402,8 +3315,40 @@ class Store {
 
   // ---- Pictures ----
 
+  /** Pictures pasted (App.svelte `onPaste`): onto the note `noteId`, or, with `line` (its words),
+   * as a new line there holding them. One too big (over 40 MB) or that can't be kept is said, the
+   * others still come in; the line is made only for pictures that fit, and goes again (nothing
+   * left of it) when none of them could be kept. Whether any was kept. App audit data M3. */
+  async pastePictures(noteId: number, files: Blob[], line: string | null): Promise<boolean> {
+    const fit = files.filter((f) => f.size <= PICTURE_MAX);
+    if (fit.length < files.length) this.showToast(tooBig, undefined, 8000);
+    if (!fit.length) return false;
+    let it: Item | null = null;
+    if (line != null) {
+      // (Refused: said already, backend.ts `guardWrites`.)
+      it = await this.api.createItem({ noteId, kind: "task", text: line }).catch(() => null);
+      if (!it) return false;
+      this.upsertItem(it);
+    }
+    let kept = 0;
+    for (const f of fit) {
+      try {
+        if (await this.addPictureBlob(noteId, it?.id ?? null, f)) kept++;
+      } catch (e) {
+        this.showToast(String(e), undefined, 8000);
+      }
+    }
+    if (it && !kept) {
+      this.removeLocal([it.id]);
+      await this.api.deleteItem(it.id).catch(() => {});
+    }
+    return kept > 0;
+  }
+
   async addPictureBlob(noteId: number, itemId: number | null, blob: Blob) {
     if (inMemory(noteId) || inMemory(itemId)) return null;
+    // (As lib.rs `save_picture`, before its bytes are read and sent.)
+    if (blob.size > PICTURE_MAX) throw tooBig();
     const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg");
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const p = await this.api.savePicture(noteId, itemId, bytes, ext);
@@ -2420,9 +3365,36 @@ class Store {
     return p;
   }
 
+  /** Told when a picture comes back or goes again by Undo / Redo (the viewer's own list). */
+  picturesChanged: ((back: Picture | null, gone: number | null) => void) | null = null;
+
+  /** Removed from its note (the picture viewer): said, with Undo; its file is kept a day for that
+   * (lib.rs `purge_in`). Undo puts it back as it was, Redo removes it again. App audit data M4
+   * (owner call). */
   async deletePicture(p: Picture) {
-    this.pictures = this.pictures.filter((x) => x.id !== p.id);
-    await this.api.deletePicture(p.id);
+    if (inMemory(p.note_id) || inMemory(p.item_id)) return;
+    const snap = structuredClone($state.snapshot(p)) as Picture;
+    // (Back where it was among the pictures: a line's show in this order.)
+    let at = -1;
+    const drop = async () => {
+      at = this.pictures.findIndex((x) => x.id === snap.id);
+      this.pictures = this.pictures.filter((x) => x.id !== snap.id);
+      this.picturesChanged?.(null, snap.id);
+      await this.api.deletePicture(snap.id);
+    };
+    await drop();
+    this.history.record({
+      label: "Picture removed",
+      undo: async () => {
+        await this.api.restore([], [], [snap]);
+        const rest = this.pictures.filter((x) => x.id !== snap.id);
+        const i = at < 0 ? rest.length : Math.min(at, rest.length);
+        this.pictures = [...rest.slice(0, i), snap, ...rest.slice(i)];
+        this.picturesChanged?.(snap, null);
+      },
+      redo: drop,
+    });
+    this.showToast(() => tr("Picture removed"), { label: () => tr("Undo"), run: () => void this.undo() });
   }
 
   src(path: string): string {
@@ -2436,6 +3408,18 @@ class Store {
 }
 
 export const store = new Store();
+
+/** Where "Back to the calendar" returns (store.calendarReturn): the Calendar's layout, its day
+ * picked (noon, ms), its scroll and the view it showed; and the view and place the board showed
+ * then. */
+export interface CalendarReturn {
+  layout: CalendarLayout;
+  day: number;
+  scroll: number;
+  calendarView: SpaceView;
+  view: SpaceView;
+  place: number | null;
+}
 
 /** The board chosen from the entry line's @ list for an @word (Capture.svelte). */
 export interface BoardPick {

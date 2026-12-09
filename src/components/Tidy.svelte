@@ -19,6 +19,7 @@
   import { pushLayer } from "../lib/layers";
   import { digitKey, latinKey } from "../lib/keyboard";
   import { isTopModal, modal } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
   import { arrive, crumbIn, crumbOut, fadeQuick, fold, sheet, widen } from "../lib/motion";
   import { swatchOf } from "../lib/palette";
   import { toastAbove } from "../lib/toastroom.svelte";
@@ -292,7 +293,7 @@
 <svelte:window onkeydown={onKey} />
 
 <!-- (The keyboard comes in, on the view itself: its letter keys work at once, Tab goes to the card.) -->
-<div class="tidy" role="dialog" aria-label={t("Tidy the Inbox")} tabindex="-1" bind:this={tidyEl} transition:sheet|global={{ y: 8 }} use:modal={{ initial: "self" }}>
+<div class="tidy" role="dialog" aria-label={t("Tidy the Inbox")} tabindex="-1" bind:this={tidyEl} transition:sheet|global={{ y: 8 }} use:quietOut use:modal={{ initial: "self" }}>
   <div class="top" data-drag-area={store.win.mode === "floating" || undefined}>
     <ViewHeader crumbs={[{ label: t("Tidy the Inbox") }]} big={24} fit onBack={onClose} {onClose}>
       <span class="count">{t("{a} of {b}", { a: Math.min(done + 1, total), b: total })}</span>
@@ -619,7 +620,13 @@
     align-items: baseline;
     gap: var(--s3);
   }
+  /* (The label stays on one line: a long suggestion beside it wraps, never the label.) */
+  .lab-row > .lab {
+    flex: none;
+    white-space: nowrap;
+  }
   .hint {
+    min-width: 0;
     font-family: var(--serif);
     font-style: italic;
     font-size: var(--t-base);

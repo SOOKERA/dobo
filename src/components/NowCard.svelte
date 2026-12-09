@@ -7,7 +7,7 @@
   import Icon from "./Icon.svelte";
   import { store } from "../lib/store.svelte";
   import { dayWord, formatDueLong, hhmm } from "../lib/time";
-  import { laterChoices } from "../lib/plan";
+  import { laterChoices, laterPick } from "../lib/plan";
   import { parseCapture } from "../lib/capture";
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, modal } from "../lib/modal";
@@ -15,9 +15,20 @@
   import { arrive, card, easeHeight, fadeQuick, glideTo, leave, pop, widen } from "../lib/motion";
   import { around, duration, i18n, ordinal, t, type Key } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
+  import { sameEntries } from "../lib/nextLine";
+  import { untrack } from "svelte";
+  import { holdUnder } from "../lib/roomHold";
 
   let index = $state(0);
-  let list = $derived(store.ringing);
+  // (What rings, taken at the start of the next frame: its buttons are measured for their glide
+  // then, the page already laid out, not in the middle of the write that changed it.)
+  let list = $state(untrack(() => store.ringing));
+  $effect(() => {
+    const now = store.ringing;
+    if (sameEntries(now, untrack(() => list))) return;
+    const f = requestAnimationFrame(() => (list = now));
+    return () => cancelAnimationFrame(f);
+  });
   // For screen readers: said once when a reminder starts ringing (not the card's minutes going by).
   // Emptied first, then the words a frame later: the same reminder ringing again (after
   // "Later…", a repeat) is said again too.
@@ -41,8 +52,13 @@
   // "Later…": 1 hour, this evening, tomorrow morning, next Monday, or a time you type.
   let laterOpen = $derived(!!it && store.laterFor === it.id);
   let pick = $state("");
-  let picked = $derived(pick.trim() ? parseCapture(`x ${pick}`, "task", store.now).due : null);
   let choices = $derived(laterChoices(store.now.getTime(), store.day));
+  // (Words that name a choice above, "tomorrow morning": that choice's time, never another.)
+  let picked = $derived.by(() => {
+    if (!pick.trim()) return null;
+    const named = laterPick(pick, choices);
+    return named != null ? new Date(named) : parseCapture(`x ${pick}`, "task", store.now).due;
+  });
   $effect(() => {
     // A "Later…" from a notification: show that item and its choices.
     const want = store.laterFor;
@@ -129,6 +145,45 @@
         ];
     return { tone: early ? "early" : "now", label, title: it.text, meta, buttons, deadline };
   });
+  // (The same buttons stay the same list: they are measured for their glide only when they change,
+  // never at each clock tick, a setting written, the look or the language switched (their words
+  // are read apart, by action). App audit speed M10 / words M7, fixer F.)
+  type Buttons = [RingAction, boolean][];
+  let buttonsWas: Buttons = [];
+  let buttons = $derived.by((): Buttons => {
+    const b = (view?.buttons ?? []) as [string, RingAction, boolean][];
+    const same = b.length === buttonsWas.length && b.every((x, i) => x[1] === buttonsWas[i][0] && x[2] === buttonsWas[i][1]);
+    return same ? buttonsWas : (buttonsWas = b.map(([, a, p]) => [a, p]));
+  });
+  // (A button on its way out keeps its words while it fades.)
+  let wordsWas = new Map<RingAction, string>();
+  let buttonWords = $derived.by(() => {
+    const m = new Map(wordsWas);
+    for (const [w, a] of (view?.buttons ?? []) as [string, RingAction, boolean][]) m.set(a, w);
+    return (wordsWas = m);
+  });
+
+  // The card's room opens and closes as it always did, but the board under it only slides: laid
+  // out once for the room's end and held by a transform meanwhile (lib/roomHold), never laid out
+  // again each frame (every big note was painted again: 67 ms frames at 1440, CPU 4×). Reduced
+  // motion: the room comes and goes at once, nothing to hold.
+  let letGo: (() => void) | null = null;
+  function nowCard(node: Element, p: { duration?: number }, o?: { direction?: "in" | "out" | "both" }) {
+    const c = card(node, p, o);
+    if (typeof c !== "function") return c;
+    // (Asked once the page is written. The hold comes in a frame of its own, after the one that
+    // draws the press: the card's room is all there or still nothing then, its motion starting
+    // after. Closing, two frames on: the card's own motion is given a frame to start in, and the
+    // board's one step taller is painted alone.)
+    return (way?: { direction?: "in" | "out" }) => {
+      const played = c();
+      const room = node.parentElement;
+      if (room && played.duration) letGo = holdUnder(room, played.duration, way?.direction === "out" ? 2 : 1);
+      return played;
+    };
+  }
+  const settled = () => (letGo?.(), (letGo = null));
+  $effect(() => settled);
 
   async function act(a: RingAction) {
     if (!it) return;
@@ -140,7 +195,7 @@
 {#if it && view}
   <!-- (The card's box also eases when the window's width moves its buttons under the words.) -->
   <div class="now-room" use:easeHeight>
-  <section class="now {view.tone}" aria-label={t("Ringing now")} transition:card|global={{ duration: 400 }}>
+  <section class="now {view.tone}" aria-label={t("Ringing now")} transition:nowCard|global={{ duration: 400 }} onintroend={settled} onoutroend={settled}>
     <!-- Another reminder in its place (the next one, or after an answer): the words crossfade
          and the card eases to its new height. -->
     <div class="bodies" use:easeHeight>
@@ -159,10 +214,10 @@
       </div>
     </div>
     <div class="acts">
-      {#each view.buttons as [label, action, primary] (action)}
+      {#each buttons as [action, primary] (action)}
         <button class:primary animate:glideTo in:fadeQuick={{ delay: 100, duration: 200 }} out:fadeQuick={{ duration: 140 }} onclick={() => act(action)}>
           {#if primary && action === "done"}<Icon name="check" size={14} stroke={3} />{/if}
-          {label}
+          {buttonWords.get(action)}
         </button>
       {/each}
       {#if view.tone !== "check"}
@@ -191,7 +246,7 @@
           <input
             id="later-pick"
             bind:value={pick}
-            placeholder={t("Pick a time… (tomorrow 2pm, Friday 9am)")}
+            placeholder={t("Pick a time… (tomorrow 2pm)")}
             autocomplete="off"
             onkeydown={(e) => {
               if (e.key === "Enter" && picked && !composing(e)) later(picked.getTime());

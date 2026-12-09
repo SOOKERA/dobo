@@ -3,10 +3,12 @@
 <script lang="ts">
   // The short message at the bottom: "Deleted · Undo", "Undone · Redo", "Saved as a picture",
   // "Archived · Undo · See archive".
+  import { untrack } from "svelte";
   import { words } from "../lib/i18n.svelte";
   import { store } from "../lib/store.svelte";
   import { reduced, rise } from "../lib/motion";
   import { toastRoom } from "../lib/toastroom.svelte";
+  import { keyboardLost, PASS_ON_MS, reaching } from "../lib/toastReach";
 
   // A toast replacing another: the old words step aside and fade first, the new ones arrive just
   // after (never both strong at once).
@@ -27,6 +29,57 @@
     const f = requestAnimationFrame(() => (said = words(toast.text)));
     return () => cancelAnimationFrame(f);
   });
+  // Held (the pointer on it, or the keyboard in it): it waits, a new one replacing it too, and
+  // goes a little after it is let go (store `holdToast` / `releaseToast`).
+  let pointerIn = false;
+  let focusIn = false;
+  const held = () => pointerIn || focusIn;
+  const hold = (pointer: boolean | null, focus: boolean | null) => {
+    const was = held();
+    if (pointer != null) pointerIn = pointer;
+    if (focus != null) focusIn = focus;
+    if (held() && !was) store.holdToast();
+    else if (!held() && was) store.releaseToast();
+  };
+  $effect(() => {
+    // (Gone, by its button or its time: nothing holds it any more.)
+    if (store.toast?.id == null) pointerIn = focusIn = false;
+    else if (held()) store.holdToast();
+  });
+
+  // A button pressed from the keyboard (Undo, Show): the keyboard is never left on nothing as the
+  // toast goes. The next toast's first button takes it (Redo, where Undo was); with none within
+  // PASS_ON_MS, it goes back where it was before it came to the toast. Wherever the button's own
+  // action put it (a note shown, the Archive), it stays.
+  let cameFrom: HTMLElement | null = null;
+  let passOn: { back: HTMLElement | null; timer: ReturnType<typeof setTimeout> } | null = null;
+  function pressed(byKey: boolean) {
+    if (passOn) clearTimeout(passOn.timer);
+    passOn = null;
+    if (!byKey) return;
+    passOn = { back: cameFrom, timer: setTimeout(giveBack, PASS_ON_MS) };
+  }
+  /** No button to take it (no toast, or one without any: "Nothing to undo"): back where it was. */
+  function giveBack() {
+    if (!passOn) return;
+    const { back, timer } = passOn;
+    clearTimeout(timer);
+    passOn = null;
+    if (back?.isConnected && keyboardLost(document.activeElement, document.body)) back.focus();
+  }
+  $effect(() => {
+    const toast = store.toast;
+    if (toast && !toast.action && !toast.more) untrack(giveBack);
+  });
+  /** On a new toast's first button: takes the keyboard passed on. */
+  function takeKeyboard(node: HTMLElement, first: boolean) {
+    if (!first || !passOn) return;
+    clearTimeout(passOn.timer);
+    passOn = null;
+    if (keyboardLost(document.activeElement, document.body)) node.focus();
+  }
+  $effect(() => () => passOn && clearTimeout(passOn.timer));
+
   function swapOut(_n: Element) {
     if (reduced()) return { duration: 80, css: (t: number) => `position:absolute;opacity:${t}` };
     return { duration: 120, css: (t: number) => `position:absolute;opacity:${t};transform:translateY(${(-(1 - t) * 6).toFixed(2)}px)` };
@@ -39,7 +92,24 @@
 {#if store.toast}
   <!-- The holder leaves the way the toast came (down and out); a new toast replacing one only
        swaps what's inside. -->
-  <div class="holder" class:lifted={toastRoom.lift > 0} style:--lift="{toastRoom.lift}px" data-lang-fade data-modal-also out:rise|global={{ y: 8, scale: 1, duration: 280 }}>
+  <!-- svelte-ignore a11y_no_static_element_interactions (only keeps it while it is being reached for) -->
+  <div
+    class="holder"
+    class:lifted={toastRoom.lift > 0}
+    style:--lift="{toastRoom.lift}px"
+    data-lang-fade
+    data-modal-also
+    data-toast
+    onpointermove={(e) => !pointerIn && reaching(e) && hold(true, null)}
+    onpointerleave={() => hold(false, null)}
+    onfocusin={(e) => {
+      const from = e.relatedTarget as HTMLElement | null;
+      if (!from || !(e.currentTarget as HTMLElement).contains(from)) cameFrom = from;
+      hold(null, true);
+    }}
+    onfocusout={(e) => hold(null, !!(e.relatedTarget && (e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)))}
+    out:rise|global={{ y: 8, scale: 1, duration: 280 }}
+  >
   {#key store.toast.id}
     <div class="toast" class:replacing class:two={!!store.toast.action && !!store.toast.more} out:swapOut>
       <span class="text">{words(store.toast.text)}</span>
@@ -49,10 +119,12 @@
             {#if a}
               <button
                 class:more={i === 1}
-                onclick={() => {
+                use:takeKeyboard={i === 0 || !store.toast.action}
+                onclick={(e) => {
                   // (Taken first: once the toast is gone, `a` reads nothing.)
                   const run = a.run;
                   store.toast = null;
+                  pressed(e.detail === 0);
                   run();
                 }}>{words(a.label)}</button
               >

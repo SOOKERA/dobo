@@ -20,6 +20,7 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 | @ et un nom | Envoyer la ligne vers un tableau, quand l’espace a des tableaux (↑ / ↓ pour choisir, Espace complète) |
 | Ctrl+F · / | Rechercher (Ctrl+F est modifiable ; dans les Paramètres, il cherche parmi les réglages ; / ne fait rien dans Trier, les Archives, la visionneuse et Nouvelle note, que Ctrl+F ferme d’abord) |
 | Ctrl+Maj+B | L’arbre des tableaux et dossiers (une seconde fois : le fermer) |
+| Ctrl+Maj+A | Le calendrier (une seconde fois : le fermer) |
 | Ctrl+Maj+S | Style (une seconde fois : le fermer) |
 | Ctrl+Maj+P · Ctrl+, | Paramètres (une seconde fois : les fermer) |
 | F1 | Le menu ? : la visite, les touches, les Archives, les nouveautés, l’aide (une seconde fois : Paramètres › Aide) |
@@ -33,7 +34,7 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 
 | Touches | Effet |
 |---|---|
-| Bas (dans la ligne de saisie vide) | Passer sur le tableau |
+| Bas (dans la ligne de saisie vide) | Passer sur le tableau (quand le calendrier est ouvert : y entrer, sur le jour choisi) |
 | Haut / Bas | Passer d’une ligne à l’autre (le bandeau « À trier » est une étape aussi) ; après la dernière ligne d’une note, la note juste en dessous |
 | Gauche / Droite | Aller à la note de la colonne voisine, à hauteur de la ligne |
 | Entrée (sur le bandeau « À trier ») | L’ouvrir ou le replier |
@@ -64,7 +65,7 @@ Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note o
 
 | Touches | Effet |
 |---|---|
-| Haut / Bas · Début / Fin | Se déplacer dans l’arbre |
+| Haut / Bas · Début / Fin | Se déplacer dans l’arbre (Haut ou Début sur la première ligne : remonter sur **Calendrier**) |
 | Droite / Gauche | Déplier ou replier un dossier, ou aller à sa première ligne / revenir à son dossier |
 | Entrée · Espace | Ouvrir le tableau ou le dossier |
 | F2 | Le renommer |
@@ -75,6 +76,25 @@ Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note o
 
 Voir [Tableaux et dossiers](boards-and-folders.md).
 
+## Le calendrier
+
+| Touches | Effet |
+|---|---|
+| Gauche / Droite | Un jour avant ou après (depuis la ligne ou le jour où vous êtes) |
+| Pg préc / Pg suiv | Une semaine avant ou après (dans le Mois : un mois) |
+| T | Revenir à aujourd’hui |
+| 1 · 2 · 3 | Agenda · Semaine · Mois (le clavier suit, sur le jour choisi) |
+| Haut / Bas | Passer d’une ligne à l’autre (du bandeau vers les lignes du jour choisi, et retour ; dans les sept colonnes de la Semaine, sans quitter le jour) |
+| Espace | Cocher la tâche |
+| Entrée | Changer ses mots |
+| Suppr | Supprimer la ligne (**Ctrl+Z** la fait revenir) |
+| Maj+F10 · touche Menu | Son menu, avec **Afficher sur son tableau** en premier |
+| Tab (sur une ligne en retard) | Ses **Aujourd’hui**, **Demain** et **Autre jour…** |
+| Flèches · Début / Fin · Maj+Pg préc / Pg suiv · Entrée | Dans les jours du Mois : un jour ou une semaine, le premier ou le dernier jour de la semaine, une année ; dans la grille, Entrée ouvre le jour dans l’Agenda |
+| Échap · Retour arrière · Alt+Gauche · bouton Précédent | Revenir au tableau (depuis un jour ouvert à partir du Mois : revenir au Mois) |
+
+Les flèches et les touches d’une ligne marchent quand le clavier est dans le calendrier ; Pg préc / Pg suiv, T et 1 · 2 · 3 marchent tant que vous n’écrivez pas. Voir [Calendrier](calendar.md).
+
 ## Ailleurs
 
 | Touches | Effet |
@@ -84,6 +104,7 @@ Voir [Tableaux et dossiers](boards-and-folders.md).
 | Gauche / Droite (Maj), Début / Fin, Entrée, Échap | Choisir sur les heures du jour : 15 minutes (une heure) plus tôt ou plus tard, première / dernière heure, fixer, fermer |
 | Haut / Bas, Pg préc / Pg suiv, Début / Fin, chiffres, Gauche / Droite, A / P, Entrée | Une heure dans les Paramètres (Ma journée, heures de travail, rappel de tri, mode sombre selon l’heure) : une de plus ou de moins, 3 heures ou 10 minutes, la première ou la dernière, la taper (« 930 » donne 09:30), entre heures, minutes et AM/PM, AM ou PM, enregistrer tout de suite (elle s’enregistre aussi quand vous vous arrêtez ou la quittez) |
 | Haut / Bas, Pg préc / Pg suiv, Début / Fin, chiffres, Gauche / Droite, Entrée | Le **Dernier jour** d’une répétition (menu de la tâche › Répéter › Fin › À une date) : un de plus ou de moins, une semaine, un trimestre ou 5 ans, le premier ou le dernier, le taper (« 19 », « 3 » pour mars, « 2027 »), entre jour, mois et année, enregistrer tout de suite (il s’enregistre aussi quand vous vous arrêtez ou le quittez) |
+| Flèches, Début / Fin, Pg préc / Pg suiv, Entrée, Échap | La carte **Quand** du calendrier (une ligne déposée sur un jour, **Autre jour…**, **+ Ajouter** sans heure) : comme le calendrier d’une tâche ci-dessous ; Entrée sur le jour choisi ou dans l’heure : **Valider** ; Échap : rien ne change |
 | Flèches, Début / Fin, Pg préc / Pg suiv, Entrée ou Espace, Échap | Le calendrier d’une tâche (menu de la tâche › son heure à côté de **Quand**) : d’un jour à l’autre (jusque dans le mois d’avant ou d’après), le lundi ou le dimanche de la semaine, le mois d’avant ou d’après (avec Maj, l’année), choisir le jour (Entrée une seconde fois, ou Entrée dans l’heure : **Valider**) ; fermer |
 | Pg préc / Pg suiv, flèches, Début / Fin, Échap | L’**Historique** d’une tâche qui se répète : le mois (ou l’année) d’avant ou d’après ; dans une année de semaines ou de mois, d’un carré à l’autre (jusque dans l’année d’avant ou d’après, aux deux bouts), le premier ou le dernier carré de sa rangée ; fermer |
 | → ou Entrée, ←, Échap | Visite rapide : suivant, retour, fermer |
@@ -113,7 +134,11 @@ Voir [Tableaux et dossiers](boards-and-folders.md).
 | Glisser une tâche sur la bande juste sous « À trier » | Y ouvrir les heures du jour ; la déposer sur l’une d’elles pour lui donner cette heure, ou rester sur Demain pour les heures de demain |
 | Glisser la barre de titre d’une note | Déplacer la note dans sa colonne |
 | Glisser une note sur un tableau de l’arbre, ou sur la première partie du chemin | La déplacer vers ce tableau (ou vers le tableau principal) |
-| Maintenir une note portée sur le bouton Tableaux | Ouvrir l’arbre, pour la déposer sur un tableau d’un seul geste |
+| Maintenir une note portée sur un bouton Tableaux | Ouvrir l’arbre, pour la déposer sur un tableau d’un seul geste |
+| Cliquer sur le mot Ensuite (sous la ligne de saisie) | Ouvrir le calendrier |
+| Cliquer sur une ligne du calendrier | Changer ses mots (clic droit : son menu, avec **Afficher sur son tableau** en premier) |
+| Cliquer sur le numéro d’un jour dans la grille du Mois, ou sur son espace libre | Ouvrir ce jour dans l’Agenda (**‹ Retour** revient au Mois) |
+| Glisser une ligne sur un jour du calendrier (depuis le calendrier ou le bandeau « À trier ») | Sa carte Quand s’ouvre là, l’heure déjà prête ; rien ne change avant Valider |
 | Glisser un tableau ou un dossier dans l’arbre | Le déplacer, ou le déposer sur un dossier pour l’y ranger |
 | Double-cliquer sur un tableau ou un dossier | Le renommer |
 | Clic droit sur un tableau ou un dossier | Son menu |

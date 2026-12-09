@@ -154,7 +154,10 @@ describe("restored from the archive", () => {
     expect(said()).toBe("“Chanel VR” is back on the board Beta Studio");
     // (Out of sight: the way to it too.)
     expect(s.store.toast?.more).toBeTruthy();
+    // (Pressed in the Archive, where Restore is: the Archive goes, the board shows. App audit fix D.)
+    store.archiveOpen = "board";
     s.store.toast?.more?.run();
+    expect(store.archiveOpen).toBeNull();
     expect(store.openPlace?.name).toBe("Beta Studio");
     store.openAt(null);
     await store.archive(note("Hub"));

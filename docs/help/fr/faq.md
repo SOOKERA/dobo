@@ -20,6 +20,9 @@ Une ligne sans **#note** va dans « À trier », le bandeau en haut du tablea
 **Une note n’est plus sur le tableau.**
 Elle est peut-être sur un autre tableau : cherchez-la (**Ctrl+F**) et appuyez sur **Entrée** pour aller sur son tableau. Le chemin de son tableau s’affiche dans les résultats. Si elle reste introuvable, regardez dans les [Archives](archive.md). Voir [Tableaux et dossiers](boards-and-folders.md).
 
+**Puis-je voir mes tâches dans un calendrier ?**
+Oui : cliquez sur le bouton **Calendrier** de l’en-tête, sur le mot **Ensuite** sous la ligne de saisie, ou faites **Ctrl+Maj+A**. Tout ce qui a une heure s’affiche jour par jour, en Agenda, en Semaine ou en Mois, et **‹ Retour** fait revenir le tableau. Voir [Calendrier](calendar.md).
+
 **Comment ajouter quelque chose à une note existante ?**
 Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez la ligne avec **#** et le nom de la note dans la ligne de saisie (et **@** et le nom de son tableau, pour une note d’un autre tableau).
 
@@ -34,6 +37,9 @@ Non. Dobo en lit une copie, et ne les récupère que si vous le demandez : au p
 
 **Comment passer en anglais (ou en français) ?**
 **Paramètres › Apparence › Langue / Language** : **Comme Windows**, **English** ou **Français**. Le changement est immédiat, sans redémarrer. Dobo comprend l’heure dans les deux langues, quelle que soit la sienne.
+
+**Comment voir « 3:00 PM » au lieu de « 15:00 » ?**
+**Paramètres › Apparence › Horloge** : **12 h (AM/PM)** ou **24 h** (le réglage de départ). Toutes les heures que Dobo affiche suivent tout de suite, les notifications aussi.
 
 **Comment activer le mode sombre ?**
 **Paramètres › Apparence** (**Clair**, **Sombre**, **Comme Windows**, **Selon l’heure**), le panneau Style, ou le bouton soleil/lune de l’en-tête.

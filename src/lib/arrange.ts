@@ -125,16 +125,29 @@ export function colsOf(b: Box, colW: number, gap: number): number[] {
  * Moves `id` to column `c` (its left column when wide), between the notes of that column whose
  * middle is above `cy` and those below. Other columns keep their order; only the notes of the
  * column it leaves and the column it joins change place.
+ *
+ * `cap`: for this decision, every note counts as at most `2 × cap` tall (its "middle" at most `cap`
+ * under its top; the room the carried note holds in its own column(s) that much shorter, the notes
+ * under it counted higher by what it is over). A tall note carried past a tall one used to need
+ * the pointer to travel half of both (4 000 px for two big notes), the next note hidden far below
+ * under the card: nothing seemed to happen. Notes up to `2 × cap` tall go by the same rule as
+ * ever. (Last fix round, board M3.) The caller's `cy` is the carried card's top plus at most `cap`.
  */
-export function moveTo(seq: Step[], pos: Map<number, Box>, id: number, c: number, cy: number, colW: number, gap: number, wide: boolean): Step[] {
+export function moveTo(seq: Step[], pos: Map<number, Box>, id: number, c: number, cy: number, colW: number, gap: number, wide: boolean, cap = Infinity): Step[] {
   const others = seq.filter((s) => s.id !== id);
   const target = wide ? [c, c + 1] : [c];
+  const me = pos.get(id);
+  const mine = me ? colsOf(me, colW, gap) : [];
+  const over = me ? Math.max(0, me.h - 2 * cap) : 0;
   let at = -1;
   others.forEach((s, i) => {
     const b = pos.get(s.id);
     if (!b) return;
-    if (!colsOf(b, colW, gap).some((k) => target.includes(k))) return;
-    if (b.y + b.h / 2 <= cy) at = i;
+    const cs = colsOf(b, colW, gap);
+    if (!cs.some((k) => target.includes(k))) return;
+    // (Under the carried note's own room: counted as if that room were only 2 × cap tall.)
+    const y = me && b.y > me.y && cs.some((k) => mine.includes(k)) ? b.y - over : b.y;
+    if (y + Math.min(b.h / 2, cap) <= cy) at = i;
   });
   // Nothing above it in that column: it goes first in that column, which means just before the
   // column's first note (or anywhere when the column is empty: other columns don't care).

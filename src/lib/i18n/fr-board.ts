@@ -14,6 +14,12 @@ export const board = {
   Redo: "Rétablir",
   "Nothing to undo": "Rien à annuler",
   "Nothing to redo": "Rien à rétablir",
+  // (An Undo or Redo of several lines where some couldn't be saved: the step is kept the other way.)
+  "Only partly undone. You can still redo all of it ({error})": "Annulation incomplète. Vous pouvez encore tout rétablir ({error})",
+  "Only partly redone. You can still undo all of it ({error})": "Rétablissement incomplet. Vous pouvez encore tout annuler ({error})",
+  // (The same, with a change made meanwhile: the step is under it in Undo. Fix audit data L2.)
+  "Only partly undone. Undo twice for the rest ({error})": "Annulation incomplète. Annulez deux fois pour le reste ({error})",
+  "Only partly redone. Undo twice to take it all back ({error})": "Rétablissement incomplet. Annulez deux fois pour tout défaire ({error})",
   "{what}: “{text}”": "{what} : « {text} »",
   "Archived “{name}”": "« {name} » archivée",
   "Deleted “{name}”": "« {name} » supprimée",
@@ -134,6 +140,11 @@ export const board = {
   "Note moved again": "Note de nouveau déplacée",
   "Board “{name}” deleted": "Tableau « {name} » supprimé",
   "Folder “{name}” deleted": "Dossier « {name} » supprimé",
+  // App audit fix D: Move to… says where a board or folder went.
+  "Board “{name}” moved to {folder}": "Tableau « {name} » déplacé dans le dossier {folder}",
+  "Folder “{name}” moved to {folder}": "Dossier « {name} » déplacé dans le dossier {folder}",
+  "Board “{name}” moved to the top level": "Tableau « {name} » déplacé au premier niveau",
+  "Folder “{name}” moved to the top level": "Dossier « {name} » déplacé au premier niveau",
   "A board or folder needs a name.": "Un tableau ou un dossier a besoin d’un nom.",
   "A name can have at most 80 characters.": "Un nom peut avoir au plus 80 caractères.",
   "A note called “{name}” stays in its space.": "Une note appelée « {name} » reste dans son espace.",
@@ -147,6 +158,7 @@ export const board = {
   // Moving around: the tree, the path over the board, a folder's cards, a reminder's banner.
   Boards: "Tableaux",
   "Boards and folders": "Tableaux et dossiers",
+  "Show the boards": "Afficher les tableaux",
   "Hide the boards": "Masquer les tableaux",
   "folder (in the tree)": "dossier",
   Board: "Tableau",
@@ -232,7 +244,8 @@ export const board = {
   "{tip}:": "{tip} :",
   "Remind me later": "Me le rappeler plus tard",
   "Pick a time": "Choisir une heure",
-  "Pick a time… (tomorrow 2pm, Friday 9am)": "Choisir une heure… (demain 14h, vendredi 9h)",
+  // (App-wide fix round, time M8: shorter, whole in the Later… list.)
+  "Pick a time… (tomorrow 2pm)": "Choisir une heure… (demain 14h)",
   "1 hour": "Dans 1 heure",
   "This evening": "Ce soir",
   "Tomorrow morning": "Demain matin",

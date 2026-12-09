@@ -8,6 +8,8 @@
   // space); a folder's chevron folds it. The keyboard: a WAI-ARIA tree (arrows, Home / End,
   // Enter), F2 renames, Alt+↑ / Alt+↓ move a row among its kind, Shift+F10 its menu. Over the
   // board (no room to push it), a pick, a click away or Esc closes it.
+  // Above the boards, the Calendar: a row of its own that opens it (lit while it is open; a board
+  // picked then closes it and opens that board).
   // Making and tidying (lib/placeUi, lib/placeEdit): "New board" and "New folder" at its foot, a
   // new one's name typed in its row; a double-click renames; a right-click gives a row's menu;
   // rows are dragged to reorder them or put them in a folder (a thin line where it lands, the rows
@@ -15,6 +17,7 @@
   import { tick, untrack } from "svelte";
   import Icon from "../Icon.svelte";
   import NameField from "./NameField.svelte";
+  import { openCalendar as openIt } from "../../lib/calendarUi.svelte";
   import LookSwatch from "../style/LookSwatch.svelte";
   import { look } from "../../lib/look.svelte";
   import { store } from "../../lib/store.svelte";
@@ -23,19 +26,25 @@
   import { pushLayer } from "../../lib/layers";
   import { mainBoardName } from "../../lib/places";
   import { deleteAsk, depthIn, draftIndex, newPlaceParent, nudge, treeDrop, type TreeDrop } from "../../lib/placeEdit";
-  import { foldersAbove, mainKey, placeKey, treeKey, treeRows, type TreeRow } from "../../lib/placeNav";
+  import { foldersAbove, mainKey, placeKey, treeHeadDrop, treeKey, treeRows, upToCalendar, type TreeRow } from "../../lib/placeNav";
+  import { heldBy } from "../../lib/looks";
+  import { holdHand } from "../../lib/dragHand";
   import { isMenuKey, openedByKey } from "../../lib/rightclick.svelte";
   import { reduced, GLIDE, fold as foldIn, fadeQuick } from "../../lib/motion";
   import { t } from "../../lib/i18n.svelte";
   import type { Space } from "../../lib/types";
 
   let { over = false }: { over?: boolean } = $props();
+  // The head level with the board's top row: the path bar's Back, or on a main board the Inbox
+  // strip's head (placeNav `treeHead`).
+  let drop = $derived(treeHeadDrop(!!store.openPlace || store.calendar.open, heldBy(look.showActive) !== "none", store.zoom));
   const uid = $props.id();
 
   let spaces = $derived<Space[]>(store.view === "all" ? ["work", "personal"] : [store.view]);
   let rows = $derived(treeRows(store.places, spaces, tree.folded, store.shown));
-  /** The rows of what is open (in All at its top, both main boards). */
+  /** The rows of what is open (in All at its top, both main boards; none while the Calendar is). */
   let openKeys = $derived.by(() => {
+    if (store.calendar.open) return [];
     const id = store.openPlace?.id ?? null;
     if (id != null) return [placeKey(id)];
     return spaces.map(mainKey);
@@ -99,14 +108,17 @@
     active = key;
     void tick().then(() => rowEl(key)?.focus({ preventScroll: false }));
   }
-  // Opened by Ctrl+Shift+B: the keyboard comes into the tree, on what is open (once, as it shows).
+  // Opened by Ctrl+Shift+B: the keyboard comes into the tree, on what is open (once, as it shows):
+  // the Calendar's row while the Calendar shows.
   let keysDone = 0;
   $effect(() => {
     const at = tree.keysAt;
     if (!at || at === keysDone || performance.now() - at > 1500) return;
     keysDone = at;
-    // (A frame for it to be in place.)
-    requestAnimationFrame(() => focusRow(untrack(() => tabKey)));
+    // (Two frames: one for it to be in place, and the push's first frame laid out by the page
+    // itself; the focus then reads a page already laid out, not the whole board pushed at once.
+    // Smooth round S11.)
+    requestAnimationFrame(() => requestAnimationFrame(() => (store.calendar.open && calEl ? calEl.focus() : focusRow(untrack(() => tabKey)))));
   });
   // A row deleted while the keyboard was on it or on its menu (the Delete key, its menu's
   // Delete): the keyboard goes to the row open now, else the one above it (never left on nothing).
@@ -164,6 +176,11 @@
       }
     }
     active = r.key;
+    if (over) tree.close();
+  }
+  let calEl = $state<HTMLElement>();
+  function openCalendar(e: MouseEvent) {
+    openIt(e);
     if (over) tree.close();
   }
   function fold(r: TreeRow, open: boolean) {
@@ -229,6 +246,13 @@
       (document.activeElement as HTMLElement | null)?.blur();
       return;
     }
+    // (↑ or Home on the first row: up to the Calendar's row, above the tree, as ↓ comes down from it.)
+    if (!e.shiftKey && upToCalendar(at, e.key) && calEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      calEl.focus();
+      return;
+    }
     const a = treeKey(rows, at < 0 ? 0 : at, e.key);
     if (!a) return;
     e.preventDefault();
@@ -273,8 +297,9 @@
   $effect.pre(() => {
     void openKeys;
     untrack(() => {
-      const el = listEl?.querySelector<HTMLElement>(".row.open .hl");
-      was = el && openKeys.length === 1 ? el.getBoundingClientRect() : null;
+      // (From the Calendar's row too, and into it.)
+      const el = calEl?.querySelector<HTMLElement>(".hl") ?? listEl?.querySelector<HTMLElement>(".row.open .hl");
+      was = el && (openKeys.length === 1 || store.calendar.open) ? el.getBoundingClientRect() : null;
     });
   });
   $effect(() => {
@@ -285,8 +310,9 @@
       const same = wasSpaces === now;
       was = null;
       wasSpaces = now;
-      if (!from || !same || keys.length !== 1 || reduced()) return;
-      const el = rowEl(keys[0])?.querySelector<HTMLElement>(".hl");
+      const cal = store.calendar.open;
+      if (!from || !same || (keys.length !== 1 && !cal) || reduced()) return;
+      const el = cal ? calEl?.querySelector<HTMLElement>(".hl") : rowEl(keys[0])?.querySelector<HTMLElement>(".hl");
       const to = el?.getBoundingClientRect();
       if (!el || !to || !to.height) return;
       const dy = from.top - to.top;
@@ -361,6 +387,9 @@
     let springKey: string | null = null;
     let springTimer: ReturnType<typeof setTimeout> | null = null;
     let scroll: ReturnType<typeof setInterval> | null = null;
+    // (The hand on a layer of its own, not on <body>: the whole page isn't restyled. App audit
+    // speed M1.)
+    let letHand: (() => void) | null = null;
     const ghost = (x: number, y: number) => {
       placeUi.chip = { kind: p.kind, label: p.name, x, y, tilt: -1.5 };
     };
@@ -385,7 +414,7 @@
         placeUi.draft = null;
         // (Used now: a tree opened only for that field stays open.)
         tree.forField = false;
-        document.body.style.cursor = "grabbing";
+        letHand = holdHand();
         scroll = setInterval(() => {
           if (!listEl) return;
           const b = listEl.getBoundingClientRect();
@@ -408,7 +437,8 @@
       window.removeEventListener("keydown", key, true);
       if (springTimer) clearTimeout(springTimer);
       if (scroll) clearInterval(scroll);
-      document.body.style.cursor = "";
+      letHand?.();
+      letHand = null;
       if (started) store.carrying = false;
     };
     const end = () => {
@@ -528,14 +558,35 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Tab stays inside, over the board) -->
-<aside class="tree" class:over aria-label={t("Boards and folders")} data-tree onkeydown={trap} onpointerdown={() => (tree.keyed = false)}>
+<aside class="tree" class:over id="boards-tree" aria-label={t("Boards and folders")} data-tree onkeydown={trap} onpointerdown={() => (tree.keyed = false)}>
   <!-- What a board's chip says (the rows with one are described by it). -->
   <span class="visually-hidden" id="{uid}-own">{t("Its own look")}</span>
-  <div class="head">
+  <div class="head" style:--drop="{drop}px">
     <span class="title">{t("Boards")}</span>
     <button class="close" aria-label={t("Hide the boards")} data-tip={t("Hide the boards")} data-tip-keys={over ? "Esc|Ctrl+Shift+B" : "Ctrl+Shift+B"} onclick={() => tree.close()}><Icon name="hide-left" size={16} stroke={2} /></button>
   </div>
-  <div class="list" bind:this={listEl} onkeydown={onKey} oncontextmenu={emptyMenu} role="presentation">
+  <div class="cal">
+    <button
+      class="row cal-row"
+      class:open={store.calendar.open}
+      bind:this={calEl}
+      aria-current={store.calendar.open ? "page" : undefined}
+      onclick={openCalendar}
+      onkeydown={(e) => {
+        if (e.key !== "ArrowDown" || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        e.preventDefault();
+        focusRow(tabKey);
+      }}
+    >
+      {#if store.calendar.open}<span class="hl" aria-hidden="true"></span>{/if}
+      <span class="chev" aria-hidden="true"></span>
+      <span class="ico"><Icon name="calendar" size={16} stroke={1.6} /></span>
+      <span class="name">{t("Calendar")}</span>
+    </button>
+  </div>
+  <!-- (Cut at its foot, and its foot kept at the panel's, while the board is held under the Now
+       card's room opening or closing: lib/roomHold.) -->
+  <div class="list" bind:this={listEl} onkeydown={onKey} oncontextmenu={emptyMenu} role="presentation" data-held-clip>
     <!-- (In All, each space's main board heads its own group: Work's, then a gap, Personal's.) -->
     <div class="rows" role="tree" aria-label={t("Boards and folders")} bind:this={rowsEl} class:dragging={!!drag}>
       {#each shown as s, i (s.key)}
@@ -653,7 +704,7 @@
     </div>
   </div>
   <!-- Making: in the folder open (on a board, its folder; else the top level). -->
-  <div class="foot">
+  <div class="foot" data-held-foot>
     <button class="make" onclick={() => placeUi.startNew("board")}><span class="ico"><Icon name="plus" size={15} stroke={1.9} /></span><span>{t("New board")}</span></button>
     <button class="make" onclick={() => placeUi.startNew("folder")}><span class="ico"><Icon name="plus" size={15} stroke={1.9} /></span><span>{t("New folder")}</span></button>
   </div>
@@ -687,14 +738,25 @@
       12px 0 32px rgba(0, 0, 0, 0.45);
   }
   /* On the app's 24 px column; its middle level with the Back and path beside it (the board's
-     20 px top, then 34 px); the close button over the counts. */
+     20 px top, then 34 px), or on a main board with the Inbox strip's head, a little lower
+     (`--drop`: placeNav `treeHeadDrop`; it glides there with the board's own change, the rows
+     with it); the close button over the counts. */
   .head {
     flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 54px;
-    padding: var(--s5) 18px 0 var(--s6);
+    box-sizing: border-box;
+    height: calc(54px + var(--drop, 0px));
+    padding: calc(var(--s5) + var(--drop, 0px)) 18px 0 var(--s6);
+    transition:
+      height 0.3s var(--ease-glide),
+      padding 0.3s var(--ease-glide);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .head {
+      transition: none;
+    }
   }
   .title {
     font-size: var(--t-xs);
@@ -718,6 +780,24 @@
   .close:hover {
     background: var(--hover);
     color: var(--ink);
+  }
+  /* The Calendar's row, above the boards (apart from them by a hairline), in line with them (the
+     list's padding and its scroll bar's room). */
+  .cal {
+    flex: none;
+    margin: 0 var(--s2) var(--s1);
+    padding: var(--s1) 10px var(--s2) 0;
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+  .cal-row {
+    /* (Level 0, as a space's main board.) */
+    --d: 0;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: var(--t-md);
+    text-align: left;
   }
   .list {
     flex: 1;

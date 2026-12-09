@@ -95,24 +95,45 @@ export function untouched(sc: HTMLElement | null): () => boolean {
 
 /** A menu or a card opened on one of the last lines reaches past the end of the notes, and the
  * board can only scroll as far as its own border box (never its clear room under it): while it is
- * open, the notes get that much more room at their foot (App.svelte, `[data-room-under]`), so it
- * comes into view clear of the board's edge, as anywhere else. `by`: how far the board is to
- * scroll for it. */
-export function roomUnder(sc: HTMLElement, node: HTMLElement, by: number) {
+ * open, the notes get that much more room at their foot, so it comes into view clear of the
+ * board's edge, as anywhere else. `by`: how far the board is to scroll for it. Returns what lets
+ * that room go (the popover gone): the last one open lets it go, and the notes' foot glides back
+ * (App.svelte, `.scroll > .zoom`).
+ * (Put straight on the notes' box, inline: a custom property on the scroller, or a `:has()` rule
+ * looking for the popover, restyled the whole board on its first opening. App audit speed H3.) */
+export function roomUnder(sc: HTMLElement, node: HTMLElement, by: number): () => void {
   const notes = sc.querySelector<HTMLElement>(":scope > .zoom");
-  if (!notes) return;
+  if (!notes) return () => {};
   // (The room there now: none, or what an open one already has, kept: never less while one is
   // open, or the board would jump back up under it.)
-  const had = !!sc.querySelector("[data-room-under]");
-  const cur = had ? parseFloat(sc.style.getPropertyValue("--room-under")) || 0 : 0;
+  let open = rooms.get(sc);
+  const cur = open?.holders.size ? open.room : 0;
   const n = notes.getBoundingClientRect();
   const z = zoomOf(notes, n);
   const box = sc.getBoundingClientRect();
   const end = n.bottom - cur * z - box.top + sc.scrollTop + (parseFloat(getComputedStyle(sc).paddingBottom) || 0);
   const need = Math.max(cur, (sc.scrollTop + by + sc.clientHeight - end) / z);
-  sc.style.setProperty("--room-under", `${need.toFixed(1)}px`);
-  node.dataset.roomUnder = "";
+  if (!open) rooms.set(sc, (open = { room: 0, holders: new Set() }));
+  open.room = need;
+  open.holders.add(node);
+  // (At once, before the board scrolls into it: no glide on the way in.)
+  notes.style.transition = "none";
+  notes.style.paddingBottom = `calc(${NOTES_FOOT}px + ${need.toFixed(1)}px)`;
+  sc.dataset.room = "";
+  const held = open;
+  return () => {
+    if (!held.holders.delete(node) || held.holders.size) return;
+    rooms.delete(sc);
+    // (Its own foot again, App.svelte's, with its glide back.)
+    notes.style.removeProperty("transition");
+    notes.style.removeProperty("padding-bottom");
+    delete sc.dataset.room;
+  };
 }
+/** The notes' own room at their foot (App.svelte, `.scroll > .zoom`). */
+const NOTES_FOOT = 44;
+/** The room each board's scroller has under its notes now, and the popovers holding it. */
+const rooms = new WeakMap<HTMLElement, { room: number; holders: Set<HTMLElement> }>();
 
 /** While it slides in where the one before it was (the menu and its History or calendar taking
  * each other's place), a press on it is nobody's: the second click of a double-click on Back, on

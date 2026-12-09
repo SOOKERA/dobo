@@ -4,6 +4,7 @@
 // themes, watercolour mixes and colours, the dark-mode switch — and every change to them,
 // each one undoable (Ctrl+Z, or Undo on the little message).
 import { tick } from "svelte";
+import { asideHeld, setAside, type AsideTurn } from "./lookAside";
 import { store } from "./store.svelte";
 import { list, t, tMaybe } from "./i18n.svelte";
 import {
@@ -92,8 +93,9 @@ class LookState {
    * a pass of the warm-up starts again only when these change, not at every rename or move. */
   aheadKeys = $derived(ownLookKeys(this.boardLooks, store.places, store.view === "all" ? ["work", "personal"] : [store.view]).join("|") + "/" + JSON.stringify(this.boardLooks));
   /** The board whose look shows (its key): the board open, a folder's main board, the main
-   * board of the space showing; none in All with nothing open. */
-  showKey = $derived<string | null>(lookKeyOf(store.view, store.openPlace));
+   * board of the space showing; none in All with nothing open, nor while the Calendar is open
+   * (it shows on the main look, whatever board waits under it). */
+  showKey = $derived<string | null>(store.calendar.open ? null : lookKeyOf(store.view, store.openPlace));
   /** The look the board shows: the open board's own, else the main look. */
   showing = $derived<BoardLook>(lookFor(this.showKey, this.boardLooks, this.main));
   /** "This board" picked (or "Every board") for a board while the panel is open (null: as its
@@ -167,6 +169,7 @@ class LookState {
     store.backend.onEvent("reload", () => void this.retryPictures());
     this.hearDeletes();
     document.addEventListener("visibilitychange", () => !document.hidden && void this.retryPictures());
+    hearWheels();
     $effect.root(() => {
       $effect(() => applyMode(this.dark));
     });
@@ -213,8 +216,9 @@ class LookState {
     };
     // What the board or the mode looks like changes (a theme, a style, a mix, light or dark, and
     // their Undo): the old look crossfades into the new one. A change to a look that isn't on
-    // screen (another board's, the main look under a board's own) just applies.
-    const seen = this.showingChanges(changes) || ("dark_mode" in changes && (darkBySwitch(readDarkMode(changes.dark_mode), store.now) ?? this.systemDark) !== this.dark);
+    // screen (another board's, the main look under a board's own) just applies. (Light or dark:
+    // compared with the mode last asked, a quick second click on the sun / moon showing too.)
+    const seen = this.showingChanges(changes) || ("dark_mode" in changes && (darkBySwitch(readDarkMode(changes.dark_mode), store.now) ?? this.systemDark) !== this.darkAsked);
     // (Either way after a crossfade's change still on its way: the last one made stays.)
     return seen ? crossfade(run) : afterMaking(run);
   }
@@ -517,8 +521,26 @@ class LookState {
   // ---- Dark mode, note size, new notes ----
 
   setDarkMode(m: DarkMode) {
-    store.now = new Date();
-    return this.put({ dark_mode: m }, () => t("Appearance"));
+    // (By the hour, from the time it is now, not the clock's last tick. Light or dark only: the
+    // clock left as it is, so nothing that reads it (the Now card, the Calendar, every time on the
+    // board) is worked out again for a switch. App audit speed M10, fixer F.)
+    if (m.mode === "hours") store.now = new Date();
+    // (Asked once the change has been compared with what was asked before it: `apply`.)
+    const run = this.put({ dark_mode: m }, () => t("Appearance"));
+    this.askedDark = darkBySwitch(m, store.now) ?? this.systemDark;
+    const ask = ++this.darkAsks;
+    const done = () => void (ask === this.darkAsks && (this.askedDark = null));
+    void run.then(done, done);
+    return run;
+  }
+  /** Light or dark as last asked while that change is still on its way (null when none is): the
+   * mode shown changes only once its crossfade has set the page aside and kept the old frame. */
+  private askedDark: boolean | null = null;
+  private darkAsks = 0;
+  /** Dark, or dark as last asked: what the header's sun / moon flips from, so a quick second click
+   * flips back rather than asking the same again. Smoothness round, last fixes (looks L2). */
+  get darkAsked(): boolean {
+    return this.askedDark ?? this.dark;
   }
   get newNoteColour(): { palette: PaletteName; color: string } | null {
     const v = store.settings.new_note_colour as { palette?: string; color?: string } | null | undefined;
@@ -685,6 +707,29 @@ const NONE_KEPT: KeptPictures = { added: [], dropped: [] };
 
 let fading = false;
 let lastFade = -Infinity;
+
+/** A wheel after this quiet time (ms) since the one before begins a new gesture: a touchpad's
+ * momentum after a flick comes every frame or so, a hand turning a wheel again after a pause. */
+export const WHEEL_QUIET = 120;
+/** When the last wheel came, and when the gesture it belongs to began (`e.timeStamp`, the clock of
+ * `performance.now()`). */
+let lastWheel = -Infinity;
+let gestureAt = -Infinity;
+let hearing = false;
+/** Hears the wheels from the start (passive, the time only), so a crossfade knows whether a wheel
+ * is a new gesture or a flick's momentum begun before the click. Pre-release fix round, looks L2. */
+export function hearWheels() {
+  if (hearing || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  hearing = true;
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.timeStamp - lastWheel >= WHEEL_QUIET) gestureAt = e.timeStamp;
+      lastWheel = e.timeStamp;
+    },
+    { capture: true, passive: true },
+  );
+}
 /** A crossfade's change until it is made (it waits for the old frame to be kept): a change that
  * comes meanwhile waits for it, so the last one made is the one that stays. */
 let making: Promise<void> | null = null;
@@ -709,19 +754,40 @@ function hold(p: Promise<unknown>) {
  * new one, instead of a frozen frame and a jump. Not with reduced motion, not in a hidden window,
  * and not for a change that follows another at once (a colour dragged, mixes clicked through):
  * those just apply. Only ever from a change made by hand (never at start, nor while views are
- * built off the page). */
+ * built off the page). Either way the parts of the page out of sight are set aside first
+ * (lib/lookAside.ts): the change, and the crossfade's own two restyles of the whole page, restyle
+ * only what shows; they're let back in once it has played, in idle moments. */
 export async function crossfade(update: () => Promise<void>): Promise<void> {
-  const doc = typeof document === "undefined" ? null : (document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void>; updateCallbackDone: Promise<void> } });
+  const doc = typeof document === "undefined" ? null : (document as Document & { startViewTransition?: (cb: () => Promise<void>) => { finished: Promise<void>; updateCallbackDone: Promise<void>; ready?: Promise<void>; skipTransition?: () => void } });
   const now = performance.now();
   const quick = fading || now - lastFade < 450;
   if (!doc?.startViewTransition || quick || doc.visibilityState !== "visible" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     if (doc && quick) lastFade = now;
-    return afterMaking(update);
+    if (!doc || doc.visibilityState !== "visible") return afterMaking(update);
+    // The parts out of sight set aside once the change before is made, laid out and checked in a
+    // frame of their own, then the change (as a crossfade does: checked with the change, one that
+    // moves the board, a style with pins or tape, moved every part, and they were never set aside
+    // again). Let back in once it is drawn. Smoothness round, last fixes (looks M2).
+    let aside: AsideTurn | null = null;
+    const run = afterMaking(async () => {
+      aside = setAside();
+      await checked(aside);
+      await update();
+    });
+    // (A change that comes meanwhile waits for this one: the last one made stays.)
+    hold(run);
+    return run.finally(() => requestAnimationFrame(() => aside?.release()));
   }
   fading = true;
   lastFade = now;
+  // (Before the crossfade's own wheel listener: each wheel's gesture is known when it hears it.)
+  hearWheels();
   let made!: (p: Promise<void>) => void;
   hold(new Promise<void>((r) => (made = (p) => r(p))));
+  // The parts out of sight set aside, laid out (and checked) in a frame of their own; the old
+  // frame is kept in the next one.
+  const aside = setAside();
+  await checked(aside);
   let done: Promise<void> | undefined;
   const vt = doc.startViewTransition(async () => {
     done = update();
@@ -731,7 +797,24 @@ export async function crossfade(update: () => Promise<void>): Promise<void> {
     await Promise.race([done, new Promise((r) => setTimeout(r, 150))]);
     await tick();
   });
-  void vt.finished.catch(() => {}).finally(() => (fading = false));
+  // A wheel turned as it plays: the crossfade takes the page's events, so the wheels were lost
+  // until it ended (a frame later than before, after the parts are set aside). It ends at once
+  // instead, and the next wheels go to the board, as over a view fading out (the wheel goes to the
+  // board, presses stay swallowed). Breakage fix round, looks L3. Only a wheel that begins a
+  // gesture after the click, though: a touchpad's momentum, still coming from a flick made
+  // before it, lets the crossfade play (`gestureAt`). Pre-release fix round, looks L2.
+  const wheel = () => gestureAt >= now && vt.skipTransition?.();
+  const opts = { capture: true, passive: true } as const;
+  window.addEventListener("wheel", wheel, opts);
+  // (Skipped, its `ready` says so: nothing to hear.)
+  void vt.ready?.catch(() => {});
+  void vt.finished
+    .catch(() => {})
+    .finally(() => {
+      window.removeEventListener("wheel", wheel, opts);
+      fading = false;
+      aside.release();
+    });
   await vt.updateCallbackDone.catch(() => {});
   if (!done) {
     // (The page never ran it: made now.)
@@ -741,9 +824,38 @@ export async function crossfade(update: () => Promise<void>): Promise<void> {
   await done;
 }
 
-/** Dark mode on the page: the app's chrome, menus and notes switch together. */
+/** The parts set aside (`aside`) laid out and checked in a frame of their own, before the change
+ * is made; the change follows in a task after that frame. (A window hidden meanwhile draws no
+ * frame: not waited for long.) */
+function checked(aside: AsideTurn): Promise<void> {
+  return new Promise<void>((r) => {
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      gone = true;
+      try {
+        aside.check();
+      } finally {
+        setTimeout(r);
+      }
+    };
+    requestAnimationFrame(go);
+    setTimeout(go, 120);
+  });
+}
+
+/** Dark mode on the page: the app's chrome, menus and notes switch together. A switch the clock
+ * or Windows makes (no crossfade) sets the parts out of sight aside too, as a crossfade does,
+ * checked at once, before the mode changes (the board's own look has changed already: it can't
+ * wait for a frame. Smoothness round, last fixes, looks M2). */
 export function applyMode(dark: boolean) {
   const root = document.documentElement;
-  root.dataset.mode = dark ? "dark" : "light";
+  const mode = dark ? "dark" : "light";
+  if (root.dataset.mode && root.dataset.mode !== mode && !fading && !asideHeld() && document.visibilityState === "visible") {
+    const aside = setAside();
+    aside.check();
+    requestAnimationFrame(() => aside.release());
+  }
+  root.dataset.mode = mode;
   root.style.colorScheme = dark ? "dark" : "light";
 }

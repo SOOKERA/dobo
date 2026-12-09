@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { findRepeat, firstOccurrence, nextAfterDone, nextOccurrence, repeatLabel } from "./repeat";
 import { crossesMidnight, daylight, endName, hourLabelStep, inWorkHours, laterChoices, lookbackDay, lookbackSpan, rulerHours, rulerRange, spanDay, timeAt } from "./plan";
-import { History, changedKeys, withFields } from "./history";
+import { History, KeptStep, changedKeys, withFields } from "./history";
 import { findDate, parseCapture } from "./capture";
 
 const day = { start: "08:00", end: "22:00" };
@@ -240,6 +240,51 @@ describe("undo", () => {
     // Values are compared by what they hold (a rule written again unchanged is no change).
     expect(changedKeys({ r: { every: 1 }, a: undefined }, { r: { every: 1 }, a: null })).toEqual([]);
     expect(changedKeys({ r: { every: 1 } }, { r: { every: 2 } })).toEqual(["r"]);
+  });
+
+  it("a step none of whose changes can be saved is tried once more, then dropped: never stuck on top", async () => {
+    const h = new History();
+    let v = 0;
+    h.record({ label: "older", undo: () => void (v = -1), redo: () => void (v = 0) });
+    let tries = 0;
+    h.record({
+      label: "batch",
+      undo: () => {
+        tries++;
+        throw new KeptStep(new Error("gone"), false);
+      },
+      redo: () => {},
+    });
+    // The first failure keeps it (a refusal that may pass); the second in a row drops it.
+    await expect(h.undo()).rejects.toBeInstanceOf(KeptStep);
+    await expect(h.undo()).rejects.toBeInstanceOf(KeptStep);
+    expect(tries).toBe(2);
+    expect(await h.undo()).toBe("older");
+    expect(v).toBe(-1);
+    // Some of it done: kept the other way (Redo), every time.
+    h.record({
+      label: "half",
+      undo: () => {
+        throw new KeptStep(new Error("disk"), true);
+      },
+      redo: () => {},
+    });
+    await expect(h.undo()).rejects.toBeInstanceOf(KeptStep);
+    expect(h.canRedo).toBe(true);
+    expect(await h.redo()).toBe("half");
+    // (Failing once, then done: on to Redo as any step.)
+    let fail = true;
+    h.record({
+      label: "flaky",
+      undo: () => {
+        if (fail) throw new KeptStep(new Error("busy"), false);
+      },
+      redo: () => {},
+    });
+    await expect(h.undo()).rejects.toBeInstanceOf(KeptStep);
+    fail = false;
+    expect(await h.undo()).toBe("flaky");
+    expect(h.canRedo).toBe(true);
   });
 
   it("forgets everything after a restore", async () => {

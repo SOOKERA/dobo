@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
+  import { quietOut, setShield, shield } from "./lib/shield";
+  import { noteShift, topNote, type SeenNote } from "./lib/boardNote";
   import { composing } from "./lib/compose";
   import Header from "./components/Header.svelte";
   import Capture from "./components/Capture.svelte";
@@ -25,12 +27,15 @@
   import Templates from "./components/Templates.svelte";
   import RepeatHistory from "./components/RepeatHistory.svelte";
   import WhenCalendar from "./components/WhenCalendar.svelte";
+  import NoteMenu from "./components/NoteMenu.svelte";
+  import ItemMenu from "./components/ItemMenu.svelte";
   import Archive from "./components/Archive.svelte";
   import Report from "./components/Report.svelte";
   import WhatsNew from "./components/WhatsNew.svelte";
   import Peek from "./components/Peek.svelte";
   import StickyDates from "./components/StickyDates.svelte";
   import BoardBackground from "./components/style/BoardBackground.svelte";
+  import WordLabels from "./components/WordLabels.svelte";
   import StylePanel from "./components/style/StylePanel.svelte";
   import Tour from "./components/Tour.svelte";
   import TreePanel from "./components/places/TreePanel.svelte";
@@ -39,6 +44,13 @@
   import PlaceMenu from "./components/places/PlaceMenu.svelte";
   import PlacePicker from "./components/places/PlacePicker.svelte";
   import CarryChip from "./components/places/CarryChip.svelte";
+  import CalendarView from "./components/calendar/CalendarView.svelte";
+  import CalendarBar from "./components/calendar/CalendarBar.svelte";
+  // Calendar K2b-a: a line's menu, "Back to the calendar", its keys.
+  import LineMenu from "./components/calendar/LineMenu.svelte";
+  import LineEdit from "./components/calendar/LineEdit.svelte";
+  import CalendarReturn from "./components/calendar/CalendarReturn.svelte";
+  import { calendarKey, closeLineMenu, lineUi } from "./lib/calendarLines.svelte";
   import { placeUi } from "./lib/placeUi.svelte";
   import { tree, PUSH_MS, TREE_W } from "./lib/tree.svelte";
   import { scrollForPlace, slideWay, treeRows } from "./lib/placeNav";
@@ -46,11 +58,12 @@
   import { helpMenu, tour } from "./lib/tour.svelte";
   import { inMemory } from "./lib/sample";
   import { look } from "./lib/look.svelte";
+  import { pageInPlace } from "./lib/lookAside";
   import { heldBy, lookIsDark } from "./lib/looks";
   import { store, SIZES } from "./lib/store.svelte";
   import type { BoardPoint } from "./lib/newNote";
   import { blankItem, inTauri, type EventName } from "./lib/backend";
-  import { boardCovered, closeTopLayer, layerBack, layerCount, layerForward, pushLayer } from "./lib/layers";
+  import { boardCovered, closeTopLayer, layerBack, layerCount, layerForward, pageCovered, pushLayer } from "./lib/layers";
   import { copyOffer, menuTargetOf, selectedAt, type CopyOffer, type Point } from "./lib/contextmenu";
   import { askMenu, atPointer, fromKeys, noteMenuKey, rightClick, swallowed, takeMenu } from "./lib/rightclick.svelte";
   import { lineText } from "./lib/astext";
@@ -58,15 +71,20 @@
   import { once, type NavSource } from "./lib/nav";
   import { gridKey } from "./lib/gridkeys";
   import { boardKey, focusWords, isStrip, liveLine, liveNote, undoKey } from "./lib/keys";
+  import { calendarUi, leaveCalendar, shutCalendar } from "./lib/calendarUi.svelte";
   import { latinKey, sizeKey } from "./lib/keyboard";
   import { HOURS_LIFT, itemDrag, type Back, type Landing } from "./lib/itemdrag.svelte";
+  import { dropWords } from "./lib/dayDrop";
   import { viewer } from "./lib/viewer.svelte";
   import { fileDrop, onFileDrop } from "./lib/filedrop.svelte";
   import { warmStyle } from "./lib/warm";
   import { rehearse } from "./lib/rehearse";
+  import { calmMoment } from "./lib/calm";
   import { installWindowDrag } from "./lib/windrag";
-  import { arrive, card, drawer, fadeQuick, placeIn, placeOut, pop, pushRoom, veil, GLIDE } from "./lib/motion";
-  import { i18n, keysText, t, type Key } from "./lib/i18n.svelte";
+  import { holdAnchor, holdBy, letGo, placeOnOpening } from "./lib/boardHold";
+  import { boardReturn } from "./lib/boardReturn.svelte";
+  import { arrive, card, drawer, fadeQuick, movesItself, placeIn, placeOut, pop, pushRoom, veil, GLIDE } from "./lib/motion";
+  import { beforeNewWords, i18n, keysText, languageAtRest, t, type Key } from "./lib/i18n.svelte";
   import { tick, untrack } from "svelte";
 
   /** A word from the recovery screen on what it did ("Your notes are back."), or none. */
@@ -86,11 +104,17 @@
     const done = setTimeout(() => (sliding = false), 600);
     return () => clearTimeout(done);
   });
+  // A change of look sets the parts out of sight aside only once the panel shows (on its way in,
+  // its slide keeps them: lib/lookAside.ts). Breakage fix round, looks H1.
+  $effect(() => pageInPlace(shown));
   let settingsOpen = $state(false);
   /** A section Settings opens on (Help or Keyboard, from the "?" menu or F1). */
   let settingsAt = $state<{ key: Key; n: number } | null>(null);
   let searchOpen = $state(false);
   let tidyOpen = $state(false);
+  // (Tidy opened by itself, from a notification: the Style panel stays beside it. Break fix,
+  // covers L2.)
+  let tidyByItself = $state(false);
   let onboarding = $state(false);
   let termsOpen = $state(false);
   /** Report a problem, and where it was opened from (its Back goes there). */
@@ -115,6 +139,8 @@
   // notes, under it), and whether the notes are scrolled (their fade under it shows only then,
   // and a moment after, while it goes).
   let boardCol = $state<HTMLElement>();
+  /** The board's height: an Inbox open over the Calendar takes no more than its share of it. */
+  let boardH = $state(0);
   let topEl = $state<HTMLElement>();
   let pinTop = $state(true);
   let scrolled = $state(false);
@@ -129,56 +155,20 @@
   let hoverNote: number | null = null;
 
   let floating = $derived(store.win.mode === "floating");
-  // A view over the whole board (or the first-run window, the terms): what is under it is inert,
-  // so Tab, typing and clicks never reach it. Under a veiled dialog (Search, a new note) the top
-  // bar stays as it is, for the window to be moved by (its Tab stays in the dialog).
+  // A view over the whole board (or the first-run window, the terms): what is under it is out of
+  // reach, so Tab, typing and clicks never reach it. Under a veiled dialog (Search, a new note) the
+  // top bar stays as it is, for the window to be moved by (its Tab stays in the dialog).
   let fullCover = $derived(settingsOpen || tidyOpen || viewer.open || !!store.archiveOpen || !!reportOpen || !!whatsNew || onboarding || termsOpen);
   let covered = $derived(fullCover || searchOpen || store.templatesOpen);
-  // (Made inert once the view has arrived: going inert restyles the whole board, about 150 ms on a
-  // big board at a slow CPU, which would stall the view's opening. Meanwhile the view keeps the
-  // keyboard itself (modal.ts) and covers the board. On close it stops at once.)
-  let shellEl = $state<HTMLElement>();
-  let coverSettled = $state(false);
-  const arriving = new Set<Element>();
-  function settleCover() {
-    for (const el of arriving) if (!el.isConnected) arriving.delete(el);
-    if (covered && !arriving.size) coverSettled = true;
-  }
-  $effect(() => {
-    const shell = shellEl;
-    if (!shell) return;
-    // The views' own arrivals: they are the shell's children (a card or a row arriving inside
-    // one doesn't count).
-    const track = (e: Event) => {
-      const el = e.target as Element;
-      if (el.parentElement !== shell) return;
-      if (e.type === "introstart") arriving.add(el);
-      else {
-        arriving.delete(el);
-        settleCover();
-      }
-    };
-    const types = ["introstart", "introend", "outrostart"];
-    for (const ty of types) shell.addEventListener(ty, track, true);
-    return () => types.forEach((ty) => shell.removeEventListener(ty, track, true));
-  });
-  $effect(() => {
-    if (!covered) {
-      coverSettled = false;
-      return;
-    }
-    // (A frame for the arrival to start; then once it ends, or at once without one. Never later
-    // than the longest arrival, whatever happens to it.)
-    const frame = requestAnimationFrame(settleCover);
-    const latest = setTimeout(() => (coverSettled = true), 900);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(latest);
-    };
-  });
-  let boardInert = $derived(covered && coverSettled);
-  let chromeInert = $derived(fullCover && coverSettled);
+  // (Shielded, not made inert: `inert` restyled the whole board as it came and as it went, 150–230
+  // ms on a big board at a slow CPU, twice per view. The shield (lib/shield.ts) restyles nothing,
+  // so it comes and goes at once, with the cover: hidden from screen readers, presses swallowed,
+  // focus landing under it sent back to the view on top; Tab stays in the view (modal.ts).
+  // Smooth round S1; it replaces the settle wait of app audit speed H2.)
   let left = $derived(store.win.side === "left");
+  /** The board's own look (its cards' shadow): a texture, or a dark board (`.looks`). */
+  let textured = $derived(!["plain", "paper", "dotted"].includes(look.shown.bg));
+  let darkBoard = $derived(lookIsDark(look.shown));
 
   function appear() {
     if (hideTimer) clearTimeout(hideTimer);
@@ -230,7 +220,7 @@
     const t = setTimeout(
       () =>
         void rehearse([
-          [Settings, { onClose: none }],
+          [Settings, { onClose: none, whole: true }],
           [StylePanel, { onClose: none }],
           [Tidy, { onClose: none }],
           [Search, { onClose: none }],
@@ -250,9 +240,22 @@
           // (…and a weekly and a monthly one's: a year of weeks, a year of months.)
           [RepeatHistory, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now(), repeat: { freq: "week", interval: 2, days: [1, 4], ends: { kind: "never" } } }), onBack: none, onClose: none }],
           [RepeatHistory, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now(), repeat: { freq: "month", interval: 1, monthday: 1, ends: { kind: "never" } } }), onBack: none, onClose: none }],
+          // (A note's menu and a line's, for a note and a line that are nowhere: their first opening
+          // as quick as the next. App audit speed H3 / board L7, fixer C.)
+          [NoteMenu, { note: { id: -1, title: "", space: "work", palette: "soft", color: "", sort: 0, archived: false, created_at: 0, wide: false, folded: false, paper: "plain" }, onClose: none, at: { x: -9999, y: -9999 } }],
+          [ItemMenu, { item: blankItem({ id: -1, note_id: -1 }), onClose: none, onAddStep: none, onCalendar: none, onHistory: none }],
           // (A task's When calendar, for a line that is nowhere: only built.)
           [WhenCalendar, { item: blankItem({ id: -1, note_id: -1, due_at: Date.now() }), onBack: none, onClose: none }],
-        ]),
+          // (The Calendar and its bar, on the store's lines as they are: only built.)
+          [CalendarBar, {}],
+          [CalendarView, {}],
+          // (…a line of it edited in place, for a line that is nowhere: its first click quick too.)
+          [LineEdit, { item: blankItem({ id: -1, note_id: -1 }), onDone: none }],
+        ])
+          // (Then the Calendar is made for real, out of sight, in a calm moment of its own: its
+          // first opening only shows it, as every one after.)
+          .then(() => calmMoment(undefined, 45))
+          .then(() => void (calendarMade = true)),
       1500,
     );
     return () => clearTimeout(t);
@@ -282,6 +285,7 @@
           searchOpen = false;
           reportOpen = null;
           whatsNew = null;
+          if (!tidyOpen) tidyByItself = true;
           tidyOpen = true;
         },
         "focus-item": (id) => {
@@ -313,7 +317,7 @@
         shown = false;
         store.peek = true;
       });
-      window.addEventListener("dobo-tidy", () => (tour.close(), (tidyOpen = true), (settingsOpen = false), (searchOpen = false), (reportOpen = null), (whatsNew = null)));
+      window.addEventListener("dobo-tidy", () => (tour.close(), (tidyByItself = false), (tidyOpen = true), (settingsOpen = false), (searchOpen = false), (reportOpen = null), (whatsNew = null)));
       // The window closed or minimised (its × hides it without the slide-out): the tour ends too.
       document.addEventListener("visibilitychange", () => document.hidden && tour.close());
       window.addEventListener("dobo-tour", startTour);
@@ -557,12 +561,23 @@
     return false;
   }
 
+  // ---- The Calendar (components/calendar) ----
+  // Open, it is the topmost thing to close: Esc, Back (Backspace, Alt+Left, the mouse's back
+  // button) take you back to the board as it was. (Settings, Search, Tidy, the Archive open over
+  // it, and their Back comes back to it.)
+  $effect(() => {
+    if (!store.calendar.open) return;
+    return pushLayer(leaveCalendar, { back: leaveCalendar }, { place: true });
+  });
+
   // ---- Help and the quick tour ----
   /** Closes whatever is open, then the tour starts (once what closed has mostly gone). */
   function startTour() {
     if (onboarding || tour.open) return;
-    const any = settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || store.lookbackOpen || !!boardMenuAt || !!store.archiveOpen || !!reportOpen || !!whatsNew;
+    const any = settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || store.lookbackOpen || !!boardMenuAt || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.calendar.open;
     settingsOpen = searchOpen = tidyOpen = false;
+    // (The tour shows the board: the Calendar steps away first.)
+    store.closeCalendar();
     store.archiveOpen = null;
     reportOpen = null;
     whatsNew = null;
@@ -580,6 +595,30 @@
       if (!onboarding && !settingsOpen && !searchOpen && !tidyOpen && !look.panelOpen && !viewer.open && !store.templatesOpen && !store.archiveOpen && !reportOpen && !whatsNew) tour.start();
     }, any && !reduce.matches ? 200 : 0);
   }
+  // A view over the board closes what floats over it from outside it (the board's right-click
+  // menu, an idea's, the Copy menu, a board's or folder's menu and its picker, a Calendar line's
+  // menu): they stayed on top of the view, open and pressable. Covers fix L4.
+  $effect(() => {
+    if (!covered) return;
+    untrack(() => {
+      boardMenuAt = null;
+      ideaMenu = null;
+      copyAt = null;
+      if (placeUi.menu) placeUi.menu = null;
+      if (placeUi.picker) placeUi.picker = null;
+      if (lineUi.menu) closeLineMenu();
+    });
+  });
+  // The Style panel only under a view the user opened: one that opens by itself (Tidy from a
+  // notification, the picture viewer) leaves it open beside, as before, with the page it was on
+  // and a theme name being typed. Break fix, covers L2.
+  let askedCover = $derived(settingsOpen || searchOpen || (tidyOpen && !tidyByItself) || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.templatesOpen || onboarding || termsOpen);
+  $effect(() => {
+    if (!askedCover) return;
+    untrack(() => {
+      if (look.panelOpen) look.panelOpen = false;
+    });
+  });
   // A full view over the board: the board waits to show notes put back from the archive.
   $effect(() => {
     store.over = settingsOpen || searchOpen || tidyOpen || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.templatesOpen || viewer.open;
@@ -803,6 +842,20 @@
       store.archiveOpen = null;
     }
   }
+  /** Ctrl+Shift+A (Calendar K2b-a): the Calendar, opened (the views over the board closing) or
+   * closed again. */
+  function calendarByKey() {
+    if (onboarding || termsOpen || tour.open) return;
+    if (store.calendar.open && !store.over && !look.panelOpen) return shutCalendar();
+    closeOverBoard();
+    settingsOpen = searchOpen = false;
+    look.panelOpen = false;
+    store.archiveOpen = null;
+    if (store.calendar.open) return;
+    calendarUi.opener = null;
+    calendarUi.wantKeys = true;
+    store.openCalendar();
+  }
   /** The tree of boards and folders (not under a view over the whole board: it would open
    * unseen). From the keyboard, it takes the keyboard. */
   function toggleTree() {
@@ -819,9 +872,10 @@
     store.archiveOpen = null;
   }
 
-  /** Page Up / Page Down / Home / End move through the board (nothing open, not typing). */
+  /** Page Up / Page Down / Home / End move through the board, or the Calendar in its place
+   * (nothing open over them, not typing). */
   function scrollKey(e: KeyboardEvent): boolean {
-    if (!scroller || typing() || boardCovered() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    if (!scroller || typing() || pageCovered() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
     const h = scroller.clientHeight * 0.85;
     const behavior: ScrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     if (e.key === "PageDown") scroller.scrollBy({ top: h, behavior });
@@ -845,18 +899,19 @@
     // the board, Help itself.
     if (e.key === "F1" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
-      // (Not in the middle of carrying a line: nothing opens under the slip.)
-      if (itemDrag.item) return;
-      if (!e.repeat && !helpMenu.open && !boardCovered() && !tour.open) helpMenu.open = true;
+      // (Not in the middle of carrying a line or a note: nothing opens under it.)
+      if (itemDrag.item || store.carrying) return;
+      if (!e.repeat && !helpMenu.open && !pageCovered() && !tour.open) helpMenu.open = true;
       else if (!e.repeat) openHelp();
       return;
     }
-    // A line being carried: nothing opens or closes under the slip, nothing is undone from under
-    // it (Esc, which calls the carry off, is the carry's own).
-    if (itemDrag.item) return;
+    // A line or a note being carried: nothing opens or closes under it, nothing is undone from
+    // under it (Esc, which calls the carry off, is the carry's own). (A note's too: Ctrl+, opened
+    // Settings over it and the carry dropped under it. Covers fix L5.)
+    if (itemDrag.item || store.carrying) return;
     // (A row or grid of choices with the keyboard on it takes its arrows first: a Style grid, the
     // note colours.)
-    if (navKey(e) || gridKey(e) || scrollKey(e)) {
+    if (navKey(e) || calendarKey(e) || gridKey(e) || scrollKey(e)) {
       e.preventDefault();
       return;
     }
@@ -868,6 +923,13 @@
       e.preventDefault();
       if (latinKey(e) === "s") toggleStyle();
       else toggleSettings();
+      return;
+    }
+    // Ctrl+Shift+A: the Calendar ("agenda"; again: closed). Over a view (Settings, Search…), they
+    // close and it shows. It takes the keyboard (its day picked), as from its button by keyboard.
+    if (ctrl && e.shiftKey && latinKey(e) === "a") {
+      e.preventDefault();
+      if (!e.repeat) calendarByKey();
       return;
     }
     // Ctrl+Shift+B: the boards and folders (again: closed).
@@ -902,11 +964,18 @@
       // (Report a problem: its box has its own Undo, the board none.)
       const over = settingsOpen || searchOpen || tidyOpen || viewer.open || store.templatesOpen || !!reportOpen || !!whatsNew;
       const a = document.activeElement;
+      // (The board waiting under the Calendar has no keys: they'd act on notes out of sight.)
+      const away = !!store.archiveOpen || store.calendar.open;
       // (The place put aside while a view was open, if it hasn't come back yet.)
-      if (!over && !store.archiveOpen && keyFree()) unpark();
-      if (!over && !store.archiveOpen && (keyFree() || a?.id === "capture" ? boardKey(e) : undoKey(e))) e.preventDefault();
-      // The Archive page: only Undo / Redo (a deleted note comes back with Ctrl+Z).
-      else if (!over && store.archiveOpen && undoKey(e)) e.preventDefault();
+      if (!over && !away && keyFree()) unpark();
+      if (!over && !away && (keyFree() || a?.id === "capture" ? boardKey(e) : undoKey(e))) e.preventDefault();
+      // The Archive page and the Calendar: only Undo / Redo (a deleted note comes back with Ctrl+Z,
+      // a line ticked by mistake is open again). Down from the empty entry line goes into the
+      // Calendar, to its day picked (as it steps onto the board).
+      else if (!over && store.calendar.open && a?.id === "capture" && !(a as HTMLInputElement).value && e.key === "ArrowDown" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        calendarUi.wantKeys = true;
+      } else if (((!over && away) || viewerAlone()) && undoKey(e)) e.preventDefault();
       return;
     }
     // Esc closes the topmost thing; then it leaves the board's keyboard focus; with nothing
@@ -923,6 +992,10 @@
     if (store.win.mode === "docked" && !onboarding) hide();
   }
 
+  // The picture viewer alone over the board: Undo / Redo there too (a picture removed by mistake
+  // comes back with Ctrl+Z). App audit data M4, fixer A.
+  const viewerAlone = () => viewer.open && !settingsOpen && !searchOpen && !tidyOpen && !store.templatesOpen && !reportOpen && !whatsNew;
+
   // A pasted picture: onto the note under the mouse, else as a new line in the Inbox (or the
   // note the entry line writes into).
   async function onPaste(e: ClipboardEvent) {
@@ -930,15 +1003,16 @@
     if (!files.length || onboarding || tidyOpen) return;
     e.preventDefault();
     const capturing = document.activeElement === captureInput;
+    // (One too big, or that can't be kept, is said; a line made for none of them goes again, and
+    // the entry line keeps its words: store `pastePictures`, app audit data M3.)
     if (hoverNote != null && !inMemory(hoverNote) && !capturing) {
-      for (const f of files) await store.addPictureBlob(hoverNote, null, f);
+      await store.pastePictures(hoverNote, files, null);
       return;
     }
-    const noteId = store.target != null && !inMemory(store.target) ? store.target : await store.inboxId(store.space);
+    const noteId = store.target != null && !inMemory(store.target) ? store.target : await store.inboxId(store.space).catch(() => null);
+    if (noteId == null) return;
     const text = captureInput?.value.trim() || t("Picture");
-    const it = await store.backend.createItem({ noteId, kind: "task", text });
-    store.upsertItem(it);
-    for (const f of files) await store.addPictureBlob(noteId, it.id, f);
+    if (!(await store.pastePictures(noteId, files, text))) return;
     if (captureInput && capturing) {
       captureInput.value = "";
       captureInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -972,6 +1046,8 @@
     const keys = fromKeys(e);
     const on = menuTargetOf(t);
     if (on?.kind === "none") return none();
+    // (In the Calendar, a line opens its own menu (AgendaRow); elsewhere in it, none of the board's.)
+    if (!on && t.closest(".calendar-place")) return none();
     if (on) {
       // (Words selected under it, in the browser preview: the browser's own menu, to copy them.)
       if (!keys && selectedAt(window.getSelection(), e.clientX, e.clientY)) return none();
@@ -1179,23 +1255,24 @@
   // Moving to one from a board without (or the Style panel changing it), what is on the board
   // glides by that much instead of jumping: a transform only, never laid out again each frame.
   let held = $derived(heldBy(look.showActive) !== "none");
-  let heldTop = 0;
-  const padTop = (el: HTMLElement) => parseFloat(getComputedStyle(el).paddingTop) || 0;
   // (The room is at the board's very top: over the top that stays when there is one, and the
   // notes under it move by as much.)
   const heldBox = () => untrack(() => (pinTop ? topEl : scroller));
-  $effect.pre(() => {
-    void held;
-    const s = heldBox();
-    if (s) heldTop = padTop(s);
-  });
+  // (How much: the CSS's own room (`.held .top`, `.held .scroll`: 8 px more, none under a bar),
+  // never read from the page in the middle of the change: that read worked the board's styles
+  // and layout out at once, 50 ms on a Style pick. App audit speed M5.)
+  const HELD_ROOM = 8;
+  let heldWas: boolean | null = null;
+  let roomWas = 0;
   $effect(() => {
-    void held;
+    const h = held;
+    const room = h && !(store.openPlace || store.calendar.open) ? HELD_ROOM : 0;
+    const changed = heldWas !== null && h !== heldWas;
+    const d = roomWas - room;
+    heldWas = h;
+    roomWas = room;
     const s = heldBox();
-    if (!s) return;
-    const d = heldTop - padTop(s);
-    heldTop = padTop(s);
-    if (!d || reduce.matches) return;
+    if (!changed || !s || !d || reduce.matches) return;
     const moved = [...(s === scroller ? [] : boxesIn(untrack(() => scroller))), ...boxesIn(s)];
     for (const c of moved)
       if (c instanceof HTMLElement) c.animate([{ transform: `translateY(${d}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: GLIDE, composite: "add" });
@@ -1226,14 +1303,33 @@
   }
   /** How tall the top would be, at the top or among the notes: its room above, the path bar, the
    * Inbox (an open one with its lines). */
-  function topNeed(): number {
+  function topNeed(seen?: Map<Element, number>): number {
     const col = boardCol;
     if (!col || !topEl) return 0;
     const bar = col.querySelector<HTMLElement>(".placebar");
     const inbox = inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]");
-    const pad = parseFloat(getComputedStyle(topEl).paddingTop) || 0;
-    const barH = bar ? bar.getBoundingClientRect().height + (parseFloat(getComputedStyle(bar).marginBottom) || 0) : 0;
-    return pad + barH + (inbox?.getBoundingClientRect().height ?? 0);
+    const r = topRooms(topEl, bar);
+    // (The sizes the observer last gave, when given (`seen`): no layout read of its own. The
+    // Inbox's are at the notes' size, under their zoom.)
+    const barH = bar ? (seen?.get(bar) ?? bar.getBoundingClientRect().height) + r.barM : 0;
+    const inboxH = !inbox ? 0 : seen?.has(inbox) ? seen.get(inbox)! * store.zoom : inbox.getBoundingClientRect().height;
+    return r.pad + barH + inboxH;
+  }
+  /** The top's room above the path bar and the Inbox, and the bar's room under it: CSS constants
+   * (`.top`, `.placebar`, and their `.held` rooms), read once for each look with pins or without,
+   * with a bar or without. While the bar comes or goes (its room easing), as it is then. (App
+   * audit speed M5: read at each look, they worked the board's styles out in the middle of a
+   * note size's change, 130 ms on a big board.) */
+  const roomsSeen = new Map<string, { pad: number; barM: number }>();
+  function topRooms(top: HTMLElement, bar: HTMLElement | null): { pad: number; barM: number } {
+    const key = `${held}|${!!bar}|${!!store.openPlace || store.calendar.open}`;
+    const moving = !!bar && movesItself(bar);
+    let r = moving ? undefined : roomsSeen.get(key);
+    if (!r) {
+      r = { pad: parseFloat(getComputedStyle(top).paddingTop) || 0, barM: bar ? parseFloat(getComputedStyle(bar).marginBottom) || 0 : 0 };
+      if (!moving) roomsSeen.set(key, r);
+    }
+    return r;
   }
   // Whether the top stays: looked at again as the board's height changes and as the top's own
   // does (the Inbox opening or folding, a line added, the path bar coming or going). (As Dobo
@@ -1244,6 +1340,9 @@
     const c = boardCol;
     const host = inboxHost;
     void store.openPlace;
+    // (The Calendar keeps its bar and the Inbox at the top while it shows: its lines scroll under
+    // them.)
+    const calendar = calendarUi.shown;
     // (From the notes read: the first look is theirs.)
     if (!c || !host || !started) return;
     startedAt ||= performance.now();
@@ -1256,10 +1355,13 @@
       const runs = body.getAnimations().filter((a) => a.playState === "running");
       return runs.length ? runs : !store.inboxShown ? [] : null;
     };
+    // (The board's, the Inbox's and the bar's sizes as the observer gives them, after the layout:
+    // never read here in the middle of what writes to the page. App audit speed M5.)
+    const seen = new Map<Element, number>();
     const look = () => {
       const was = untrack(() => pinTop);
       const fresh = performance.now() - startedAt < 2000;
-      const now = keepTop(fresh ? false : was, c.getBoundingClientRect().height, topNeed());
+      const now = calendar || keepTop(fresh ? false : was, seen.get(c) ?? c.getBoundingClientRect().height, untrack(() => topNeed(seen)));
       if (now === was) return;
       // (An Inbox folding, or opening, comes back to the top once it has, where it is: never in
       // the middle of it. Then it is looked at again, its lines gone or all in.)
@@ -1273,14 +1375,19 @@
       }
       flip(now);
     };
-    const sizes = new ResizeObserver(look);
+    const sizes = new ResizeObserver((es) => {
+      for (const e of es) seen.set(e.target, e.borderBoxSize?.[0]?.blockSize ?? (e.target as HTMLElement).offsetHeight);
+      look();
+    });
     sizes.observe(c);
     if (inbox) sizes.observe(inbox);
     const bar = c.querySelector(".placebar");
     if (bar) sizes.observe(bar);
-    const lines = new MutationObserver(look);
+    // (A line coming or going: looked at once the frame is drawn, its sizes given by then.)
+    let soon = 0;
+    const lines = new MutationObserver(() => (soon ||= requestAnimationFrame(() => ((soon = 0), look()))));
     if (inbox) lines.observe(inbox, { childList: true });
-    return () => (sizes.disconnect(), lines.disconnect());
+    return () => (sizes.disconnect(), lines.disconnect(), cancelAnimationFrame(soon));
   });
   /** The top goes to stay in sight (`now`), or among the notes. The board keeps its place: the
    * notes on screen stay where they are, whatever moved above them. Two exceptions: coming back
@@ -1313,25 +1420,28 @@
       to = Math.max(0, Math.min(max, to));
       if (Math.abs(to - s.scrollTop) >= 0.5) s.scrollTop = to;
       if (opened && s.scrollTop > 0) return void s.scrollTo({ top: 0, behavior: reduce.matches ? "auto" : "smooth" });
-      if (reduce.matches) return;
       // (What moved after all glides there from where it was: what shows, then or now.)
-      const colBottom = c.getBoundingClientRect().bottom;
-      const glide = (el: HTMLElement | null | undefined, from: number | null) => {
-        const to = at(el);
-        if (!el || from == null || to == null || Math.abs(to - from) < 0.5) return;
-        const h = el.getBoundingClientRect().height;
-        const seen = (y: number) => y + h > colTop && y < colBottom;
-        if (!seen(from) && !seen(to)) return;
-        // (Never what the board holds its place by while it glides: seen where it isn't, it
-        // would keep the board from following what grows above the notes.)
-        el.style.overflowAnchor = "none";
-        const a = el.animate([{ transform: `translateY(${from - to}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: GLIDE, composite: "add" });
-        void a.finished.catch(() => {}).finally(() => (el.style.overflowAnchor = ""));
-      };
-      glide(stage, before.stage);
-      glide(strip, before.strip);
-      glide(bar, before.bar);
+      glideFrom(stage, before.stage);
+      glideFrom(strip, before.strip);
+      glideFrom(bar, before.bar);
     });
+  }
+  /** Something on the board's top or among the notes, moved (the top pinning or going back among
+   * the notes): it glides to where it is now from where it was (`from`, on the page), if it shows
+   * at either place. */
+  function glideFrom(el: HTMLElement | null | undefined, from: number | null) {
+    const c = boardCol;
+    if (!el || !c || from == null || reduce.matches) return;
+    const r = el.getBoundingClientRect();
+    const col = c.getBoundingClientRect();
+    if (Math.abs(r.top - from) < 0.5) return;
+    const seen = (y: number) => y + r.height > col.top && y < col.bottom;
+    if (!seen(from) && !seen(r.top)) return;
+    // (Never what the board holds its place by while it glides: seen where it isn't, it would
+    // keep the board from following what grows above the notes.)
+    el.style.overflowAnchor = "none";
+    const a = el.animate([{ transform: `translateY(${from - r.top}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: GLIDE, composite: "add" });
+    void a.finished.catch(() => {}).finally(() => (el.style.overflowAnchor = ""));
   }
   // The evening's look back, coming (or going) by itself while the board is scrolled: the notes
   // on screen hold still as it unfolds above them (or folds away), the board scrolling with it,
@@ -1340,6 +1450,8 @@
   let lookHost = $state<HTMLElement>();
   let lookKeep: number | null = null;
   let lookFree: ReturnType<typeof setTimeout> | undefined;
+  /** The look back's hold on the scroll's anchoring (the Calendar's swap has its own). */
+  let lookAnchor: (() => void) | null = null;
   $effect.pre(() => {
     void store.lookback;
     untrack(() => {
@@ -1347,9 +1459,11 @@
       const stage = s?.querySelector(".place-stage");
       lookKeep = s && stage && s.scrollTop > 0 && !store.lookbackOpen ? stage.getBoundingClientRect().top : null;
       if (lookKeep == null || !s) return;
-      s.style.overflowAnchor = "none";
+      const was = lookAnchor;
+      lookAnchor = holdAnchor(s);
+      was?.();
       clearTimeout(lookFree);
-      lookFree = setTimeout(() => ((s.style.overflowAnchor = ""), (lookKeep = null)), 900);
+      lookFree = setTimeout(() => (lookAnchor?.(), (lookAnchor = null), (lookKeep = null)), 900);
     });
   });
   $effect(() => {
@@ -1451,8 +1565,13 @@
   /** Until the first place has been shown (the ones after come in a frame late: Later.svelte). */
   const firstPlace = { now: true };
   $effect(() => void (firstPlace.now = false));
-  /** The places' slides between them have started (their first frame drawn: Animation.ready). */
-  const slideStarted = () => Promise.all([...document.querySelectorAll(".place-stage > .place")].flatMap((el) => el.getAnimations().map((a) => a.ready)));
+  /** The board's slide away under the Calendar has started (Later.svelte): the one `swapCalendar`
+   * started, never asked of the page (that would work its styles out again). */
+  const boardSlid = () => boardOut?.ready ?? Promise.resolve();
+  /** The places' slides between them have started: Later asks a frame after they were made, so
+   * the frame that drew their start is on screen once that frame's task is done. (Asking each
+   * place for its animations would work the whole page's styles out again.) */
+  const slideStarted = () => new Promise<void>((r) => setTimeout(r, 0));
   $effect.pre(() => {
     const to = placeId;
     untrack(() => {
@@ -1460,7 +1579,14 @@
       const order = treeRows(store.places, ["work", "personal"], new Set(), store.shown).map((r) => r.key);
       slide = slideWay(store.places, lastPlace, to, order) || 1;
       // Another place opens at its top, its Back and path in sight (the old one scrolls up as it
-      // leaves).
+      // leaves). (Under the Calendar, a space switch: the board waiting there will come back at
+      // its new place's top, the Calendar staying where it is.)
+      if (store.calendar.open) {
+        const top = scrollForPlace(lastPlace, to, boardTop);
+        if (top != null) (boardTop = top), (boardY = null), (boardNote = null);
+        lastPlace = to;
+        return;
+      }
       const top = scroller ? scrollForPlace(lastPlace, to, scroller.scrollTop) : null;
       if (top != null) {
         placeScrollAt = performance.now();
@@ -1470,6 +1596,403 @@
     });
   });
 
+  // ---- The board and the Calendar, in turn in its place ----
+  // Opening: the board slides away (as a place leaving: from where it was seen, the Calendar coming
+  // in at the top) and waits under the Calendar, kept as it is (`data-away`: out of sight and of
+  // reach, taking no room, its width, looks and layout kept), where it was seen remembered. Back:
+  // the Calendar slides away, then the board comes back where it was, from the left (as going back
+  // up a level), never built again. The Calendar, once made, waits under the board the same way
+  // (calendarUi.svelte.ts): its next opening only shows it. Never two big changes in one frame: the
+  // board is laid out again, unseen, a frame or more before the Calendar goes. (Measured on a
+  // production build, the CPU slowed 4×: no frame over about 50 ms either way.)
+  let boardPlace = $state<HTMLElement>();
+  let calendarPlace = $state<HTMLElement>();
+  /** The Calendar made (its first opening, or a calm moment after the start: the rehearsal). */
+  let calendarMade = $state(false);
+  $effect.pre(() => {
+    if (store.calendar.open) untrack(() => (calendarMade = true));
+  });
+  /** The board's scroll while it waits (a space switch under the Calendar: its new place's top). */
+  let boardTop = 0;
+  /** Where the board was seen on the page then (null: a new place, seen from its top). */
+  let boardY: number | null = null;
+  /** The note seen at its top then, and the notes' size: the size changed in the Calendar, the
+   * board comes back to that note (lib/boardNote.ts; last fix round, L4). */
+  let boardNote: SeenNote | null = null;
+  /** The note at the board's top now (`b` the board, `s` its scroller), from the board's top. */
+  function noteSeen(b: HTMLElement, s: HTMLElement): SeenNote | null {
+    const line = s.getBoundingClientRect().top + (parseFloat(getComputedStyle(s).scrollPaddingTop) || 0);
+    // (Never a note skipped far below the view (lib/boardFar): reading its place would lay it out,
+    // and after a language switch each one is waiting for its new words: 20–50 ms a note at a
+    // slow CPU in the Calendar's opening. It is never the one at the top. Smooth round G9.)
+    const notes = [...b.querySelectorAll<HTMLElement>("[data-drop-note]")].filter((el) => el.checkVisibility?.({ contentVisibilityAuto: true } as CheckVisibilityOptions) !== false).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.dataset.dropNote ?? "", top: r.top, bottom: r.bottom, left: r.left };
+    });
+    const n = topNote(notes, line);
+    return n ? { id: n.id, at: n.top - b.getBoundingClientRect().top, h: n.bottom - n.top, off: line - n.top, zoom: store.zoom, band: zoomBand(), pad: parseFloat(getComputedStyle(s).paddingTop) || 0 } : null;
+  }
+  /** The top's part at the notes' size (the Inbox), while it stays in sight over the notes: the
+   * view's top moves with its height (0: among the notes). */
+  const zoomBand = () => (pinTop ? (topEl?.querySelector<HTMLElement>(":scope > .zoom")?.getBoundingClientRect().height ?? 0) : 0);
+  /** That note now, from the board's top, and its height (null: gone). */
+  function noteAt(b: HTMLElement, id: string): { at: number; h: number } | null {
+    const r = b.querySelector<HTMLElement>(`[data-drop-note="${CSS.escape(id)}"]`)?.getBoundingClientRect();
+    return r?.height ? { at: r.top - b.getBoundingClientRect().top, h: r.height } : null;
+  }
+  let calendarWas = false;
+  /** The board in sight (false from an opening until it is back). */
+  let boardBack = true;
+  /** The board coming back, not yet at rest where it was (held while it shows): opened again
+   * meanwhile, the place it comes back to is still the one it had (read then, it would be off by
+   * what is still folding above it, and each quick round trip would lose a few px). Ends with its slide in, or
+   * as soon as it is scrolled by hand (the place is then theirs). Shared (`on`), so what aims the board
+   * waits for it: lib/boardReturn (pre-release fix round, board M2). */
+  const returning = boardReturn;
+  /** Whether the top stayed in sight over the board before the Calendar opened (it always does
+   * over the Calendar): Back puts it as it was, if the board and the Inbox still let it. */
+  let pinBefore = true;
+  /** Read as the Calendar opens, before anything changes for it (its bar's room, the Inbox's
+   * share, the top pinning): where the board was seen, its scroll, the top's pin and the Inbox
+   * strip. (Read later, the board would be held 50 px off and come back there: each round trip
+   * lost that much of the scroll.) */
+  let opening: { y: number; top: number; pinned: boolean; strip: number | null; note: SeenNote | null } | null = null;
+  $effect.pre(() => {
+    const open = store.calendar.open;
+    untrack(() => {
+      const b = boardPlace;
+      const s = scroller;
+      opening = open && !calendarWas && boardBack && b && s ? { y: b.getBoundingClientRect().top, top: s.scrollTop, pinned: pinTop, strip: stripTop(), note: noteSeen(b, s) } : null;
+    });
+  });
+  let calendarSeen: HTMLElement | undefined;
+  let backTimer: ReturnType<typeof setTimeout> | undefined;
+  let anchorTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The swap's hold on the scroll's anchoring (the look back has its own). */
+  let swapAnchor: (() => void) | null = null;
+  /** The board's own slides, kept (cancelled by the next swap, never looked for on the page). */
+  let boardOut: Animation | null = null;
+  let boardIn: Animation | null = null;
+  let calendarOut: Animation | null = null;
+  let calendarIns: Animation | null = null;
+  const OUT_EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+  /** The Inbox strip's top on the page (null: none). */
+  const stripTop = () => inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]")?.getBoundingClientRect().top ?? null;
+  /** The board held where it was seen (`y`, on the page) while what is above it moves: the path
+   * bar's room opening or closing, the Inbox's share easing, the top pinning or going back among
+   * the notes (lib/boardHold). Set before each frame is drawn, and again as soon as a size up
+   * there changes (in that same frame: a pin decided after the frame's own layout). Let go: what
+   * is left of the hold goes into the scroll (`keep`). Scrolled by hand meanwhile (`free`): let
+   * go at once, the board is theirs. */
+  let letHoldGo: ((keep?: boolean) => void) | null = null;
+  // (`y` may follow a note instead: `swapCalendar`'s return, the note size changed; L4.)
+  function holdBoard(b: HTMLElement, y: number | (() => number), free = false, kept?: () => void) {
+    letHoldGo?.(false);
+    const s = scroller;
+    let by = 0;
+    let f = 0;
+    const step = () => {
+      const to = holdBy(typeof y === "function" ? y() : y, b.getBoundingClientRect().top, by);
+      if (to !== by) b.style.translate = (by = to) ? `0 ${to}px` : "";
+    };
+    const frame = () => {
+      step();
+      f = requestAnimationFrame(frame);
+    };
+    const sizes = new ResizeObserver(() => step());
+    for (const el of [s, topEl, s?.querySelector(":scope > .zoom"), inboxHost?.querySelector("[data-inbox-strip]")]) if (el) sizes.observe(el);
+    const mine = () => stop(true);
+    const kinds = ["wheel", "pointerdown", "touchstart"] as const;
+    if (free && s) for (const k of kinds) s.addEventListener(k, mine, { passive: true });
+    const stop = (keep = true) => {
+      cancelAnimationFrame(f);
+      sizes.disconnect();
+      if (free && s) for (const k of kinds) s.removeEventListener(k, mine);
+      if (letHoldGo === stop) letHoldGo = null;
+      if (keep) kept?.();
+      if (!by) return;
+      b.style.translate = "";
+      if (keep && s) s.scrollTop = letGo(s.scrollTop, by);
+      by = 0;
+    };
+    frame();
+    return (letHoldGo = stop);
+  }
+  /** As the board comes back: the top as it was before the Calendar (pinned, or among the notes),
+   * if the board and the Inbox still let it, decided now (not a frame later from its own look,
+   * when the board would already show). The Inbox at its full height (the share let go: its ease
+   * done), the Calendar's bar going from the main board not counted. */
+  function settleTop() {
+    const c = boardCol;
+    if (!c) return;
+    for (const a of inboxHost?.querySelector("[data-inbox-strip] > .body")?.getAnimations() ?? []) if (a.id === "inbox-share") a.finish();
+    pinTop = keepTop(pinBefore, c.getBoundingClientRect().height, topNeed() - barGoing());
+  }
+  $effect(() => {
+    const open = store.calendar.open;
+    void calendarPlace;
+    untrack(() => swapCalendar(open));
+  });
+  /** Out of sight, the Calendar is laid out once (a made one, or one whose day went back to
+   * today), unreachable meanwhile (shielded: `inert` restyled all of it twice, lib/shield.ts), then
+   * put to sleep (`data-away`): shown again, it is only painted. Each step in a frame of its own. */
+  let warming = $state(false);
+  function warmCalendar(c: HTMLElement) {
+    setShield(c, true);
+    c.setAttribute("data-away", "warm");
+    warming = true;
+  }
+  $effect(() => {
+    const c = calendarPlace;
+    if (!warming || !calendarUi.drawn || !c) return;
+    let f2 = 0;
+    const f1 = requestAnimationFrame(() => {
+      setShield(c, false);
+      f2 = requestAnimationFrame(() => {
+        if (c.getAttribute("data-away") === "warm") c.setAttribute("data-away", "");
+        warming = false;
+      });
+    });
+    return () => (cancelAnimationFrame(f1), cancelAnimationFrame(f2));
+  });
+  // (Its columns or width changed while it waited, the window resized: laid out again out of
+  // sight in a calm moment, so the next opening only shows it.)
+  $effect(() => {
+    if (!calendarUi.stale) return;
+    untrack(() => {
+      void calmMoment(() => store.calendar.open || !calendarUi.stale, 20).then(() => {
+        const c = calendarPlace;
+        if (!calendarUi.stale || store.calendar.open || !c || c.getAttribute("data-away") !== "") return;
+        calendarUi.stale = false;
+        warmCalendar(c);
+      });
+    });
+  });
+  // (A language switch: the Calendar waiting closed is unmade while no words show, rather than
+  // given its new words with the rest (its ~370 lines were a third of the switch's one long
+  // piece), and made again out of sight in a calm moment, as after the start: its next opening
+  // only shows it. Opened before then, it is made as a first opening is. Smooth round G9.)
+  $effect(() =>
+    beforeNewWords(() => {
+      if (!calendarMade || store.calendar.open || calendarUi.shown) return false;
+      calendarMade = false;
+      warming = false;
+      calendarUi.drawn = false;
+      // (Once the switch is over and the board let go: never in the same frames.)
+      const remake = () =>
+        void calmMoment(() => calendarMade || store.calendar.open, 45).then(() => {
+          if (calendarMade || store.calendar.open) return;
+          if (!languageAtRest()) return remake();
+          // (Made again at the board's size now: a new size waiting aside (the window resized
+          // while it waited) is taken here, never left asking for a re-measure nobody makes.
+          // Last smoothness round, calendar L3.)
+          calendarUi.stale = false;
+          calendarMade = true;
+        });
+      remake();
+      return true;
+    }),
+  );
+  /** What is left of the path bar's room while it closes (back to the main board), in px. */
+  function barGoing(): number {
+    const bar = store.openPlace ? null : boardCol?.querySelector<HTMLElement>(".slot > .placebar");
+    if (!bar) return 0;
+    const cs = getComputedStyle(bar);
+    return bar.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+  }
+  /** The Calendar comes in, from the right (placeIn's way), as the board goes. */
+  /** Where `el` is in a slide of the swap still under way (`a`), read before it is cancelled: a
+   * swap turned back halfway goes on from there, never from the far end (a flash). */
+  function midway(el: HTMLElement | undefined, a: Animation | null): { opacity: number; transform: string } | null {
+    if (!el || a?.playState !== "running") return null;
+    const cs = getComputedStyle(el);
+    return { opacity: +cs.opacity, transform: cs.transform };
+  }
+  function calendarIn(c: HTMLElement, from: { opacity: number; transform: string } | null = null) {
+    const quick = reduce.matches;
+    warming = false;
+    setShield(c, false);
+    c.toggleAttribute("data-away", false);
+    calendarUi.stale = false;
+    calendarUi.shown = true;
+    calendarUi.settled = false;
+    // (Turned back as it went: on from where it was, at once.)
+    const start = from ?? { opacity: 0, transform: "translateX(32px)" };
+    const ins = c.animate(quick ? [{ opacity: start.opacity }, { opacity: 1 }] : [start, { opacity: 1, transform: "none" }], { delay: from ? 0 : quick ? 60 : 120, duration: quick ? 140 : 320, easing: GLIDE, fill: "backwards" });
+    calendarIns = ins;
+    void ins.finished.then(() => calendarWas && (calendarUi.settled = true)).catch(() => {});
+  }
+  function swapCalendar(open: boolean) {
+    const b = boardPlace;
+    const c = calendarPlace;
+    const s = scroller;
+    // (Made closed, in a calm moment: it waits from the start. Made by its first opening: it
+    // comes in.)
+    if (c && c !== calendarSeen) {
+      calendarSeen = c;
+      if (!open) warmCalendar(c);
+      else if (calendarWas) calendarIn(c);
+    }
+    if (!b || open === calendarWas) return;
+    calendarWas = open;
+    clearTimeout(backTimer);
+    const stage = b.parentElement;
+    stage?.classList.add("swapping");
+    // (The scroll is set by hand through the swap: the browser's own scroll anchoring would move
+    // it again as the top pins or unpins and the path bar's room opens or closes.)
+    clearTimeout(anchorTimer);
+    const anchorWas = swapAnchor;
+    swapAnchor = s ? holdAnchor(s) : null;
+    anchorWas?.();
+    const anchorLater = (ms: number) =>
+      (anchorTimer = setTimeout(() => {
+        swapAnchor?.();
+        swapAnchor = null;
+      }, ms));
+    const quick = reduce.matches;
+    // (A swap turned back halfway: each goes on from where it is.)
+    const boardAt = b.style.opacity === "0" ? { opacity: 0, transform: "none" } : midway(b, boardIn);
+    const calendarAt = midway(c, open ? calendarOut : calendarIns);
+    const boardGoing = boardOut?.playState === "running";
+    letHoldGo?.(false);
+    b.style.translate = "";
+    for (const a of [boardOut, boardIn, calendarOut, calendarIns]) a?.cancel();
+    boardOut = boardIn = calendarOut = calendarIns = null;
+    if (open) {
+      // The board leaves from where it was seen, the Calendar comes in at the top (one scroll,
+      // now: never a jump halfway through).
+      b.toggleAttribute("data-away", false);
+      b.style.opacity = "";
+      // (Opened again while it was going: the board never came back, its place is as it was.)
+      const was = boardBack && s ? opening : null;
+      opening = null;
+      // (Still coming back: held where it was seen, and that place is kept as it was.)
+      const keep = placeOnOpening<{ top: number; y: number | null; pinned: boolean; note: SeenNote | null }>(was, { top: boardTop, y: boardY, pinned: pinBefore, note: boardNote }, returning.on);
+      (boardTop = keep.top), (boardY = keep.y), (pinBefore = keep.pinned), (boardNote = keep.note);
+      boardBack = false;
+      returning.on = false;
+      placeScrollAt = performance.now();
+      // (The top stays over the Calendar: pinned now, in this frame, the Inbox gliding up to it
+      // if it was among the notes.)
+      pinTop = true;
+      void tick().then(() => {
+        if (!calendarWas || !s || !was) return;
+        placeScrollAt = performance.now();
+        if (s.scrollTop) s.scrollTop = 0;
+        glideFrom(inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]"), was.strip);
+        // (Held where it was seen as it leaves, whatever opens or eases above it.)
+        holdBoard(b, was.y);
+      });
+      const from = boardAt ?? { opacity: 1, transform: "none" };
+      const out = b.animate(quick ? [{ opacity: from.opacity }, { opacity: 0 }] : [from, { opacity: 0, transform: "translateX(-26px)" }], { duration: quick ? 90 : 170, easing: OUT_EASE, fill: "forwards" });
+      boardOut = out;
+      void out.finished
+        .then(() => {
+          if (!calendarWas) return;
+          letHoldGo?.(false);
+          b.toggleAttribute("data-away", true);
+          b.style.translate = "";
+          out.cancel();
+          stage?.classList.remove("swapping");
+          anchorLater(400);
+        })
+        .catch(() => {});
+      if (c) calendarIn(c, calendarAt);
+      return;
+    }
+    calendarUi.settled = false;
+    returning.on = true;
+    // (Closed again as it was going: out of sight until it comes back, never shown whole meanwhile.)
+    if (boardGoing) b.style.opacity = "0";
+    const gone = () => {
+      if (calendarWas) return;
+      const stripWas = stripTop();
+      c?.toggleAttribute("data-away", true);
+      stage?.classList.remove("swapping");
+      // (The keyboard, left in it by a way out that isn't Back: off it, as it goes.)
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && c?.contains(a)) a.blur();
+      calendarUi.shown = false;
+      // (Its day goes back to today out of sight, in a calm moment: the next opening finds it
+      // there, drawn.)
+      void calmMoment(() => store.calendar.open, 20).then(() => {
+        if (!store.calendar.open && store.restCalendar() && c) warmCalendar(c);
+      });
+      boardBack = true;
+      placeScrollAt = performance.now();
+      // The board's scroll as it was, the top as it was (the Inbox gliding back among the notes if
+      // it came from there), in this frame; a frame on, the board comes in where it was seen,
+      // held there while the last of the Calendar's bar folds away above it.
+      settleTop();
+      void tick().then(() => {
+        if (calendarWas) return;
+        placeScrollAt = performance.now();
+        if (s) s.scrollTop = boardTop;
+        // (The note size changed meanwhile: the scroll goes on to the note that was seen at the
+        // top, and the board is held with that note where it was seen, the notes' places still
+        // settling to their new size (measured a frame or two after they show); last fix round, L4.)
+        const seen = boardNote;
+        let follow: (() => number) | null = null;
+        if (s && seen && boardY != null && seen.zoom !== store.zoom) {
+          // (Held lower by what the view's top moved down: the Inbox over the notes grown too. At
+          // its very top, it stays there, under the notes' own room at their top grown as well.)
+          const top = boardTop <= 1;
+          const pad = top ? (parseFloat(getComputedStyle(s).paddingTop) || 0) - seen.pad : 0;
+          const y0 = boardY + (seen.band && zoomBand() ? zoomBand() - seen.band : 0) + pad;
+          const shift = () => (top ? 0 : noteShift(seen, store.zoom, noteAt(b, seen.id)));
+          const d = boardY - (y0 - shift());
+          if (Math.abs(d) > 0.5) {
+            s.scrollTop = boardTop + d;
+            const moved = s.scrollTop - boardTop;
+            (boardTop = s.scrollTop), (boardY -= moved);
+          }
+          follow = () => y0 - shift();
+          const now = noteAt(b, seen.id);
+          boardNote = now ? { ...now, id: seen.id, off: seen.off * (now.h / seen.h), zoom: store.zoom, band: zoomBand(), pad: parseFloat(getComputedStyle(s).paddingTop) || 0 } : null;
+        }
+        glideFrom(inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]"), stripWas);
+        requestAnimationFrame(() => {
+          if (calendarWas) return;
+          placeScrollAt = performance.now();
+          const hold = boardY != null ? holdBoard(b, follow ?? boardY, true, () => (returning.on = false)) : null;
+          b.style.opacity = "";
+          const ins = b.animate(quick ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateX(-32px)" }, { opacity: 1, transform: "none" }], { duration: quick ? 140 : 320, easing: GLIDE });
+          boardIn = ins;
+          void ins.finished.then(() => (hold ? hold(true) : (returning.on = false))).catch(() => {});
+          anchorLater(500);
+        });
+      });
+    };
+    if (!c) return gone();
+    const cFrom = calendarAt ?? { opacity: 1, transform: "none" };
+    const out = c.animate(quick ? [{ opacity: cFrom.opacity }, { opacity: 0 }] : [cFrom, { opacity: 0, transform: "translateX(26px)" }], { duration: quick ? 90 : 170, easing: OUT_EASE, fill: "forwards" });
+    calendarOut = out;
+    // (The board laid out again, unseen, while the Calendar is still going; it shows once the
+    // Calendar has gone, a frame later at least.)
+    backTimer = setTimeout(
+      () => {
+        if (calendarWas) return;
+        b.style.opacity = "0";
+        b.toggleAttribute("data-away", false);
+      },
+      quick ? 40 : 100,
+    );
+    void out.finished
+      .then(() => {
+        if (calendarWas) return;
+        clearTimeout(backTimer);
+        if (b.hasAttribute("data-away")) {
+          b.style.opacity = "0";
+          b.toggleAttribute("data-away", false);
+        }
+        requestAnimationFrame(() => {
+          gone();
+          out.cancel();
+        });
+      })
+      .catch(() => {});
+  }
+
   /** A slip dropped on an hour shrinks into that hour's dot (DragAnim). */
   /** The carried slip's size, as laid out, and the width its words need (up to its 260 px; more
    * than its size when narrowed over the hours). Read when the browser has them anyway, never
@@ -1478,6 +2001,8 @@
     const ro = new ResizeObserver(([e]) => {
       const b = e.borderBoxSize?.[0];
       itemDrag.slip = b ? { w: Math.round(b.inlineSize), h: Math.round(b.blockSize), full: Math.min(260, node.scrollWidth + 2) } : null;
+      // (Calendar fix F7: its time over a day coming in under a still pointer: narrowed again.)
+      itemDrag.refit();
     });
     ro.observe(node);
     return { destroy: () => (ro.disconnect(), (itemDrag.slip = null)) };
@@ -1561,7 +2086,7 @@
       const i = itemDrag.away.indexOf(id);
       if (i >= 0) itemDrag.away = itemDrag.away.filter((_, k) => k !== i);
     };
-    const line = () => document.querySelector<HTMLElement>(`${liveLine(id)} ${b.idea ? ".idea-text" : ".text"}`);
+    const line = () => (b.find ? b.find() : document.querySelector<HTMLElement>(`${liveLine(id)} ${b.idea ? ".idea-text" : ".text"}`));
     const GO = reduce.matches ? 0 : 300;
     const FADE = reduce.matches ? 140 : 130;
     // First it waits where it is (lifting a little and tilting, when it was lifted off a line).
@@ -1607,7 +2132,6 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="shell"
-  bind:this={shellEl}
   class:floating
   class:docked={!floating}
   class:left
@@ -1622,22 +2146,25 @@
     <p class="error">{t("Couldn’t open your notes: {error}", { error: store.error })}</p>
   {:else if store.loaded}
     <BoardBackground />
-    <div class="chrome" inert={chromeInert} data-cover>
+    <WordLabels />
+    <div class="chrome" use:shield={fullCover} data-cover data-chrome>
       <Header
         onHide={hide}
         onSettings={toggleSettings}
         onSearch={openSearch}
-        onTidy={() => ((tidyOpen = true), (settingsOpen = false), (searchOpen = false))}
+        onTidy={() => ((tidyByItself = false), (tidyOpen = true), (settingsOpen = false), (searchOpen = false))}
         onStyle={toggleStyle}
       />
       <Capture bind:input={captureInput} />
       <SpaceBanner />
+      <CalendarReturn />
       <NowCard />
       {#if inTauri && store.settings.sticky_imported && !store.settings.sticky_dates_offered}<StickyDates />{/if}
       <NextLine />
     </div>
-    <div class="under" inert={boardInert} data-cover>
-      <div class="stage" bind:clientWidth={stageW}>
+    <div class="under" use:shield={covered} data-cover data-under>
+      <!-- (Held by a transform while the Now card's room opens or closes above it: lib/roomHold.) -->
+      <div class="stage" bind:clientWidth={stageW} data-stage>
       {#if tree.open && tree.canPush}
         <div
           class="tree-room"
@@ -1661,11 +2188,10 @@
         bind:this={boardCol}
         data-board-col
         class:file-over={fileDrop.over && fileDrop.note == null}
-        class:textured={!["plain", "paper", "dotted"].includes(look.shown.bg)}
-        class:dark-board={lookIsDark(look.shown)}
         class:held
-        class:barred={!!store.openPlace}
+        class:barred={!!store.openPlace || store.calendar.open}
         style:--zoom={store.zoom}
+        bind:clientHeight={boardH}
         oncontextmenu={boardMenu}
       >
       <!-- (The wheel over it scrolls the notes, as anywhere on the board: `topWheel`.) -->
@@ -1673,9 +2199,19 @@
         <div class="slot" bind:this={barAtTop}>
           <!-- Where you are, on a board or in a folder other than the main board (on the main
                board, nothing: Dobo looks as it always has). -->
-          <div class="slot" use:moveTo={pinTop ? barAtTop : barAmongNotes}>
-            {#if store.openPlace}
-              <div class="placebar" transition:card={{ y: -4, duration: 300 }}><PlaceBar place={store.openPlace} dir={slide} /></div>
+          <div class="slot looks" class:textured class:dark-board={darkBoard} use:moveTo={pinTop ? barAtTop : barAmongNotes}>
+            <!-- (The Calendar's bar takes the path bar's place: the one leaving slides out as the
+                 other comes in, the Calendar's from the right; from the main board, its room opens.) -->
+            {#if store.openPlace || store.calendar.open}
+              <div class="placebar" transition:card={{ y: -4, duration: 300 }}>
+                <div class="bars">
+                  {#if store.calendar.open}
+                    <div class="bar-in" in:placeIn={{ dir: 1 }} out:placeOut={{ dir: -1 }}><CalendarBar /></div>
+                  {:else if store.openPlace}
+                    <div class="bar-in" in:placeIn={{ dir: -1 }} out:placeOut={{ dir: 1 }}><PlaceBar place={store.openPlace} dir={slide} /></div>
+                  {/if}
+                </div>
+              </div>
             {/if}
           </div>
         </div>
@@ -1684,7 +2220,10 @@
             <!-- The Inbox: a strip across the board's width, above the notes. Today's hours, just
                  under it, over the notes (taking no room): a strip while a task is carried, the
                  hours when it is carried onto it or picked from a task's menu. -->
-            <div class="slot" bind:this={inboxHost} use:moveTo={pinTop ? inboxAtTop : inboxAmongNotes}>
+            <!-- (The board's height for the Inbox's share of it, only while the Calendar shows: set
+                 on the board's column, every change of it would restyle all the board. Less what
+                 the Now card's room still takes while the board is held under it: lib/roomHold.) -->
+            <div class="slot looks" class:textured class:dark-board={darkBoard} bind:this={inboxHost} style:--board-h={store.calendar.open ? `${boardH}px` : null} data-held-by={store.calendar.open || undefined} use:moveTo={pinTop ? inboxAtTop : inboxAmongNotes}>
               <InboxStrip />
               <HoursRuler pinned={pinTop} />
             </div>
@@ -1702,23 +2241,37 @@
           <!-- The open board's notes, or a folder's boards and folders. Between places, the old
                content slides away as the new one comes in (deeper: from the right). -->
           <div class="place-stage" data-drop-empty>
-            {#key placeId}
-              <div class="place" in:placeIn={{ dir: slide }} out:placeOut={{ dir: slide }} data-drop-empty>
-                <!-- (A frame after the old place starts leaving: its slide never waits for the
-                     new one to be built.) -->
-                <Later now={firstPlace.now} started={slideStarted}>
-                  {#if folderOpen}
-                    <FolderView folder={folderOpen} />
-                  {:else}
-                    <Board notes={store.boardNotes} {scroller} />
-                  {/if}
-                </Later>
+            <!-- (The board waits under the Calendar, kept: `swapCalendar`.) -->
+            <div class="board-place" bind:this={boardPlace} data-drop-empty>
+              {#key placeId}
+                <!-- (On its way out it is `data-leaving`, not inert: `inert` restyled all of the board
+                     leaving in its first frame. Smooth round S2.) -->
+                <div class="place looks" class:textured class:dark-board={darkBoard} in:placeIn={{ dir: slide }} out:placeOut={{ dir: slide }} use:quietOut data-drop-empty>
+                  <!-- (A frame after the old place starts leaving: its slide never waits for the
+                       new one to be built.) -->
+                  <Later now={firstPlace.now} started={slideStarted}>
+                    {#if folderOpen}
+                      <FolderView folder={folderOpen} />
+                    {:else}
+                      <Board notes={store.boardNotes} {scroller} />
+                    {/if}
+                  </Later>
+                </div>
+              {/key}
+            </div>
+            <!-- The Calendar, in the board's place: in from the right, back out the same way; once
+                 made, it waits under the board (`swapCalendar`). -->
+            {#if calendarMade}
+              <div class="place calendar-place looks" class:textured class:dark-board={darkBoard} bind:this={calendarPlace}>
+                <!-- (Its first opening: built once the board has started sliding away, its slide
+                     never waits. Made in a calm moment: at once, out of sight.) -->
+                <Later now={!store.calendar.open} started={boardSlid}><CalendarView /></Later>
               </div>
-            {/key}
+            {/if}
           </div>
         </div>
         <!-- (While a line is carried, the "+ New note" card takes its place.) -->
-        {#if !folderOpen && !store.boardNotes.length && !itemDrag.item}
+        {#if !folderOpen && !store.boardNotes.length && !itemDrag.item && !store.calendar.open}
           {#key placeId}
             <p class="nothing" in:arrive={{ delay: 160, duration: 280, y: 6 }} out:fadeQuick={{ duration: 120 }}>
               {store.openPlace ? t("No notes on this board yet.") : t("No notes here yet. Type a line with #name to start one.")}
@@ -1760,6 +2313,7 @@
     {/if}
     <!-- (Each one opened is its own: another right-click opens a new one where it was clicked, the
          old one leaving as it came.) -->
+    <LineMenu />
     {#each placeUi.menu ? [placeUi.menu] : [] as m (m)}
       <PlaceMenu at={m.at} what={m.for} ask={m.ask} />
     {/each}
@@ -1858,7 +2412,9 @@
   {#if !floating && store.loaded}
     <!-- The panel's inner edge: drag (or arrow keys) to change its width. A focusable separator is
          the ARIA window-splitter pattern. (Last in the panel, so Tab comes to it after the board,
-         not first; it is fixed, so it shows where it always has.) -->
+         not first; it is fixed, so it shows where it always has.) (Under a view it stays `inert`,
+         not shielded: it is two elements, so that costs nothing, and over the view's edge a press
+         and the pointer's hover go through it to the view, as they always did.) -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="dock-grip"
@@ -1872,12 +2428,12 @@
       aria-valuemin={420}
       aria-valuemax={1200}
       tabindex="0"
-      inert={boardInert}
+      inert={covered}
       data-tip={t("Drag to change the width")} data-tip-keys="Left|Right"
       onpointerdown={gripDown}
       onkeydown={gripKey}
     >
-      <span></span>
+      <span class="bar"></span>
     </div>
   {/if}
 </div>
@@ -1893,13 +2449,21 @@
     class="slip"
     class:idea={itemDrag.item.kind === "idea"}
     class:to-new={itemDrag.target?.kind === "new"}
+    class:to-day={itemDrag.target?.kind === "day"}
     style:transform="translate({itemDrag.x + 14}px, {itemDrag.y + 10}px) rotate({itemDrag.tilt}deg)"
     style:translate={itemDrag.time != null ? `${itemDrag.liftX === HOURS_LIFT.x ? `${HOURS_LIFT.x}px` : "calc(-100% - 28px)"} -${HOURS_LIFT.y}px` : itemDrag.leftSide ? "calc(-100% - 28px) 0px" : null}
-    style:max-width={itemDrag.time != null && itemDrag.cap != null ? `${itemDrag.cap}px` : null}
+    style:max-width={itemDrag.time != null ? (itemDrag.cap != null ? `${itemDrag.cap}px` : null) : itemDrag.fit != null ? `${itemDrag.fit}px` : null}
     aria-hidden="true"
     use:slipSize
   >
-    {itemDrag.item.text}
+    <!-- (Over a Calendar day: when it would be, before its words.) -->
+    {#if itemDrag.target?.kind === "day"}<b class="when">{dropWords(itemDrag.target.day!, itemDrag.target.hm!, store.now)}</b>{/if}{itemDrag.item.text}
+  </div>
+{/if}
+<!-- (Dropped on a Calendar day: it waits there while its When card asks.) -->
+{#if itemDrag.held}
+  <div class="slip held" class:idea={itemDrag.held.it.kind === "idea"} class:tucked={itemDrag.held.under} style:max-width={itemDrag.held.size ? `${itemDrag.held.size.w}px` : null} style:transform="translate({itemDrag.held.x + 14}px, {itemDrag.held.y + 10}px) rotate({itemDrag.held.tilt}deg)" aria-hidden="true">
+    {itemDrag.held.it.text}
   </div>
 {/if}
 {#if placeUi.chip}
@@ -2000,7 +2564,8 @@
     background: color-mix(in srgb, var(--ground) 94%, transparent);
     box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
-  /* (Only says what is inert under a view: its parts lay out in the panel as before.) */
+  /* (Only says what is out of reach under a view, `use:shield`: its parts lay out in the panel as
+     before.) */
   .under {
     display: contents;
   }
@@ -2077,12 +2642,51 @@
   .top :global(.inbox) {
     margin-bottom: 0;
   }
-  /* The old place and the new one share the cell while one leaves and the other comes in. */
+  /* The old place and the new one share the cell while one leaves and the other comes in (and
+     the board and the Calendar, while one comes in over the other). */
   .place-stage {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
   }
-  .place {
+  .place,
+  .board-place {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .board-place {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Under the Calendar (and the Calendar under the board): kept as it is, out of sight, taking no
+     room, out of reach (no tab stop, nothing read out, never pressed: `content-visibility`), its
+     width unchanged, so nothing in it is measured again, and its looks and layout kept, so it
+     shows again at once. (Never `visibility` or `inert` here: each would restyle all it holds.) */
+  .board-place:global([data-away]),
+  .calendar-place:global([data-away]) {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 0;
+    overflow: hidden;
+    content-visibility: hidden;
+  }
+  /* (Being laid out, out of sight, unreachable: `warmCalendar`.) */
+  .calendar-place:global([data-away="warm"]) {
+    content-visibility: visible;
+  }
+  /* (While one slides away and the other comes in, neither is pressed.) */
+  .place-stage:global(.swapping)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+  }
+  /* The path bar and the Calendar's bar share their place while one goes and the other comes. */
+  .bars {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bar-in {
     grid-area: 1 / 1;
     min-width: 0;
   }
@@ -2131,25 +2735,27 @@
     transition: padding-bottom 0.3s var(--ease-out);
   }
   /* (A menu or a card open on one of the last lines: room under it, to show it clear of the
-     board's foot: lib/cardPlace `roomUnder`. At once, before the board scrolls into it.) */
-  .scroll:has(> .zoom :global([data-room-under])) > .zoom {
-    padding-bottom: calc(44px + var(--room-under, 0px));
-    transition: none;
-  }
+     board's foot, put inline on the notes' box by lib/cardPlace `roomUnder`, at once, and let go
+     with this glide. Its 44 px is `NOTES_FOOT` there.) */
   @media (prefers-reduced-motion: reduce) {
     .scroll > .zoom {
       transition: none;
     }
   }
-  /* Notes stay opaque cards; on a texture or a dark board their shadow grows to lift them off it. */
-  .board-col.textured {
+  /* Notes stay opaque cards; on a texture or a dark board their shadow grows to lift them off it.
+     (Set on each part of the board that holds cards (`.looks`: the path bar, the Inbox, the board's
+     place, the Calendar), never on the column around them: a board leaving keeps the look it had
+     (Svelte no longer updates it), so a board with a look of its own coming in restyles only
+     itself, not every note of the one sliding away. Smooth round S8.) */
+  .looks.textured {
     --card-shadow: 0 2px 4px rgba(40, 24, 8, 0.16), 0 8px 20px rgba(40, 24, 8, 0.14);
   }
-  .board-col.dark-board {
+  .looks.dark-board {
     --card-shadow: 0 2px 5px rgba(0, 0, 0, 0.32), 0 12px 26px rgba(0, 0, 0, 0.32);
   }
   /* Room for the pins and tape above the first row, at the board's very top. (Under the place
-     bar, which stays level with the tree's head: the room goes under it.) */
+     bar, which stays level with the tree's head: the room goes under it.) (Its 8 px is
+     `HELD_ROOM` above: the board glides by it.) */
   .held .top,
   .held .scroll:not(.pinned) {
     padding-top: calc(var(--s5) + 8px);
@@ -2290,6 +2896,38 @@
     font-style: italic;
     font-size: 16px;
   }
+  /* Calendar K3: over a day, its edge in the accent and when it would be before its words; dropped
+     there, it settles a touch while its When card asks. */
+  .slip.to-day {
+    border-color: var(--accent);
+  }
+  .slip .when {
+    margin-right: 8px;
+    font-family: var(--sans);
+    font-style: normal;
+    font-size: var(--t-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .slip.held {
+    animation: slip-rest 0.24s var(--ease-out) both;
+    transition: opacity 0.16s var(--ease-out);
+  }
+  /* (Its When card had no room but over it: it waits under it, unseen.) */
+  .slip.held.tucked {
+    opacity: 0;
+  }
+  @keyframes slip-rest {
+    to {
+      translate: 0 3px;
+      box-shadow: var(--card-shadow);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slip.held {
+      animation: none;
+    }
+  }
   @keyframes lift {
     from {
       opacity: 0;
@@ -2319,7 +2957,9 @@
     left: auto;
     right: 6px;
   }
-  .dock-grip span {
+  /* (Its bar by a class: a `:hover span` rule had every span of a note restyled as the pointer
+     entered it, the browser keeping one list of such parts for the whole page. Smooth S13.) */
+  .dock-grip .bar {
     width: 4px;
     height: 44px;
     border-radius: 2px;
@@ -2328,14 +2968,14 @@
     transform: scaleY(0.7);
     transition: opacity 0.18s, transform 0.18s var(--ease-out), background-color 0.18s;
   }
-  .dock-grip:hover span,
-  .dock-grip:focus-visible span,
-  .dock-grip.dragging span {
+  .dock-grip:hover .bar,
+  .dock-grip:focus-visible .bar,
+  .dock-grip.dragging .bar {
     opacity: 1;
     transform: none;
   }
-  .dock-grip.dragging span,
-  .dock-grip:focus-visible span {
+  .dock-grip.dragging .bar,
+  .dock-grip:focus-visible .bar {
     background: var(--ink);
   }
   /* Browser preview: the panel sits at the right of the page. */

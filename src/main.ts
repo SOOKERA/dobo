@@ -50,7 +50,8 @@ const app = backendPromise.then(async (b) => {
     },
     () => {},
   );
-  // Windows switched between a 12- and a 24-hour clock: every time shown follows.
+  // Settings switched between the 12- and the 24-hour clock: every time shown follows, in every
+  // window.
   b.onEvent("clock-format", (v) => (i18n.hour12 = v === true));
   if (b.label === "dump") {
     document.documentElement.classList.add("dump");

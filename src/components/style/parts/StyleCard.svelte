@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // A style card: the real background with a little note on it, and its name. Ours fit one
-  // line; yours get up to two lines (the full name on hover) and a ⋯ menu.
+  // A style card: the real background with a little note on it, and its name. Ours keep one
+  // line where they fit and take a second in a narrow panel ("Kraft / workshop", never cut);
+  // yours get up to two lines (the full name on hover) and a ⋯ menu.
   import { composing } from "../../../lib/compose";
   import { focusSelect } from "../../../lib/modal";
   import Icon from "../../Icon.svelte";
@@ -92,11 +93,16 @@
 </div>
 
 <style>
+  /* (The cards of a row share its height when one name takes two lines.) */
   .card {
     position: relative;
     min-width: 0;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
   }
   .pick {
+    flex: 1;
     width: 100%;
     padding: 0;
     border: 0;
@@ -123,18 +129,16 @@
     padding: 5px 8px 6px;
     font-size: 11.5px;
     line-height: 15px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .yours .name {
-    white-space: normal;
-    min-height: 30px;
-    box-sizing: content-box;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .yours .name {
+    min-height: 30px;
+    box-sizing: content-box;
     padding-right: 24px;
   }
   .name.on {

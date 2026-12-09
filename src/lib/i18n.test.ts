@@ -196,8 +196,8 @@ describe("French wording decisions", () => {
     expect(themeShownName({ name: ours.name, light: ours.light, dark: OUR_THEMES[0].dark })).toBe(ours.name);
     expect(tIn("fr", "Your {n} sticky notes are on the board now.", { n: 1 })).toBe("Votre note est maintenant sur le tableau.");
     expect(tIn("fr", "Your {n} sticky notes are on the board now.", { n: 3 })).toBe("Vos 3 notes sont maintenant sur le tableau.");
-    expect(tIn("fr", "Bring in your {n} Windows Sticky Notes?", { n: 1 })).toBe("Récupérer votre note de Pense-bêtes ?");
-    expect(tIn("fr", "Bring in your {n} Windows Sticky Notes?", { n: 3 })).toBe("Récupérer vos 3 notes de Pense-bêtes ?");
+    expect(tIn("fr", "Bring in your {n} Windows Sticky Notes?", { n: 1 })).toBe("Récupérer votre note de Pense‑bêtes ?");
+    expect(tIn("fr", "Bring in your {n} Windows Sticky Notes?", { n: 3 })).toBe("Récupérer vos 3 notes de Pense‑bêtes ?");
     expect(tIn("en", "Bring in your {n} Windows Sticky Notes?", { n: 1 })).toBe("Bring in your note from Windows Sticky Notes?");
     expect(tIn("en", "Your {n} sticky notes are on the board now.", { n: 1 })).toBe("Your sticky note is on the board now.");
   });

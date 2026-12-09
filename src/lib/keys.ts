@@ -14,7 +14,8 @@
 //   Ctrl+Z / Ctrl+Y  undo / redo (also Ctrl+Shift+Z)
 //   Esc              leave the board
 // Down in the empty entry line steps onto the board. The Inbox strip comes first (its head, then
-// its lines while it is open), then the notes; Enter on its head opens or folds it.
+// its lines while it is open), then the notes; Enter on its head opens or folds it. The head is
+// one stop for the arrows; Tab on it goes to its buttons, the Boards chip first.
 import { store } from "./store.svelte";
 import { inboxLines } from "./inbox";
 import { latinKey } from "./keyboard";
@@ -56,9 +57,10 @@ export const STRIP = 0;
 export const isStrip = (id: number): boolean => id === STRIP || store.inboxIds.has(id);
 
 /** Not a copy on its way out: a line moved to another note is shown in both for a moment, and
- * Svelte makes the leaving one inert. (The board made inert under a view, `data-cover`, is still
- * the board.) */
-const LIVE = ":not([inert]:not([data-cover]), [inert]:not([data-cover]) *)";
+ * Svelte makes the leaving one inert (or `data-leaving`, lib/shield.ts `quietOut`: a note's body
+ * folding, a board's place leaving). (The board shielded under a view, `data-covered`, is still
+ * the board; the board waiting under the Calendar, `data-away`, isn't.) */
+export const LIVE = ":not([inert], [inert] *, [data-leaving], [data-leaving] *, [data-away] *)";
 export const liveLine = (id: number) => `[data-line="${id}"]${LIVE}`;
 export const liveNote = (id: number) => `[data-drop-note="${id}"]${LIVE}`;
 
@@ -270,7 +272,9 @@ export function boardKey(e: KeyboardEvent): boolean {
       return true;
     case "Delete":
       if (line) {
-        const after = lines[li + 1] ?? lines[li - 1] ?? null;
+        // (The line after it that isn't one of its own steps, gone with it; else the one above.
+        // Steps show one level deep, right after their task. App audit board M3.)
+        const after = lines.slice(li + 1).find((l) => l.parent_id !== line.id) ?? lines[li - 1] ?? null;
         void store.deleteItem(line);
         store.focus = { note: note.id, item: after && after.id !== line.id ? after.id : null };
       }
@@ -291,9 +295,25 @@ export function boardKey(e: KeyboardEvent): boolean {
       askMenu(line ? "line" : "note", line?.id ?? note.id, null);
       openedByKey();
       return true;
+    case "Tab": {
+      // The strip's head: Tab goes into it, onto its first button (the Boards chip), and on
+      // through its buttons from there. (Elsewhere, Tab goes its own way.)
+      if (line || !note.inbox || e.shiftKey || ctrl || e.altKey) return false;
+      const first = stripHeadButton();
+      if (!first) return false;
+      store.focus = null;
+      first.focus();
+      return true;
+    }
     case "Escape":
       store.focus = null;
       return true;
   }
   return false;
+}
+
+/** The Inbox strip's first button: the Boards chip. */
+export const STRIP_FIRST = "[data-inbox-strip] [data-boards-chip]";
+function stripHeadButton(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`${STRIP_FIRST}${LIVE}`);
 }

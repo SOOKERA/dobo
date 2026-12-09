@@ -24,7 +24,7 @@
 !insertmacro AppEn newerVersionInstalled "A newer version of ${PRODUCTNAME} is already installed! It is not recommended that you install an older version. If you really want to install this older version, it’s better to uninstall the current version first. Select the operation you want to perform and click Next to continue."
 !insertmacro AppEn older "older"
 !insertmacro AppEn olderOrUnknownVersionInstalled "An $R4 version of ${PRODUCTNAME} is installed. ${APP_NAME} Setup replaces it: your notes, settings, shortcuts and taskbar pin stay. Click Next to continue."
-!insertmacro AppEn silentDowngrades "Downgrades are disabled for this installer, can't proceed with the silent installer, please use the graphical interface installer instead.$\n"
+!insertmacro AppEn silentDowngrades "Downgrades are disabled for this installer, can’t proceed with the silent installer, please use the graphical interface installer instead.$\n"
 !insertmacro AppEn unableToUninstall "Unable to uninstall!"
 !insertmacro AppEn uninstallApp "Uninstall ${PRODUCTNAME}"
 !insertmacro AppEn uninstallBeforeInstalling "Replace the installed version (recommended)"
@@ -38,7 +38,7 @@
 !insertmacro AppEn deleteAppData "Also delete my notes"
 ; [APP] A silent or passive install's folder check (installer/hooks.nsh: AppCheckDir).
 !insertmacro AppEn appDirNotWritable "${APP_NAME} Setup installs ${APP_NAME} for you only, without admin rights, so it needs a folder you can change. Windows doesn’t let you change $INSTDIR (folders like Program Files need admin rights).$\n$\nPick another folder, for example $LOCALAPPDATA\Programs\${APP_NAME}."
-!insertmacro AppEn appDirNotWritableSilent "${APP_NAME} Setup installs ${APP_NAME} for you only, without admin rights, so it needs a folder you can change. Windows doesn't let you change $INSTDIR (folders like Program Files need admin rights). Pick another folder with /D=, for example /D=$LOCALAPPDATA\Programs\${APP_NAME}$\n"
+!insertmacro AppEn appDirNotWritableSilent "${APP_NAME} Setup installs ${APP_NAME} for you only, without admin rights, so it needs a folder you can change. Windows doesn’t let you change $INSTDIR (folders like Program Files need admin rights). Pick another folder with /D=, for example /D=$LOCALAPPDATA\Programs\${APP_NAME}$\n"
 ; [APP] ${APP_NAME} Setup's own window (installer/ui.nsh). Plain words, the window's exact labels.
 !insertmacro AppEn appSetupTitle "${APP_NAME} Setup"
 !insertmacro AppEn appVersion "Version ${VERSION}"

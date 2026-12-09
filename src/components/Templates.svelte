@@ -14,6 +14,7 @@
   import { look } from "../lib/look.svelte";
   import { pushLayer } from "../lib/layers";
   import { modal } from "../lib/modal";
+  import { isOff, quietOut } from "../lib/shield";
   import { isWindowDrag } from "../lib/windrag";
   import { arrive, easeHeight, fold, leave, rise, veil } from "../lib/motion";
   import { around, t } from "../lib/i18n.svelte";
@@ -51,7 +52,7 @@
     await store.deleteTemplate(id);
     if (chosen === id) chosen = null;
     await tick();
-    const opts = [...(list?.querySelectorAll<HTMLElement>(".opt") ?? [])].filter((o) => !o.closest("[inert]"));
+    const opts = [...(list?.querySelectorAll<HTMLElement>(".opt") ?? [])].filter((o) => !isOff(o));
     // (Blank note is the first, then Dobo's own.)
     opts[Math.min(i + 1 + builtIns.length, opts.length - 1)]?.focus({ preventScroll: true });
   }
@@ -69,9 +70,12 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<!-- (Floating, a press on the veil over the top bar moves the window and keeps this open.) -->
-<div class="veil" data-drag-through onclick={(e) => !isWindowDrag(e) && onClose()} transition:veil|global></div>
-<div class="dialog" role="dialog" aria-label={t("New note")} transition:rise|global={{ y: -6 }} use:modal={{ initial: "input" }}>
+<!-- (Floating, a press on the veil over the top bar moves the window and keeps this open. A
+     right-click closes it too, and no menu opens under it. Fading out, it is out of reach as
+     every leaving view is: a press is swallowed, the wheel goes on to the board (`quietOut`;
+     break fix, covers L1).) -->
+<div class="veil" data-drag-through onclick={(e) => !isWindowDrag(e) && onClose()} oncontextmenu={(e) => (e.preventDefault(), onClose())} transition:veil|global use:quietOut></div>
+<div class="dialog" role="dialog" aria-modal="true" aria-label={t("New note")} transition:rise|global={{ y: -6 }} use:quietOut use:modal={{ initial: "input" }}>
   <div class="top">
     <h2>{t("New note")}</h2>
     <button class="x" aria-label={t("Close")} data-tip={t("Close")} data-tip-keys="Esc" onclick={onClose}><Icon name="close" size={16} /></button>

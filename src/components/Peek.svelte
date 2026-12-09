@@ -27,7 +27,9 @@
 <div class="peek" class:left onclick={(e) => e.target === e.currentTarget && open(0)}>
   {#each notes as n, i (n.id)}
     {@const inbox = store.inboxIds.has(n.id)}
-    {@const tone = inbox ? { bg: "var(--card)", dot: "var(--box)" } : dark ? swatchOf(n, store.custom).dark : swatchOf(n, store.custom).light}
+    <!-- (Its colour as it is now: the board's list holds no colour, store `ListNote`.) -->
+    {@const now = store.noteById(n.id)}
+    {@const tone = inbox || !now ? { bg: "var(--card)", dot: "var(--box)" } : dark ? swatchOf(now, store.custom).dark : swatchOf(now, store.custom).light}
     {@const open_ = (store.itemsByNote.get(n.id) ?? []).filter((x) => x.kind === "task" && x.done_at == null).length}
     <button class="tab" style:--d="{i * 28}ms" style:--tint={tone.bg} onclick={() => open(n.id)} data-tip={t("Open “{title}”", { title: noteTitle(n) })}>
       <span class="dot" style:background={tone.dot}></span>

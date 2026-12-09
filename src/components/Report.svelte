@@ -13,6 +13,7 @@
   import { look } from "../lib/look.svelte";
   import { pushLayer } from "../lib/layers";
   import { modal, takeFocus } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
   import { copyText } from "../lib/contextmenu";
   import { composing } from "../lib/compose";
   import { reportDraft } from "../lib/reportDraft.svelte";
@@ -152,7 +153,7 @@
   };
 </script>
 
-<div class="sheet" role="dialog" aria-label={t("Report a problem")} tabindex="-1" transition:sheet|global use:modal={{ initial: "textarea" }} onkeydown={keys}>
+<div class="sheet" role="dialog" aria-label={t("Report a problem")} tabindex="-1" transition:sheet|global use:quietOut use:modal={{ initial: "textarea" }} onkeydown={keys}>
   <div class="top">
     <ViewHeader {crumbs} {onBack} {onClose} />
   </div>

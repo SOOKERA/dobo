@@ -111,6 +111,12 @@
     <path d="M10.5 3.5l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z" /><path d="M18 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   {:else if name === "flag"}
     <path d="M5.5 21V4" /><path d="M5.5 4.5c4-2 6.5 1.8 13 .3v8.4c-6.5 1.5-9-2.3-13-.3" />
+  {:else if name === "filter"}
+    <!-- Calendar K2b: which boards show (three lines, each shorter). -->
+    <path d="M4 7h16M7 12h10M10 17h4" />
+  {:else if name === "eye"}
+    <!-- Calendar K2b: how its lines show. -->
+    <path d="M2.8 12s3.3-6.2 9.2-6.2 9.2 6.2 9.2 6.2-3.3 6.2-9.2 6.2S2.8 12 2.8 12z" /><circle cx="12" cy="12" r="2.8" />
   {:else if name === "boards"}
     <!-- Boards and folders: a folder with what it holds branching off it. -->
     <rect x="3.5" y="3.5" width="7.5" height="5.5" rx="1.4" /><path d="M7.2 9v7.6a2 2 0 0 0 2 2h3.6" /><path d="M7.2 12.8h5.6" /><rect x="12.8" y="10.6" width="7.7" height="4.4" rx="1.3" /><rect x="12.8" y="16.4" width="7.7" height="4.4" rx="1.3" />

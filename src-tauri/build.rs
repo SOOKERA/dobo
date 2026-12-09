@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "backup_restore",
     "backup_status",
     "backup_folder",
+    "pick_backup_folder",
     "data_info",
     "open_data_folder",
     "own_folders",

@@ -12,6 +12,7 @@
   import { normalize } from "../lib/capture";
   import { pushLayer } from "../lib/layers";
   import { modal } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
   import { isWindowDrag } from "../lib/windrag";
   import { swatchOf } from "../lib/palette";
   import type { Item, Note } from "../lib/types";
@@ -20,6 +21,7 @@
   import { childrenOf, pathParts } from "../lib/places";
   import { holdsWords, placeKey } from "../lib/placeNav";
   import PathText from "./places/PathText.svelte";
+  import { scopeBrief } from "../lib/scopeFit";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -46,6 +48,13 @@
   }
 
   const names = { work: "Work", personal: "Personal" } as const;
+
+  /** A note's counts, as the Archive's cards say them: only what it has ("3 to do", "2 ideas"),
+   * "Empty" when it has neither. */
+  function noteCounts(open: number, ideas: number, tasks: number): string {
+    const parts = [tasks ? t("{n} to do", { n: open }) : "", ideas ? t("{n} ideas", { n: ideas }) : ""].filter(Boolean);
+    return parts.length ? parts.join(" · ") : t("Empty");
+  }
 
   function inScope(n: Note | undefined): n is Note {
     if (!n || n.archived) return false;
@@ -78,9 +87,10 @@
       .slice(0, 6)
       .map((n) => {
         const its = store.itemsByNote.get(n.id) ?? [];
-        const open = its.filter((i) => i.kind === "task" && i.done_at == null).length;
+        const tasks = its.filter((i) => i.kind === "task");
+        const open = tasks.filter((i) => i.done_at == null).length;
         const ideas = its.filter((i) => i.kind === "idea").length;
-        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), path: notePath(n), boarded: notePath(n).length > 1, where: `${t("{n} to do", { n: open })} · ${t("{n} ideas", { n: ideas })}`, dot: dotOf(n), noteId: n.id, done: false };
+        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), path: notePath(n), boarded: notePath(n).length > 1, where: noteCounts(open, ideas, tasks.length), dot: dotOf(n), noteId: n.id, done: false };
       });
     const lines = (kind: "task" | "idea") =>
       store.items
@@ -114,6 +124,33 @@
     ].filter((g) => g.hits.length);
   });
   let flat = $derived(groups.flatMap((g) => g.hits));
+
+  /** "This space" whenever the title stays whole beside it; its short name ("Here" / « Ici », the
+   * full one as its tooltip) only when it doesn't. Decided from the title's own width and both
+   * names' (the one not shown is laid out unseen), the same answer whichever shows: nothing flips.
+   * The button is named by the words it shows. (Owner call, app audit fixes board-places L1.) */
+  let brief = $state(false);
+  function fitScope(node: HTMLElement, _words: string) {
+    const check = () => {
+      const title = node.querySelector<HTMLElement>("nav .crumb.now");
+      const room = node.querySelector<HTMLElement>(".where");
+      const full = node.querySelector<HTMLElement>(".seg .full");
+      const short = node.querySelector<HTMLElement>(".seg .brief");
+      if (!title || !room || !full || !short) return;
+      brief = scopeBrief(title.scrollWidth, room.clientWidth, full.offsetWidth, short.offsetWidth, untrack(() => brief));
+    };
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    ro?.observe(node);
+    const where = node.querySelector(".where");
+    if (where) ro?.observe(where);
+    check();
+    // (Other words, the language switched: looked at again once they are laid out.)
+    let soon = 0;
+    return {
+      update: () => void (soon ||= requestAnimationFrame(() => ((soon = 0), node.isConnected && check()))),
+      destroy: () => (ro?.disconnect(), cancelAnimationFrame(soon)),
+    };
+  }
 
   $effect(() => {
     void q;
@@ -151,6 +188,9 @@
     }
     store.focusNote(h.noteId);
     const line = h.kind === "note" ? null : Number(h.key.slice(1));
+    // (The line goes into the glow too, as the Calendar's "Show on its board" does: every aim of
+    // the jump centres the line, not the whole note. Breakage fix round, board M1.)
+    if (line != null && store.glow?.id === h.noteId) store.glow = { ...store.glow, line };
     // (A line in a folded note: the note opens to show it.)
     const n = store.notes.find((x) => x.id === h.noteId);
     if (line != null && n?.folded && !store.inboxIds.has(n.id)) void store.setFolded(n, false);
@@ -206,14 +246,21 @@
   });
 </script>
 
-<!-- (Floating, a press on the veil over the top bar moves the window and keeps the search open.) -->
-<div class="veil" aria-hidden="true" data-drag-through onpointerdown={(e) => !isWindowDrag(e) && onClose()} transition:veil|global></div>
-<div class="find" role="dialog" aria-label={t("Search")} transition:pop|global={{ y: -8, scale: 0.99, duration: 260 }} use:modal={{ initial: "#find", restore: () => !jumped }}>
-  <div class="head">
+<!-- (Floating, a press on the veil over the top bar moves the window and keeps the search open.
+     A right-click closes it too, as its menu would open: nothing's menu under it opens then.
+     Fading out, it is out of reach as every leaving view is: a press is swallowed, the wheel
+     goes on to the board (`quietOut`; break fix, covers L1).) -->
+<div class="veil" aria-hidden="true" data-drag-through onpointerdown={(e) => e.button !== 2 && !isWindowDrag(e) && onClose()} oncontextmenu={(e) => (e.preventDefault(), onClose())} transition:veil|global use:quietOut></div>
+<div class="find" role="dialog" aria-modal="true" aria-label={t("Search")} transition:pop|global={{ y: -8, scale: 0.99, duration: 260 }} use:quietOut use:modal={{ initial: "#find", restore: () => !jumped }}>
+  <div class="head" use:fitScope={t("Search") + t("This space") + t("Here (search scope)")}>
     <ViewHeader crumbs={[{ label: t("Search") }]} big={20} onBack={onClose} {onClose}>
-      <div class="seg" role="group" aria-label={t("Search in")}>
+      <div class="seg" class:brief role="group" aria-label={t("Search in")}>
         <button class:on={scope === "all"} aria-pressed={scope === "all"} onclick={() => (scope = "all")}>{t("All spaces")}</button>
-        <button class:on={scope === "this"} aria-pressed={scope === "this"} onclick={() => (scope = "this")} disabled={store.view === "all"}>{t("This space")}</button>
+        <!-- (Its short name only when the title couldn't stay whole beside the full one: fitScope.
+             Named by the words it shows; the other ones are laid out unseen, never read.) -->
+        <button class:on={scope === "this"} aria-pressed={scope === "this"} data-tip={brief ? t("This space") : null} onclick={() => (scope = "this")} disabled={store.view === "all"}
+          ><span class="full">{t("This space")}</span><span class="brief">{t("Here (search scope)")}</span></button
+        >
       </div>
     </ViewHeader>
   </div>
@@ -302,7 +349,9 @@
     right: var(--s6);
     top: var(--head-h, 60px);
     z-index: 45;
-    max-height: calc(100% - 84px);
+    /* (Sized from its own top, whatever the header's height (two rows, narrow): it always ends
+       24 px above the window's edge, its foot whole.) */
+    max-height: calc(100% - var(--head-h, 60px) - var(--s6));
     display: flex;
     flex-direction: column;
     background: var(--card);
@@ -311,6 +360,7 @@
     box-shadow: 0 24px 60px rgba(40, 32, 20, 0.18), 0 4px 12px rgba(40, 32, 20, 0.08);
     overflow: hidden;
     transform-origin: 50% 0;
+    container: find / inline-size;
   }
   .head {
     flex-shrink: 0;
@@ -357,6 +407,23 @@
     font-size: var(--t-sm);
     color: var(--soft);
     cursor: pointer;
+  }
+  /* "This space" by its short name only when the title couldn't stay whole beside it (« Rechercher »
+     in the smallest window): fitScope. The name not shown is laid out unseen (its width known,
+     never read out, no room taken). */
+  .seg button {
+    position: relative;
+    white-space: nowrap;
+  }
+  .seg .brief,
+  .seg.brief .full {
+    position: absolute;
+    left: 0;
+    visibility: hidden;
+  }
+  .seg.brief .brief {
+    position: static;
+    visibility: inherit;
   }
   .seg button.on {
     background: var(--card);
@@ -438,9 +505,12 @@
     flex-shrink: 0;
     background: var(--box);
   }
+  /* Its words keep at least 7em of the row (half of it at most): where it is gives way first, so
+     a name such as « Philanthropie » stays whole in the smallest window; only a word longer than
+     that (a link) breaks. */
   .text {
     flex: 1;
-    min-width: 0;
+    min-width: min(7em, 50%);
     font-size: var(--t-base);
     line-height: 1.4;
     overflow-wrap: anywhere;
@@ -478,7 +548,8 @@
     font-size: var(--t-sm);
     color: var(--muted);
     white-space: nowrap;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
     max-width: 45%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -559,6 +630,14 @@
     /* (Narrow, a note on a board, or a line in one, says where it is: not its counts, not its note.) */
     .where.boarded .wdiv,
     .where.boarded .wrest {
+      display: none;
+    }
+  }
+  /* (The smallest window: a note says its space alone, its name whole beside it; a cut " · 2…"
+     said nothing.) */
+  @container shell (max-width: 400px) {
+    .note .wdiv,
+    .note .wrest {
       display: none;
     }
   }

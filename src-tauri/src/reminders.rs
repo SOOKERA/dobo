@@ -455,11 +455,6 @@ pub fn tick(app: &AppHandle) {
     }
     crate::look::tick(app, now);
     crate::backup::maybe_daily(app, now);
-    // (Also heard at once from Windows, navkeys.rs; this catches a change made while no window
-    // was there to hear it.)
-    if crate::clock::refresh_hour12() {
-        let _ = app.emit("clock-format", crate::clock::hour12());
-    }
 }
 
 // ---- The evening look back ----
@@ -1311,7 +1306,7 @@ mod tests {
         crate::i18n::set("fr");
         assert_eq!(notice_for(&it, Ring::Due, "Hub", at(18, 8)).body, "Prévu hier à 22:00 · Hub");
         assert_eq!(notice_for(&it, Ring::Due, "Hub", at(17, 23)).body, "Prévu à 22:00 · Hub");
-        // Windows on a 12-hour clock: the times too, in either language.
+        // The 12-hour clock (Settings): the times too, in either language.
         crate::clock::set_hour12(true);
         assert_eq!(notice_for(&it, Ring::Due, "Hub", at(18, 8)).body, "Prévu hier à 10:00\u{a0}PM · Hub");
         crate::i18n::set("en");

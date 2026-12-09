@@ -161,7 +161,14 @@ class PlaceUi {
     const r = this.renaming;
     if (!r) return false;
     const p = store.places.find((x) => x.id === r.id);
-    if (!p || !name.trim() || name.trim() === p.name) return (this.renaming = null), true;
+    if (!p || !name.trim() || name.trim() === p.name) {
+      // (Done all the same: a tree opened over the board only for it closes again, the keyboard
+      // back on its row.)
+      if (p) this.focusKey = placeKey(p.id);
+      this.renaming = null;
+      tree.fieldDone();
+      return true;
+    }
     if (this.renameProblem(p.id, name)) return false;
     this.focusKey = placeKey(p.id);
     this.renaming = null;
@@ -173,6 +180,30 @@ class PlaceUi {
   cancelRename() {
     this.renaming = null;
     tree.fieldDone();
+  }
+
+  /** Move to…'s pick for a board or folder (`parent`; null: the top level): moved, lit where it
+   * went (its folder unfolded in the tree), and said with Undo, as a note's move is: from a
+   * folder's cards, nothing else shows where it went. */
+  async movePlace(p: Place, parent: number | null): Promise<boolean> {
+    if (!(await store.movePlace(p, parent))) return false;
+    if (parent != null && tree.folded.has(parent)) tree.setFolded([parent], false);
+    this.lit(placeKey(p.id));
+    const name = p.name;
+    const board = p.kind === "board";
+    const folder = parent == null ? null : (store.places.find((x) => x.id === parent)?.name ?? null);
+    store.showToast(
+      () =>
+        folder == null
+          ? board
+            ? t("Board “{name}” moved to the top level", { name })
+            : t("Folder “{name}” moved to the top level", { name })
+          : board
+            ? t("Board “{name}” moved to {folder}", { name, folder })
+            : t("Folder “{name}” moved to {folder}", { name, folder }),
+      { label: () => t("Undo"), run: () => void store.undo() },
+    );
+    return true;
   }
 
   lit(key: string) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 import { describe, expect, it, vi } from "vitest";
-import { isTopModal, modal, tabTarget } from "./modal";
+import { isTopModal, modal, openedFrom, tabTarget } from "./modal";
 
 describe("Tab inside a view", () => {
   it("goes round its controls, both ways", () => {
@@ -57,6 +57,41 @@ describe("a view opened again while it fades out", () => {
       await Promise.resolve();
       expect(was.focus).toHaveBeenCalledTimes(1);
       expect(isTopModal(node)).toBe(false);
+      view.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("a view opened from a menu's item (App audit fix D)", () => {
+  it("gives the keyboard back to the button that opened the menu, the item being gone", async () => {
+    const field = { focus: vi.fn() };
+    const node = Object.assign(new EventTarget(), {
+      isConnected: true,
+      closest: () => null,
+      contains: (el: unknown) => el === field,
+      hasAttribute: () => false,
+      querySelector: () => field,
+      querySelectorAll: () => [],
+    }) as unknown as HTMLElement;
+    const more = { isConnected: true, closest: () => null, focus: vi.fn(), blur: vi.fn() };
+    const menu = {};
+    // (The menu's item had the keyboard; it is gone once the view closes.)
+    const item = { isConnected: false, closest: (sel: string) => (sel === "[role=menu]" ? menu : null), focus: vi.fn() };
+    const capture = { closest: () => null, focus: vi.fn() };
+    const body = {};
+    vi.stubGlobal("document", { activeElement: item, body, addEventListener: () => {}, getElementById: () => capture, querySelectorAll: () => [] });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    try {
+      openedFrom(menu as Element, more as unknown as Element);
+      const view = modal(node, { initial: "#field" });
+      (document as unknown as { activeElement: unknown }).activeElement = field;
+      node.dispatchEvent(new Event("outrostart"));
+      await Promise.resolve();
+      expect(more.focus).toHaveBeenCalledTimes(1);
+      expect(capture.focus).not.toHaveBeenCalled();
       view.destroy();
     } finally {
       vi.unstubAllGlobals();

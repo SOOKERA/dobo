@@ -14,6 +14,9 @@
   import { groupBackups, noticeText, sameDrive } from "../lib/backups";
   import { pushLayer } from "../lib/layers";
   import { modal, takeFocus } from "../lib/modal";
+  import { quietOut } from "../lib/shield";
+  import { EndHold, firstSections, room, sawRoom, setAside } from "../lib/settingsRoom";
+  import { calmMoment } from "../lib/calm";
   import { firesWhileTyping, latinKey, menuKey } from "../lib/keyboard";
   import { rhythmPresets } from "../lib/rhythm";
   import { APP_NAME } from "../lib/app";
@@ -24,15 +27,20 @@
   import { arrive, crumbIn, crumbOut, easeHeight, fadeQuick, fold, leave, sheet, reduced } from "../lib/motion";
   import { groupsOf, highlight, matchSettings } from "../lib/settingsFind";
   import { askTour } from "../lib/tour.svelte";
+  import { LAYOUTS_BUILT } from "../lib/agendaView";
+  import { calendarNames, openOn, showDone, showRepeats } from "../lib/calendarSettings";
+  import { NAMES_CHOICES, openOnChoices } from "../lib/calendarChoices";
   import { crossesMidnight } from "../lib/plan";
   import { shownHHMM } from "../lib/time";
   import { checkNow, restartNow, updates } from "../lib/updates.svelte";
   import { notesIn, updateState, updateWords } from "../lib/updateWords";
-  import { askedLanguage, dateAndTime, dateFmt, dayName, fileSize, i18n, isKey, keysText, readChoice, switchLanguage, t, type Key, type LangChoice, words, type Words } from "../lib/i18n.svelte";
+  import { askedLanguage, beforeNewWords, dateAndTime, dateFmt, dayName, fileSize, i18n, isHour12, isKey, keysText, languageAtRest, readChoice, switchLanguage, t, type Key, type LangChoice, words, type Words } from "../lib/i18n.svelte";
 
   // `at`: a section to open on (the "?" at the board's corner and F1 open Help); `n` changes on
-  // each ask, so asking again while Settings is open goes there again.
-  let { onClose, at = null }: { onClose: () => void; at?: { key: Key; n: number } | null } = $props();
+  // each ask, so asking again while Settings is open goes there again. `whole`: every section
+  // made at once (the warm-up off the page, lib/rehearse.ts: the first opening finds them all
+  // ready).
+  let { onClose, at = null, whole = false }: { onClose: () => void; at?: { key: Key; n: number } | null; whole?: boolean } = $props();
 
   // Esc closes Settings; Back (the mouse's back button, Alt+Left, Backspace) leaves the search
   // first, and Forward brings that search back.
@@ -59,6 +67,8 @@
       if (sec.getBoundingClientRect().top <= line || !cur) cur = sec.dataset.key ?? cur;
       else break;
     }
+    // (Held at the end only by a scroll that went down to it: break fix, covers M1.)
+    end.scrolled(sheetEl);
     // At the very bottom, the last section is the one you're in even if it's short.
     if (sheetEl.scrollTop + sheetEl.clientHeight >= sheetEl.scrollHeight - 2) {
       const all = sheetEl.querySelectorAll<HTMLElement>("section:not(.gone)");
@@ -66,11 +76,21 @@
     }
     if (cur && cur !== section && isKey(cur)) section = cur;
   }
+  /** At the end (End, or scrolled all the way down): the sections drawn there for the first time
+   * take their real height, taller or shorter than kept, and the page is kept at its end, never
+   * left short of it (covers fix M1). Let go by a scroll up, a press, another key, and by any
+   * scroll the page starts itself (`place`, `toTop`): lib/settingsRoom.ts. */
+  const end = new EndHold();
   function toTop() {
     q = "";
+    end.on = false;
     sheetEl?.scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" });
   }
   let crumbs = $derived<Crumb[]>([{ label: t("Settings"), go: toTop }, { label: q.trim() ? t("Search: {q}", { q: q.trim() }) : t(section) }]);
+  // Every section's name, so the path takes one shape per width (« Paramètres › » doesn't go for
+  // « Heures de travail » and come back as you scroll on). In the page's order (a test checks it).
+  const SECTIONS: Key[] = ["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"];
+  let steady = $derived(SECTIONS.map((k) => t(k)));
   // Back: out of the search first (one level), else back to the board.
   let left = "";
   function onBack() {
@@ -91,13 +111,23 @@
   function place(key: Key, smooth: boolean) {
     const sec = sheetEl?.querySelector<HTMLElement>(`section[data-key="${key}"]`);
     if (!sheetEl || !sec || !topEl) return;
+    end.on = false;
     sheetEl.scrollTo({ top: sec.offsetTop - topEl.offsetHeight, behavior: smooth ? "smooth" : "auto" });
   }
   function goTo(key: Key) {
     q = "";
-    place(key, opened && !reduced());
+    const smooth = opened && !reduced();
     section = key;
+    end.on = false;
     pinned = { key, until: performance.now() + 1500 };
+    // (On the way there every section is made and drawn, so the scroll ends where the section
+    // really is. Opening on it, it is one of the first made: there at once.)
+    const go = () => {
+      if (smooth) drawAll();
+      place(key, smooth);
+    };
+    if (smooth || !made.has(key)) void makeAll().then(go);
+    else go();
   }
   $effect(() => {
     const a = at;
@@ -107,19 +137,63 @@
   $effect(() => {
     if (!sheetEl) return;
     const el = sheetEl;
-    const ro = new ResizeObserver(() => {
-      if (pinned && performance.now() < pinned.until) place(pinned.key, false);
+    const ro = new ResizeObserver((es) => {
+      // (Each section's height, for the next time Settings opens: lib/settingsRoom.ts. Not one
+      // still waiting to be made: that is only the guess.)
+      for (const e of es) {
+        const sec = e.target as HTMLElement;
+        if (!sec.classList.contains("later")) sawRoom(sec.dataset.key ?? "", innerWidth, i18n.lang, e.borderBoxSize?.[0]?.blockSize ?? 0);
+      }
+      // (At the end, it stays there as the last sections take their real height; on its way
+      // there (End's glide), once it has stopped: `settled`.)
+      if (!end.grew(el) && pinned && performance.now() < pinned.until) place(pinned.key, false);
     });
+    // (A scroll on its way, and where it stops: `scrollend`, else a moment without a scroll.)
+    let quiet = 0;
+    const settled = () => {
+      clearTimeout(quiet);
+      end.settled(el, !reduced());
+    };
+    const ends = "onscrollend" in el;
+    const moved = () => {
+      end.moving();
+      if (!ends) {
+        clearTimeout(quiet);
+        quiet = window.setTimeout(settled, 150);
+      }
+    };
+    el.addEventListener("scroll", moved, { passive: true });
+    if (ends) el.addEventListener("scrollend", settled);
     for (const s of el.querySelectorAll("section")) ro.observe(s);
     const free = () => (pinned = null);
-    el.addEventListener("wheel", free, { passive: true });
-    el.addEventListener("pointerdown", free);
-    el.addEventListener("keydown", free);
+    // (Scrolling back up by hand, or pressing elsewhere, lets the end go.)
+    const wheel = (e: WheelEvent) => {
+      free();
+      if (e.deltaY < 0) end.on = false;
+    };
+    const press = () => {
+      free();
+      end.on = false;
+      // (The scrollbar pressed: the page made whole first, so a drag to the end lands there.)
+      void makeAll();
+    };
+    const key = (e: KeyboardEvent) => {
+      free();
+      // (End in the search field moves its caret: not the page.)
+      if (e.key === "End" && e.target === el && !e.shiftKey && !e.altKey) end.on = true;
+      else if (!(e.target === el && ["End", "PageDown", "ArrowDown", " "].includes(e.key))) end.on = false;
+    };
+    el.addEventListener("wheel", wheel, { passive: true });
+    el.addEventListener("pointerdown", press);
+    el.addEventListener("keydown", key);
     return () => {
       ro.disconnect();
-      el.removeEventListener("wheel", free);
-      el.removeEventListener("pointerdown", free);
-      el.removeEventListener("keydown", free);
+      clearTimeout(quiet);
+      el.removeEventListener("scroll", moved);
+      el.removeEventListener("scrollend", settled);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("pointerdown", press);
+      el.removeEventListener("keydown", key);
     };
   });
   function seeKeys() {
@@ -151,11 +225,173 @@
     }
   }
 
+  // ---- Sections out of sight: not laid out until they near (smooth round S12) ----
+  // Settings opens laying out only what shows (`content-visibility: auto` on each section); one
+  // not drawn yet keeps the height it had the last time here, else a guess (lib/settingsRoom.ts).
+  // While searching, and on a smooth way to a section, every section is drawn: what moves is
+  // measured where it really is. (Until Settings closes: drawn once, each keeps its height.)
+  const roomW = typeof window === "undefined" ? 1000 : window.innerWidth;
+  const roomOf = (key: Key) => `${room(key, roomW, i18n.lang)}px`;
+  function drawAll() {
+    sheetEl?.classList.add("whole");
+  }
+
+  // ---- Sections made as they're needed (covers fix M2) ----
+  // Settings opens making only the sections that fill the window (from the one it opens on): the
+  // rest wait, each its height kept (`later`), and are made one a frame from the next frame on,
+  // the nearest first, all out of sight. Making them all in the key's own task was ~80 ms at a
+  // slow CPU before the first frame. A search, a jump to a section, a press on the scrollbar,
+  // or a key that moves through the page (Tab, End…) makes the rest at once first.
+  const untilMade = untrack(() => (whole ? SECTIONS : firstSections(SECTIONS, at?.key ?? null, roomW, i18n.lang, typeof window === "undefined" ? 900 : window.innerHeight)));
+  let made = $state.raw<ReadonlySet<string>>(new Set(untilMade));
+  /** Every section made (then the page updated). */
+  function makeAll(): Promise<void> {
+    if (made.size < SECTIONS.length) made = new Set(SECTIONS);
+    return tick();
+  }
+  // (The order the rest come in: the nearest to those made first, below before above.)
+  const restOrder = (() => {
+    const i = SECTIONS.findIndex((k) => untilMade.includes(k));
+    const j = i + untilMade.length - 1;
+    const out: Key[] = [];
+    for (let d = 1; d < SECTIONS.length; d++) {
+      if (j + d < SECTIONS.length) out.push(SECTIONS[j + d]);
+      if (i - d >= 0) out.push(SECTIONS[i - d]);
+    }
+    return out;
+  })();
+  $effect(() => {
+    let gone = false;
+    const frame = () => new Promise((r) => requestAnimationFrame(r));
+    void (async () => {
+      // (After the opening's first frame.)
+      await frame();
+      await frame();
+      for (const k of restOrder) {
+        if (gone) return;
+        if (made.has(k)) continue;
+        made = new Set([...made, k]);
+        await frame();
+      }
+    })();
+    return () => void (gone = true);
+  });
+  // (A key that moves through the page: before Tab looks for the next control, modal.ts.)
+  $effect(() => {
+    const MOVES = ["Tab", "End", "Home", "PageDown", "PageUp"];
+    const key = (e: KeyboardEvent) => {
+      if (made.size === SECTIONS.length || recording) return;
+      if (MOVES.includes(e.key) || (e.target === sheetEl && ["ArrowDown", "ArrowUp", " "].includes(e.key))) void makeAll();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  });
+  // Then, in calm moments after the opening, each section is drawn for good, one at a time (a
+  // frame each for one not drawn yet): from then on its height is its own, never a guess, so a
+  // jump to the end or a drag of the scrollbar lands where it should, and it stays in what screen
+  // readers see (a section the page skips, `content-visibility: auto` out of sight, is missing
+  // from it: its heading out of reach of heading keys and browse mode). Break fix, covers M2.
+  // (A change of look sets what is out of sight aside for its own moment, lib/lookAside.ts. A
+  // change of language or of the window's width would lay every kept section out anew, in its
+  // new words or at its new width: Settings gives those out of sight back to `auto` first
+  // (`spare`), then keeps them again here. Fixes 2, covers L1.)
+  /** Each keeping pass (a new one stops the last). */
+  let keeping = 0;
+  /** When the window's width last changed (ms): sections are kept again only once it has stopped. */
+  let resizedAt = -Infinity;
+  /** (A drag of the window's edge is a run of sizes: kept again this long after the last.) */
+  const RESIZE_QUIET = 400;
+  function keepRest() {
+    const el = sheetEl;
+    if (!el) return;
+    const mine = ++keeping;
+    const gone = () => mine !== keeping;
+    /** A calm moment, the window's width still and no language switch under way. */
+    const calm = async () => {
+      for (;;) {
+        await calmMoment(gone, 20);
+        if (gone()) return false;
+        const wait = RESIZE_QUIET - (performance.now() - resizedAt);
+        if (wait <= 0 && languageAtRest()) return true;
+        await new Promise((r) => setTimeout(r, Math.max(wait, 100)));
+      }
+    };
+    void (async () => {
+      for (const sec of el.querySelectorAll<HTMLElement>("section")) {
+        if (sec.classList.contains("kept")) continue;
+        if (!(await calm())) return;
+        // (Every section made by then; if not yet, now.)
+        await makeAll();
+        if (gone() || !sec.isConnected) return;
+        // (Drawn already, near the view or every section while searching: kept, nothing to wait.)
+        const drawn = sec.firstElementChild?.checkVisibility?.({ contentVisibilityAuto: true }) !== false;
+        sec.classList.add("kept");
+        if (!drawn) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+    })();
+  }
+  $effect(() => {
+    if (!sheetEl) return;
+    untrack(keepRest);
+    return () => void keeping++;
+  });
+  // The sections in sight, as the browser last drew the page (read without laying it out).
+  const inSight = new Set<Element>();
+  $effect(() => {
+    const el = sheetEl;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const e of es) {
+          if (e.isIntersecting) inSight.add(e.target);
+          else inSight.delete(e.target);
+        }
+      },
+      { root: el },
+    );
+    for (const s of el.querySelectorAll("section")) io.observe(s);
+    return () => (io.disconnect(), inSight.clear());
+  });
+  /** Each kept section wholly out of sight given back to `auto` (lib/settingsRoom.ts), kept again
+   * in calm moments (`keepRest`). Not while searching: what isn't found is set aside already, the
+   * rest drawn whole. (Nothing known of what is in sight yet: nothing.) Whether any was. */
+  function spare(): boolean {
+    const el = sheetEl;
+    if (!el || q.trim() || !inSight.size) return false;
+    const any = setAside(el, inSight, document.activeElement);
+    if (any) keepRest();
+    return any;
+  }
+  // A language switch: set aside once the old words are out, before the new ones go in (as the
+  // board does: i18n.svelte.ts).
+  $effect(() => beforeNewWords(spare));
+  // A change of the window's width (a drag of its edge, Window's widths below): set aside before
+  // the page is laid out at the new width (`resize` comes just before, in the same frame).
+  $effect(() => {
+    let w = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === w) return;
+      w = window.innerWidth;
+      resizedAt = performance.now();
+      spare();
+    };
+    window.addEventListener("resize", resized);
+    return () => window.removeEventListener("resize", resized);
+  });
+
   // Filtering: what doesn't match is set aside; what stays glides to its new place.
   let none = $state(false);
-  function filter(text: string) {
+  /** (Whether anything was set aside or brought back: the place in the page may have changed.) */
+  function filter(text: string): boolean {
     const root = sheetEl;
-    if (!root) return;
+    if (!root) return false;
+    // (Nothing searched and nothing set aside, as Settings opens: nothing to read or move.)
+    if (!text.trim() && !root.querySelector(".gone")) {
+      none = false;
+      highlight(root, []);
+      return false;
+    }
+    drawAll();
     const secs = Array.from(root.querySelectorAll<HTMLElement>("section"));
     const groups = secs.map((s) => ({ s, title: s.querySelector("h3")?.textContent ?? "", key: s.dataset.key, gs: groupsOf(s) }));
     const flat = groups.flatMap((g) => g.gs.map((els) => ({ g, els, section: g.title, key: g.key, text: els.map((e) => e.textContent ?? "").join(" ") })));
@@ -166,7 +402,7 @@
     for (const g of groups) g.s.classList.toggle("gone", !flat.some((f, i) => f.g === g && found.show[i]));
     none = !found.any;
     highlight(root, found.marks);
-    if (reduced()) return;
+    if (reduced()) return true;
     for (const el of moving) {
       if (el.classList.contains("gone")) continue;
       const a = before.get(el);
@@ -174,12 +410,14 @@
       if (!a) el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
       else if (el.tagName === "SECTION" && Math.abs(a.top - b.top) > 1) el.animate([{ transform: `translateY(${a.top - b.top}px)` }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
+    return true;
   }
   $effect(() => {
     const text = q;
-    tick().then(() => {
-      filter(text);
-      onScroll();
+    tick().then(async () => {
+      // (Searching: every section made first, to be searched.)
+      if (text.trim()) await makeAll();
+      if (filter(text)) onScroll();
     });
   });
   // Lines that appear while searching (a switch turned on) follow the search too.
@@ -492,6 +730,12 @@
   // (A development or test build never looks: nothing said about the daily check there.)
   let updWords = $derived(updateWords(upd, updAuto && info?.kind !== "dev", when));
 
+  // ---- Calendar K6: the Calendar's own settings (calendarSettings.ts reads them; its menu writes
+  // the same ones) ----
+  const OPEN_ON = openOnChoices(LAYOUTS_BUILT);
+  let calOpenOn = $derived(openOn(store.settings));
+  let calNames = $derived(calendarNames(store.settings));
+
   // ---- Language (Follow Windows · English · Français): each name in its own language ----
   let langChoice = $derived(readChoice(store.settings.language));
   const LANGS: [LangChoice, string | null][] = [
@@ -502,6 +746,19 @@
   function setLanguage(c: LangChoice) {
     if (c === (askedLanguage() ?? langChoice)) return;
     void switchLanguage(c, () => store.setSetting("language", c), sheetEl);
+  }
+  // ---- Clock (12-hour (AM/PM) · 24-hour): every time Dobo shows, notifications too; 24-hour
+  // until chosen ----
+  let clock12 = $derived(isHour12(store.settings.clock));
+  const CLOCKS = [
+    ["12", "12-hour (AM/PM)"],
+    ["24", "24-hour"],
+  ] as const;
+  function setClock(v: "12" | "24") {
+    if (v === (clock12 ? "12" : "24")) return;
+    // (At once here; Rust tells the other window and uses it for the notifications.)
+    i18n.hour12 = v === "12";
+    void store.setSetting("clock", v);
   }
   // "Wait before opening" at the screen edge, in ms (a moment: as it always was).
   const EDGE_WAITS = [
@@ -517,9 +774,9 @@
 </script>
 
 <!-- (The keyboard comes in: to its search, or to the sheet when it opens on a section.) -->
-<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Settings")} tabindex="-1" bind:this={sheetEl} onscroll={onScroll} transition:sheet|global use:modal={{ initial: untrack(() => at) ? "self" : "#settings-find" }}>
+<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Settings")} tabindex="-1" bind:this={sheetEl} onscroll={onScroll} transition:sheet|global use:quietOut use:modal={{ initial: untrack(() => at) ? "self" : "#settings-find" }}>
   <div class="top" bind:this={topEl} data-drag-area={store.win.mode === "floating" || undefined}>
-    <ViewHeader {crumbs} big={24} {onBack} {onClose} />
+    <ViewHeader {crumbs} {steady} big={24} {onBack} {onClose} />
     <!-- (The whole field is a control: its icon and edges never move the window.) -->
     <div class="find-field" data-no-drag>
       <Icon name="search" size={16} />
@@ -535,7 +792,8 @@
   {/if}
 
   <!-- The same switch as Style › Dark mode and the sun/moon in the header (one setting). -->
-  <section data-key="Appearance">
+  <section data-key="Appearance" class:later={!made.has("Appearance")} style:--room={roomOf("Appearance")}>
+    {#if made.has("Appearance")}
     <h3>{t("Appearance")}</h3>
     <div class="tabs appear" role="radiogroup" use:roving aria-label={t("Appearance")}>
       {#each APPEARANCE as [k, label, title] (k)}
@@ -549,7 +807,7 @@
       </div>
     {/if}
     {@render noteSwap(dm.mode, `${t(APPEARANCE_NOTE[dm.mode])} ${t("Dark mode darkens the app and the notes; the board keeps its own look unless your theme has a Dark style (Style › Themes).")}`)}
-    <div class="line lang">
+    <div class="line opts lang">
       <span>{t("Language / Langue")}{#if langChoice === "system"}<small transition:fold={{ y: 0, duration: 240 }}>{i18n.system === "fr" ? t("Now in French, like Windows.") : t("Now in English, like Windows.")}</small>{/if}</span>
       <div class="seg" role="radiogroup" aria-label={t("Language")} use:roving>
         {#each LANGS as [k, name] (k)}
@@ -557,13 +815,23 @@
         {/each}
       </div>
     </div>
+    <div class="line opts">
+      <span>{t("Clock")}</span>
+      <div class="seg" role="radiogroup" aria-label={t("Clock")} use:roving>
+        {#each CLOCKS as [k, label] (k)}
+          <button role="radio" aria-checked={clock12 === (k === "12")} class:on={clock12 === (k === "12")} onclick={() => setClock(k)}>{t(label)}</button>
+        {/each}
+      </div>
+    </div>
+    {/if}
   </section>
 
   <!-- Second, right after Appearance and its language (modelled on Pako's Settings › Updates):
        this copy and where its update stands, with its one button; then the daily check. -->
-  <section data-key="Updates">
+  <section data-key="Updates" class:later={!made.has("Updates")} style:--room={roomOf("Updates")}>
+    {#if made.has("Updates")}
     <h3>{t("Updates")}</h3>
-    <div class="line">
+    <div class="line opts">
       <span>
         <span class="upd-name">{APP_NAME} {upd?.current || info?.version || ""}{#if info}<span class="upd-kind" transition:fadeQuick>{` · ${t(LINE_KIND[info.kind])}`}</span>{/if}</span>
         <span class="small-swap">{#key updState}<small in:crumbIn out:crumbOut>{updWords}</small>{/key}</span>
@@ -588,9 +856,11 @@
       <span>{t("What’s new")} <small>{t("What this version brings.")}</small></span>
       <button class="small" onclick={() => store.openWhatsNew("settings")}>{t("Read")}</button>
     </div>
+    {/if}
   </section>
 
-  <section data-key="Window">
+  <section data-key="Window" class:later={!made.has("Window")} style:--room={roomOf("Window")}>
+    {#if made.has("Window")}
     <h3>{t("Window")}</h3>
     <div class="modes">
       <button class="mode" class:on={store.win.chosen === "docked"} aria-pressed={store.win.chosen === "docked"} onclick={() => setMode("docked")} disabled={!store.win.docked_possible}>
@@ -615,14 +885,14 @@
       </label>
     {/if}
     {#if store.win.mode === "docked"}
-      <div class="line" transition:fold>
+      <div class="line opts" transition:fold>
         <span>{t("Side of the screen")}</span>
         <div class="seg" role="group" aria-label={t("Side")}>
           <button class:on={store.win.side === "left"} aria-pressed={store.win.side === "left"} onclick={() => setSide("left")}>{t("Left")}</button>
           <button class:on={store.win.side === "right"} aria-pressed={store.win.side === "right"} onclick={() => setSide("right")}>{t("Right")}</button>
         </div>
       </div>
-      <div class="line" transition:fold>
+      <div class="line opts" transition:fold>
         <span>
           {t("Width")}
           <span class="small-swap">
@@ -646,7 +916,7 @@
       {#if store.settings.edge_open}
         <!-- How long the pointer stays against the edge first (lib.rs edge_wait): a moment, as it
              always was, or longer, so a mouse passing by doesn't open it. -->
-        <div class="line sub" transition:fold>
+        <div class="line opts sub" transition:fold>
           <span>{t("Wait before opening")} <small>{t("So a mouse passing by doesn’t open it.")}</small></span>
           <div class="seg" role="group" aria-label={t("Wait before opening")}>
             {#each EDGE_WAITS as [ms, label] (ms)}
@@ -664,11 +934,13 @@
         </label>
       {/if}
     {/if}
+    {/if}
   </section>
 
-  <section data-key="Notes">
+  <section data-key="Notes" class:later={!made.has("Notes")} style:--room={roomOf("Notes")}>
+    {#if made.has("Notes")}
     <h3>{t("Notes")}</h3>
-    <div class="line">
+    <div class="line opts">
       <span>{t("Note size")} <small>{t("Also Ctrl+wheel, or the A A A at the board’s corner.")}</small></span>
       <div class="seg" role="group" aria-label={t("Note size")}>
         {#each SIZES as s (s)}
@@ -676,7 +948,7 @@
         {/each}
       </div>
     </div>
-    <div class="line">
+    <div class="line opts">
       <span>{t("Dates written in a note")} <small>{t("“Call the client tomorrow 9am”: the date gets a dotted line and can become a reminder.")}</small></span>
       <div class="seg" role="group" aria-label={t("Dates written in a note")}>
         {#each [["ask", "Ask"], ["auto", "Automatic"], ["off", "Off"]] as const as [k, label] (k)}
@@ -685,9 +957,11 @@
       </div>
     </div>
     <p class="note">{t("Automatic adds the reminder only when the date is certain (a day and an hour, like “Monday 2:30pm”).")}</p>
+    {/if}
   </section>
 
-  <section data-key="Archive">
+  <section data-key="Archive" class:later={!made.has("Archive")} style:--room={roomOf("Archive")}>
+    {#if made.has("Archive")}
     <h3>{t("Archive")}</h3>
     <div class="line">
       <span
@@ -696,20 +970,66 @@
       >
       <button class="small" onclick={() => store.openArchive("settings")}>{t("Open the archive")}</button>
     </div>
+    {/if}
   </section>
 
-  <section data-key="My day">
+  <!-- Calendar K6: how the Calendar opens, the names on its lines, and what it shows. -->
+  <section data-key="Calendar" class:later={!made.has("Calendar")} style:--room={roomOf("Calendar")}>
+    {#if made.has("Calendar")}
+    <h3>{t("Calendar")}</h3>
+    <div class="line opts">
+      <span>{t("Open or close it")} <small>{t("Or its button in the header, the word “Next”, or Calendar at the top of the boards’ tree.")}</small></span>
+      <span class="keys">{keysText("Ctrl+Shift+A")}</span>
+    </div>
+    <!-- (Four choices: a row of their own under their words, as the rhythms', so the French fits
+         a narrow panel.) -->
+    {#if OPEN_ON.length}
+      <div class="line">
+        <span>{t("Opens on")} <small>{t("Each opening starts on today.")}</small></span>
+      </div>
+      <div class="tabs" role="radiogroup" aria-label={t("Opens on")} use:roving>
+        {#each OPEN_ON as [k, label] (k)}
+          <button role="radio" class:on={calOpenOn === k} aria-checked={calOpenOn === k} onclick={() => store.setSetting("calendar_open_on", k)}>{t(label)}</button>
+        {/each}
+      </div>
+    {/if}
+    <!-- (Calendar fix F6: radios in a row of their own, as Opens on above and the eye card's.) -->
+    <div class="line">
+      <span>{t("Names on each line")} <small>{t("Where each line lives, left to right: Work › Clients › Website.")}</small></span>
+    </div>
+    <div class="tabs three" role="radiogroup" aria-label={t("Names on each line")} use:roving>
+      {#each NAMES_CHOICES as [k, label] (k)}
+        <button role="radio" class:on={calNames === k} aria-checked={calNames === k} onclick={() => store.setSetting("calendar_names", k)}>{t(label)}</button>
+      {/each}
+    </div>
+    <label class="line check">
+      <span>{t("Show done tasks")} <small>{t("Struck through, on their day.")}</small></span>
+      <input type="checkbox" checked={showDone(store.settings)} onchange={(e) => store.setSetting("calendar_show_done", e.currentTarget.checked)} />
+      <span class="sw" aria-hidden="true"></span>
+    </label>
+    <label class="line check">
+      <span>{t("Show a repeat’s later times")} <small>{t("Its next time always shows; the later ones are drawn dashed.")}</small></span>
+      <input type="checkbox" checked={showRepeats(store.settings)} onchange={(e) => store.setSetting("calendar_show_repeats", e.currentTarget.checked)} />
+      <span class="sw" aria-hidden="true"></span>
+    </label>
+    {/if}
+  </section>
+
+  <section data-key="My day" class:later={!made.has("My day")} style:--room={roomOf("My day")}>
+    {#if made.has("My day")}
     <h3>{t("My day")}</h3>
     <div class="hours">
       <label>{t("Starts at")} <TimeField label={t("My day starts at")} value={day.start} onChange={(v) => setDay({ start: v })} /></label>
       <label>{t("Ends at")} <TimeField label={t("My day ends at")} value={day.end} onChange={(v) => setDay({ end: v })} /></label>
     </div>
     <p class="note">{t("Used for “Later… this evening / tomorrow morning”, the hours shown when you drag a task onto a time, and the evening look back (at the end of work hours on work days, else at the end of your day).")}</p>
+    {/if}
   </section>
 
-  <section data-key="Screen">
+  <section data-key="Screen" class:later={!made.has("Screen")} style:--room={roomOf("Screen")}>
+    {#if made.has("Screen")}
     <h3>{t("Screen")}</h3>
-    <div class="line">
+    <div class="line opts">
       <span>{t("Show on")}</span>
       <div class="seg" role="group" aria-label={t("Show on")}>
         <button class:on={monitor === "mouse"} aria-pressed={monitor === "mouse"} onclick={() => setMonitor("mouse")}>{t("Screen with the mouse")}</button>
@@ -719,7 +1039,8 @@
       </div>
     </div>
     {#if layout}
-      <div class="screens" style:height="{layout.h + 8}px" role="radiogroup" aria-label={t("Screens")} use:roving>
+      <!-- (A whole number of px, as `.modes` above: every section below starts on a whole pixel.) -->
+      <div class="screens" style:height="{Math.round(layout.h) + 8}px" role="radiogroup" aria-label={t("Screens")} use:roving>
         {#each layout.boxes as b (b.m.key)}
           <button
             class="screen"
@@ -741,9 +1062,11 @@
       </div>
       {@render noteSwap(monitor === "mouse", monitor === "mouse" ? t("Opens on whichever screen the mouse is on. Click a screen to always use it.") : t("Always opens on the highlighted screen while it is connected."))}
     {/if}
+    {/if}
   </section>
 
-  <section data-key="Work hours">
+  <section data-key="Work hours" class:later={!made.has("Work hours")} style:--room={roomOf("Work hours")}>
+    {#if made.has("Work hours")}
     <h3>{t("Work hours")}</h3>
     <label class="line check">
       <span>{t("Switch between Work and Personal by the clock")}</span>
@@ -769,9 +1092,11 @@
       <p class="note"><Icon name="bell" size={14} /> {t("Reminders always ring. When one from the other space rings, the board switches to it. You can still switch by hand; the clock takes over again at its next change.")}</p>
       </div>
     {/if}
+    {/if}
   </section>
 
-  <section data-key="Reminders">
+  <section data-key="Reminders" class:later={!made.has("Reminders")} style:--room={roomOf("Reminders")}>
+    {#if made.has("Reminders")}
     <h3>{t("Reminders")}</h3>
     <div class="line">
       <span>{t("Default rhythm for deadlines")} <small>{t("End a line with\u00a0! to make a deadline.")}</small></span>
@@ -793,21 +1118,23 @@
 
     <h4>{t("Tidy the Inbox")}</h4>
     <label class="line check">
-      <span>{t("Every day at")} <TimeField variant="inline" label={t("Tidy every day at")} value={tidy.time} onChange={(v) => setTidy({ time: v })} /></span>
+      <span class="sentence">{t("Every day at")} <TimeField variant="inline" label={t("Tidy every day at")} value={tidy.time} onChange={(v) => setTidy({ time: v })} /></span>
       <input type="checkbox" checked={tidy.daily} onchange={(e) => setTidy({ daily: e.currentTarget.checked })} />
       <span class="sw" aria-hidden="true"></span>
     </label>
     <label class="line check">
-      <span>{t("When")} <input class="inline num" type="number" min="2" max="99" value={tidy.many} onchange={(e) => setTidy({ many: Math.max(2, Number(e.currentTarget.value) || 10) })} onclick={(e) => e.stopPropagation()} /> {t("things wait")}</span>
+      <span class="sentence">{t("When")} <input class="inline num" type="number" min="2" max="99" value={tidy.many} onchange={(e) => setTidy({ many: Math.max(2, Number(e.currentTarget.value) || 10) })} onclick={(e) => e.stopPropagation()} /> {t("things wait")}</span>
       <input type="checkbox" checked={tidy.when_many} onchange={(e) => setTidy({ when_many: e.currentTarget.checked })} />
       <span class="sw" aria-hidden="true"></span>
     </label>
+    {/if}
   </section>
 
-  <section data-key="Keyboard">
+  <section data-key="Keyboard" class:later={!made.has("Keyboard")} style:--room={roomOf("Keyboard")}>
+    {#if made.has("Keyboard")}
     <h3>{t("Keyboard")}</h3>
     {#each keyRows as [which, label] (which)}
-      <div class="line">
+      <div class="line opts">
         <span>{label}</span>
         <span class="keyset" data-keys-row={which}>
           <span class="keys" class:rec={recording === which} aria-live="polite"><span class="tswap">{#key recording === which}<span in:crumbIn out:crumbOut>{recording === which ? t("Press the new keys…") : keysText(store.shortcuts[which])}</span>{/key}</span></span>
@@ -828,13 +1155,20 @@
       {#if keyError?.which === which}<p class="error" transition:fold>{keyError.msg}</p>
       {:else if taken.includes(which) && recording !== which}<p class="error" transition:fold>{t("{keys} is taken by another app, so it does nothing now. Choose another.", { keys: keysText(store.shortcuts[which]) })}</p>{/if}
     {/each}
-    <div class="line">
+    <div class="line opts">
       <span>{t("Add a task · an idea · a deadline")}</span>
       <span class="keys">{t("Enter · Shift+Enter · end with\u00a0!")}</span>
     </div>
     <h4>{t("On the board")}</h4>
     <div class="keymap">
-      {#each [["Down", "from the empty entry line: onto the board"], ["Up / Down", "move between lines"], ["Left / Right", "move between notes"], ["Space", "tick the task"], ["Enter · F2", "edit the line (on a note: rename it; double-click works too)"], ["Backspace", "task ↔ idea (also at the start of a line you’re editing)"], ["Delete", "delete the line"], ["Ctrl+Up / Down", "move the line"], ["F", "fold or unfold the note"], ["Ctrl+Z · Ctrl+Y", "undo · redo"], ["Ctrl + / Ctrl − / Ctrl 0", "note size"], ["Page Up / Down · Home / End", "scroll the board"], ["Esc", "leave the board, then hide"]] as const as [k, what] (k)}
+      {#each [["Down", "from the empty entry line: onto the board (into the Calendar while it’s open)"], ["Up / Down", "move between lines"], ["Left / Right", "move between notes"], ["Space", "tick the task"], ["Enter · F2", "edit the line (on a note: rename it; double-click works too)"], ["Backspace", "task ↔ idea (also at the start of a line you’re editing)"], ["Delete", "delete the line"], ["Ctrl+Up / Down", "move the line"], ["F", "fold or unfold the note"], ["Ctrl+Z · Ctrl+Y", "undo · redo"], ["Ctrl + / Ctrl − / Ctrl 0", "note size"], ["Page Up / Down · Home / End", "scroll the board"], ["Esc", "leave the board, then hide"]] as const as [k, what] (k)}
+        <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
+      {/each}
+    </div>
+    <!-- Calendar K6: its keys (they act only while the keyboard is in it). -->
+    <h4>{t("In the Calendar")}</h4>
+    <div class="keymap">
+      {#each [["Left / Right", "a day before or after"], ["Page Up / Down", "a week before or after (in Month: a month)"], ["T", "back to today"], ["1 · 2 · 3", "Agenda · Week · Month"], ["Up / Down", "move between lines"], ["Space", "tick the task"], ["Enter", "edit the line"], ["Delete", "delete the line"], ["Shift+F10 · Menu key", "its menu, Show on its board first"], ["Tab", "on a late line: Today, Tomorrow, Pick a day…"], ["Arrows · Home / End", "in the Month’s days: a day or a week, the week’s first or last day (in the grid, Enter opens the day in the Agenda)"], ["Shift+Page Up / Down", "in the Month’s days: a year before or after"], ["Esc · Backspace", "back to the board, as you left it (from a day opened from the Month: back to the Month)"]] as const as [k, what] (k)}
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -846,20 +1180,22 @@
     </div>
     <h4>{t("Everywhere")}</h4>
     <div class="keymap">
-      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+Shift+B", "Boards and folders (again: close them)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
+      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+Shift+B", "Boards and folders (again: close them)"], ["Ctrl+Shift+A", "Calendar (again: close it)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
+    {/if}
   </section>
 
-  <section data-key="Backups">
+  <section data-key="Backups" class:later={!made.has("Backups")} style:--room={roomOf("Backups")}>
+    {#if made.has("Backups")}
     <h3>{t("Backups")}</h3>
     <label class="line check">
       <span>{t("Back up every day")} <small>{t("A copy of your notes and pictures; the last 14 are kept.")}</small></span>
       <input type="checkbox" checked={store.settings.backup_auto !== false} onchange={(e) => store.setSetting("backup_auto", e.currentTarget.checked)} />
       <span class="sw" aria-hidden="true"></span>
     </label>
-    <div class="line">
+    <div class="line opts">
       <span>{t("Folder")} <small class="path" data-tip={backupDir}>{backupDir}</small></span>
       <span class="keyset">
         <button class="small" onclick={chooseFolder}>{t("Choose…")}</button>
@@ -910,9 +1246,11 @@
       <p class="note">{t("Restoring first backs up the notes you have now, so nothing is lost.")}</p>
       </div>
     {/if}
+    {/if}
   </section>
 
-  <section data-key="Start">
+  <section data-key="Start" class:later={!made.has("Start")} style:--room={roomOf("Start")}>
+    {#if made.has("Start")}
     <h3>{t("Start")}</h3>
     <label class="line check">
       <span>{t("Start {app} with {os}", { app: APP_NAME, os: "Windows" })} <small>{t("Reminders only ring while it runs; it waits in the tray.")}</small></span>
@@ -926,21 +1264,23 @@
       </div>
       {#if importMsg}<p class="note" transition:fold>{words(importMsg)}</p>{/if}
     {/if}
+    {/if}
   </section>
 
-  <section data-key="Help">
+  <section data-key="Help" class:later={!made.has("Help")} style:--room={roomOf("Help")}>
+    {#if made.has("Help")}
     <h3>{t("Help")}</h3>
     <div class="line">
-      <span>{t("Quick tour")} <small>{t("Eight short steps, under a minute: dump, sort, give a time, pick a style.")}</small></span>
+      <span>{t("Quick tour")} <small>{t("Nine short steps, under a minute: dump, sort, give a time, see it on the calendar, pick a style.")}</small></span>
       <button class="small strong" onclick={askTour}>{t("Take the tour")}</button>
     </div>
     <h4>{t("Keys to know")}</h4>
     <div class="keymap">
-      {#each [[store.shortcuts.toggle, t("show or hide {app}, from any app", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from any app")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["Ctrl+Shift+B", t("Boards and folders (again: close them)")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
+      {#each [[store.shortcuts.toggle, t("open or hide {app}, from anywhere", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from anywhere")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["Ctrl+Shift+B", t("Boards and folders (again: close them)")], ["Ctrl+Shift+A", t("Calendar (again: close it)")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
         <span class="keys">{k.split(" · ").map(keysText).join(" · ")}</span><span class="what">{what}</span>
       {/each}
       <h4 class="span">{t("Gestures")}</h4>
-      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over the Boards button", "opens the boards, to drop it on one"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size"]] as const as [g, what] (g)}
+      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over a Boards button", "opens the boards, to drop it on one"], ["Click the word Next", "opens the Calendar"], ["Click a line in the Calendar", "changes its words (right-click: its menu)"], ["Click a day’s number in the Month", "opens that day in the Agenda"], ["Drag a line onto a day of the Calendar", "opens its When card there, its time ready"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size"]] as const as [g, what] (g)}
         <span class="gesture">{t(g)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -949,9 +1289,11 @@
       <span>{t("Report a problem")} <small>{t("Something went wrong? Tell Sookera, in a few words. You see everything that goes with them first.")}</small></span>
       <button class="small" onclick={() => store.openReport("settings")}>{t("Report…")}</button>
     </div>
+    {/if}
   </section>
 
-  <section data-key="About">
+  <section data-key="About" class:later={!made.has("About")} style:--room={roomOf("About")}>
+    {#if made.has("About")}
     <h3>{t("About")}</h3>
     <div class="line">
       <span><span class="about-name"><Logo word={false} size={20} />{APP_NAME} {info?.version ?? ""}</span>{#if info}<small transition:fold={{ y: 0, duration: 240 }}>{kindNote(info)}</small>{/if}</span>
@@ -968,6 +1310,7 @@
       {t("{app} by Sookera. Free software under the GNU General Public License version 3, with the additional terms in its NOTICE.md file.", { app: APP_NAME })}
       <button class="link" onclick={() => void store.backend.openUrl("https://sookera.com")}>sookera.com</button>
     </p>
+    {/if}
   </section>
 </div>
 
@@ -1067,9 +1410,32 @@
   .sheet :global(.gone) {
     display: none !important;
   }
+  /* A section out of sight is neither laid out nor painted until it nears: Settings opens
+     laying out only what shows. Meanwhile it keeps its height (as last drawn, else
+     lib/settingsRoom.ts' guess, `--room`: its whole height, less its padding and border here);
+     its focus rings still show past its edges. While searching, or on a smooth way to a
+     section, every one is drawn (`.whole`). In calm moments after the opening, each one is
+     drawn for good (`.kept`): its height its own, and in what screen readers see. Kept, it is
+     contained as one drawn by `auto` is (`contain`), so it looks the same to the pixel.
+     Smooth round S12; break fix, covers M2. */
   section {
     padding: var(--s4) 0;
     border-top: 1px solid var(--line);
+    content-visibility: auto;
+    contain-intrinsic-size: auto calc(var(--room, 240px) - 2 * var(--s4) - 1px);
+    overflow-clip-margin: 12px;
+  }
+  section:global(.kept) {
+    content-visibility: visible;
+    contain: layout style paint;
+  }
+  .sheet:global(.whole) section {
+    content-visibility: visible;
+  }
+  /* Not made yet (made a frame or so after the opening, out of sight): its kept height alone. */
+  section.later,
+  .sheet:global(.whole) section.later {
+    content-visibility: hidden;
   }
   h3 {
     margin: 0 0 var(--s3);
@@ -1083,7 +1449,12 @@
     font-weight: 600;
     color: var(--soft);
   }
+  /* (Its height rounded to a whole px, its cards' words as they are (lines of 17.4 px): every
+     section below starts on a whole pixel. Each section is drawn on its own (`content-visibility`),
+     its place snapped to a whole pixel: a fraction above them set some of their words 1 px off.
+     Covers, the Settings 1 px.) */
   .modes {
+    height: calc-size(auto, round(size, 1px));
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--s3);
@@ -1164,20 +1535,16 @@
     align-items: center;
     gap: var(--s2);
   }
-  /* A row with choices: when the words and the choices can't share the width (a narrow panel,
-     longer French words), the choices go under the words instead of squeezing them. */
-  .line:has(> .seg),
-  .line:has(> .keyset),
-  .line:has(> .aswap),
-  .line:has(> .keys) {
+  /* A row with choices (`opts`: a row of choices, keys, a button that swaps): when the words and
+     the choices can't share the width (a narrow panel, longer French words), the choices go under
+     the words instead of squeezing them. (A class, not `:has()`: one of those over a span made
+     every element added anywhere in Dobo restyle all its spans.) */
+  .line.opts {
     flex-wrap: wrap;
     row-gap: var(--s2);
     padding-block: 6px;
   }
-  .line:has(> .seg) > span:first-child,
-  .line:has(> .keyset) > span:first-child,
-  .line:has(> .aswap) > span:first-child,
-  .line:has(> .keys) > span:first-child {
+  .line.opts > span:first-child {
     flex: 1 1 200px;
   }
   /* Updates: "Dobo 1.2.0 · Installed", the kind said quietly after the version. */
@@ -1208,8 +1575,7 @@
     margin-top: var(--s3);
   }
   /* "Every day at [17:30]", "When [10] things wait": the field sits in the sentence. */
-  .line > span:first-child:has(> .inline),
-  .line > span:first-child:has(> :global(.tf.inline)) {
+  .line > span.sentence {
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
@@ -1336,6 +1702,10 @@
     background: var(--chip);
     max-width: 420px;
   }
+  /* (Three choices: Names on each line, Calendar fix F6.) */
+  .tabs.three {
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
+  }
   .tabs button {
     height: 30px;
     padding: 0 var(--s2);
@@ -1392,15 +1762,18 @@
   .screen.dim .res {
     color: var(--ink);
   }
+  /* The seven days on one row at every width: each shares the room, up to 46 px (audit words M1). */
   .days {
     display: flex;
     gap: 6px;
-    flex-wrap: wrap;
     margin: var(--s2) 0;
   }
   .days button {
-    width: 46px;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 46px;
     height: 36px;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--r-md);
     background: var(--card);
@@ -1485,6 +1858,11 @@
     font-size: var(--t-sm);
     line-height: 1.5;
     color: var(--muted);
+  }
+  /* A note's icon keeps its size when the words wrap, on their first line (audit words M1). */
+  .note > :global(svg) {
+    flex: none;
+    margin-top: 3px;
   }
   /* The credit: one paragraph, its link in the flow of the words. */
   .note.credit {

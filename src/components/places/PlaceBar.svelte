@@ -212,8 +212,11 @@
       0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent),
       0 0 0 6.5px color-mix(in srgb, var(--accent) 50%, transparent);
   }
+  /* The main board's name (All, Work, Personal: short and fixed) is never cut nor padded: the
+     folders and "…" take the squeeze, then where you are. */
   .crumb.first {
-    min-width: 2.6em;
+    flex: none;
+    min-width: 0;
   }
   .crumb.dots {
     flex: none;

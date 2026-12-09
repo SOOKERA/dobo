@@ -6,7 +6,7 @@
   // page's link is kept (and shown as a preview card later). Esc closes and keeps your text.
   import { composing } from "../lib/compose";
   import Icon from "./Icon.svelte";
-  import { backendPromise, type Backend } from "../lib/backend";
+  import { PICTURE_MAX, backendPromise, tooBig, type Backend } from "../lib/backend";
   import type { LinkPreview, Source } from "../lib/types";
   import { followLanguage, keysText, t, words, type Words } from "../lib/i18n.svelte";
   import { blip, fadeQuick } from "../lib/motion";
@@ -17,6 +17,8 @@
   let keepLink = $state(true);
   let pics = $state<{ blob: Blob; url: string }[]>([]);
   let toast = $state<Words>("");
+  // (A refusal or a failure has no tick: only "Dumped" does.)
+  let toastOk = $state(true);
   let busy = $state(false);
   let shown = $state(false);
   let input: HTMLInputElement;
@@ -71,6 +73,7 @@
       text = "";
       pics.forEach((p) => URL.revokeObjectURL(p.url));
       pics = [];
+      toastOk = true;
       toast = () => t("Dumped. {n} waiting in the Inbox.", { n: waiting });
       // The page's title and picture arrive a moment later. Only the link is written then: the
       // line may have been moved, timed or ticked on the board meanwhile.
@@ -82,6 +85,7 @@
       }
       setTimeout(close, reduce.matches ? 600 : 900);
     } catch (e) {
+      toastOk = false;
       toast = () => t("Couldn’t dump it: {error}", { error: String(e) });
     } finally {
       busy = false;
@@ -106,7 +110,14 @@
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
     if (!files.length) return;
     e.preventDefault();
-    pics = [...pics, ...files.map((f) => ({ blob: f as Blob, url: URL.createObjectURL(f) }))];
+    // (One too big to keep is said at once and left out: never a line dumped without it. App
+    // audit data M3.)
+    const fit = files.filter((f) => f.size <= PICTURE_MAX);
+    if (fit.length < files.length) {
+      toastOk = false;
+      toast = tooBig;
+    }
+    pics = [...pics, ...fit.map((f) => ({ blob: f as Blob, url: URL.createObjectURL(f) }))];
   }
 </script>
 
@@ -124,7 +135,7 @@
   </div>
   <div class="under">
     {#if toast}
-      <span class="toast" in:fadeQuick={{ duration: 200 }}><span class="tick"><Icon name="check" size={11} stroke={3.4} /></span>{words(toast)}</span>
+      <span class="toast" class:plain={!toastOk} in:fadeQuick={{ duration: 200 }}>{#if toastOk}<span class="tick"><Icon name="check" size={11} stroke={3.4} /></span>{/if}{words(toast)}</span>
     {:else if source?.url}
       <span class="src" class:off={!keepLink} in:fadeQuick={{ duration: 200 }}>
         <Icon name="link" size={12} stroke={2.2} />
@@ -259,6 +270,9 @@
   .toast {
     padding: 0 12px 0 3px;
     animation: pop 0.25s var(--ease-out);
+  }
+  .toast.plain {
+    padding: 0 12px;
   }
   @keyframes pop {
     from {

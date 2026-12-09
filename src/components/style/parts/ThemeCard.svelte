@@ -61,7 +61,7 @@
 </script>
 
 <div class="th" data-sel={selected}>
-  <button class="thumb" aria-label={name} aria-pressed={selected} aria-keyshortcuts={canRename ? "F2" : undefined} data-tip={selected ? t("{name} · tap a half to change it", { name }) : t("Use {name}", { name })} onclick={tap} onkeydown={(e) => e.key === "F2" && canRename && (e.preventDefault(), rename())} data-ring>
+  <button class="thumb" aria-label={name} aria-pressed={selected} aria-keyshortcuts={canRename ? "F2" : undefined} data-tip={selected ? t("{name} · click a half to change it", { name }) : t("Use {name}", { name })} onclick={tap} onkeydown={(e) => e.key === "F2" && canRename && (e.preventDefault(), rename())} data-ring>
     <span class="half"><LookSwatch look={light} {w} {h} /></span>
     <span class="half d"><LookSwatch look={dark ?? light} {w} {h} /></span>
     <span class="mini l"></span>

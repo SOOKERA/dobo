@@ -167,7 +167,7 @@ fn make_held(app: &AppHandle, reason: &str, keep: Option<&Path>, _one: &std::syn
     let tmp = crate::temp_dir(app)?;
     let state = app.state::<AppState>();
     let (dir, changes) = make_at(&root, &name, &data, &tmp, &state.db, now, COPY_LIMIT)?;
-    prune(&root, keep);
+    prune(&root, &[keep, Some(dir.as_path())].into_iter().flatten().collect::<Vec<_>>());
     Ok(Made { info: BackupInfo { name, path: dir.to_string_lossy().into(), at: now, bytes: dir_size(&dir), reason: reason.into(), version: None, kept_in_data: false }, changes })
 }
 
@@ -391,17 +391,38 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 
 /// Keeps the newest few of each kind of Dobo's own backup folders (`keep_of`), and `keep` (a
 /// backup being restored: it is still being read, and removing it would take its pictures from the
-/// notes it brings back).
-fn prune(root: &Path, keep: Option<&Path>) {
+/// notes it brings back; the backup just made).
+fn prune(root: &Path, keep: &[&Path]) {
+    prune_at(root, keep, db::now_ms());
+}
+
+/// How backups rank at the time `now`, oldest first (sorted by it, the newest is last): by their
+/// stamp, except that one stamped more than a day after `now` (made while the clock was set
+/// ahead: a wrong BIOS clock, a VM) ranks as the oldest, never the newest. The same ranking for
+/// pruning (`prune_at`), the recovery screen's newest backup (`newest_whole_at`) and Settings'
+/// list (`list_in`): each would put a stale backup from that time first otherwise (app audit data
+/// L2, fix audit data L3).
+fn rank_at(now: i64) -> impl Fn(&str) -> (bool, String) {
+    let ahead = crate::clock::stamp(now + 86_400_000);
+    move |name: &str| {
+        let s = stamp_of(name).unwrap_or("").to_string();
+        (s.get(..STAMP_LEN).is_none_or(|d| d <= ahead.as_str()), s)
+    }
+}
+
+/// `prune` at the time `now`. A backup stamped ahead of it is the first to go (`rank_at`): each
+/// new one, stamped now, would be pruned at once otherwise, every day until that date passes.
+fn prune_at(root: &Path, keep: &[&Path], now: i64) {
     let mut names: Vec<String> = std::fs::read_dir(root)
         .map(|it| {
             it.flatten()
-                .filter(|e| e.path().is_dir() && is_backup(&e.path()) && !keep.is_some_and(|k| same_dir(&e.path(), k)))
+                .filter(|e| e.path().is_dir() && is_backup(&e.path()) && !keep.iter().any(|k| same_dir(&e.path(), k)))
                 .map(|e| e.file_name().to_string_lossy().to_string())
                 .collect()
         })
         .unwrap_or_default();
-    names.sort_by(|a, b| stamp_of(a).cmp(&stamp_of(b)));
+    let rank = rank_at(now);
+    names.sort_by_key(|n| rank(n));
     let mut kinds: std::collections::BTreeMap<String, Vec<String>> = Default::default();
     for n in names {
         kinds.entry(kind_of(&n).0).or_default().push(n);
@@ -417,15 +438,15 @@ fn prune(root: &Path, keep: Option<&Path>) {
 
 /// The backups listed in Settings: those in the backups folder (`folder`), and, when one was
 /// chosen there, the backups made before an update in the data folder's own backups folder
-/// instead (`before_update`: the chosen one couldn't be used then). Newest first.
+/// instead (`before_update`: the chosen one couldn't be used then). Newest first (`rank_at`).
 pub fn list(app: &AppHandle) -> Result<Vec<BackupInfo>, String> {
     let root = folder(app)?;
     let own = crate::paths::data_dir()?.join("backups");
-    Ok(list_in(&root, &own))
+    Ok(list_in(&root, &own, db::now_ms()))
 }
 
-/// `list`, for the backups folder `root` and the data folder's own `own`.
-fn list_in(root: &Path, own: &Path) -> Vec<BackupInfo> {
+/// `list` at the time `now`, for the backups folder `root` and the data folder's own `own`.
+fn list_in(root: &Path, own: &Path, now: i64) -> Vec<BackupInfo> {
     let read = |dir: &Path, kept_in_data: bool| -> Vec<BackupInfo> {
         std::fs::read_dir(dir)
             .map(|it| {
@@ -446,7 +467,8 @@ fn list_in(root: &Path, own: &Path) -> Vec<BackupInfo> {
     if !same_dir(root, own) {
         out.extend(read(own, true));
     }
-    out.sort_by(|a, b| stamp_of(&b.name).cmp(&stamp_of(&a.name)));
+    let rank = rank_at(now);
+    out.sort_by_cached_key(|b| std::cmp::Reverse(rank(&b.name)));
     out
 }
 
@@ -937,6 +959,12 @@ pub fn restore(app: &AppHandle, path: &str) -> Result<(), String> {
 /// the first whose notes are whole (`open_checked`). For the recovery screen, when the notes
 /// themselves can't be opened.
 pub fn newest_whole(roots: &[PathBuf]) -> Option<BackupInfo> {
+    newest_whole_at(roots, db::now_ms())
+}
+
+/// `newest_whole` at the time `now` (newest by `rank_at`: one stamped ahead of the clock is never
+/// offered before today's).
+fn newest_whole_at(roots: &[PathBuf], now: i64) -> Option<BackupInfo> {
     // (Each folder read on a thread of its own, within `REACH_LIMIT`: the chosen one may be a
     // network drive that is gone, which can take a minute to say so. Not read: not looked in.)
     let mut found: Vec<PathBuf> = roots
@@ -946,10 +974,8 @@ pub fn newest_whole(roots: &[PathBuf]) -> Option<BackupInfo> {
             within(REACH_LIMIT, move || std::fs::read_dir(&r).map(|it| it.flatten().map(|e| e.path()).filter(|p| is_backup(p)).collect::<Vec<_>>()).unwrap_or_default()).unwrap_or_default()
         })
         .collect();
-    found.sort_by(|a, b| {
-        let s = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        stamp_of(&s(b)).map(String::from).cmp(&stamp_of(&s(a)).map(String::from))
-    });
+    let rank = rank_at(now);
+    found.sort_by_cached_key(|p| std::cmp::Reverse(rank(&p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())));
     found.dedup_by(|a, b| same_dir(a, b));
     let dir = found.into_iter().find(|d| open_checked(&d.join(crate::paths::DB_FILE)).is_ok())?;
     let name = dir.file_name()?.to_string_lossy().to_string();
@@ -1233,7 +1259,7 @@ fn into_root(root: &Path, copy: &Path, name: &str, take: bool, may_name: &dyn Fn
         let _ = std::fs::remove_dir_all(&part);
         return Err(e);
     }
-    prune(root, None);
+    prune(root, &[dir.as_path()]);
     Ok(dir)
 }
 
@@ -1600,12 +1626,67 @@ mod tests {
         for name in ["ztodo-2026-11-30_090000-daily", "ztodo-notes", "Photos"] {
             std::fs::create_dir_all(root.join(name)).unwrap();
         }
-        prune(&root, None);
+        prune(&root, &[]);
         let left: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         assert_eq!(left.len(), 17);
         assert!(left.contains(&"ztodo-2026-10-07_090000-daily".to_string()));
         assert!(!left.contains(&"ztodo-2026-10-06_090000-daily".to_string()));
         assert!(left.contains(&"ztodo-notes".to_string()) && left.contains(&"Photos".to_string()));
+    }
+
+    /// Backups made while the clock was set ahead (stamped in 2027) never push out the one made
+    /// now: they go first, and the one just made is never pruned at all.
+    #[test]
+    fn backups_stamped_ahead_of_the_clock_go_first_and_the_one_just_made_stays() {
+        let root = temp_dir("ahead");
+        let mk = |name: &str| {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(crate::paths::DB_FILE), b"x").unwrap();
+            dir
+        };
+        for d in 1..=DAILY_KEEP {
+            mk(&format!("dobo-2027-03-{d:02}_090000-daily"));
+        }
+        // Now: 6 December 2026, local time.
+        let now = crate::clock::from_stamp("2026-12-06_100000").unwrap();
+        let today = mk(&format!("dobo-{}-daily", crate::clock::stamp(now)));
+        prune_at(&root, &[], now);
+        assert!(today.is_dir(), "the backup made now stays");
+        assert!(!root.join("dobo-2027-03-01_090000-daily").exists(), "the oldest of those ahead went");
+        // The one just made is kept by name too, even as the oldest of its kind.
+        let early = mk("dobo-2025-01-01_090000-daily");
+        prune_at(&root, &[early.as_path()], now);
+        assert!(early.is_dir() && today.is_dir());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), DAILY_KEEP + 1);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A backup stamped ahead of the clock ranks the same everywhere: the recovery screen offers
+    /// today's backup, not that one, and Settings lists today's first (fix audit data L3).
+    #[test]
+    fn a_backup_stamped_ahead_is_never_the_newest_offered_or_listed() {
+        let root = temp_dir("ahead-newest");
+        let mk = |stamp: &str| {
+            let dir = root.join(format!("dobo-{stamp}-daily"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let conn = db::open(&dir.join(crate::paths::DB_FILE)).unwrap();
+            db::create_note(&conn, stamp, "work", "soft", "Butter").unwrap();
+            conn.execute_batch("PRAGMA journal_mode = DELETE").unwrap();
+            dir
+        };
+        let now = crate::clock::from_stamp("2026-12-06_100000").unwrap();
+        let stale = mk("2027-03-01_090000");
+        let today = mk("2026-12-06_090000");
+        let yesterday = mk("2026-12-05_090000");
+        let newest = newest_whole_at(std::slice::from_ref(&root), now).expect("a whole backup");
+        assert_eq!(PathBuf::from(&newest.path), today, "today's, not the one stamped ahead");
+        let listed: Vec<PathBuf> = list_in(&root, &root, now).into_iter().map(|b| PathBuf::from(b.path)).collect();
+        assert_eq!(listed, [today.clone(), yesterday.clone(), stale.clone()], "ranked as pruning ranks them");
+        // Within a day ahead (a time zone, a clock a little fast), still the newest.
+        let soon = mk("2026-12-07_080000");
+        assert_eq!(PathBuf::from(newest_whole_at(std::slice::from_ref(&root), now).unwrap().path), soon);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A backup cut short (its notes written, its pictures not yet) is never listed, counted or
@@ -1870,7 +1951,7 @@ mod tests {
         // From before the rename, and from before kinds were written at all (early daily ones).
         make("ztodo-2026-10-01_090000-manual");
         make("ztodo-2026-09-01_090000");
-        prune(&root, None);
+        prune(&root, &[]);
         let names: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         let count = |k: &str| names.iter().filter(|n| kind_of(n).0 == k).count();
         assert_eq!((count("daily"), count("manual"), count("before-restore"), count("before-update")), (14, 10, 5, 3));
@@ -1898,7 +1979,7 @@ mod tests {
         let oldest = root.join("dobo-2026-11-01_090000-daily");
         // Named another way (letter case, a trailing slash), as the page may send it.
         let asked = PathBuf::from(format!("{}\\", oldest.to_string_lossy().to_uppercase()));
-        prune(&root, Some(&asked));
+        prune(&root, &[asked.as_path()]);
         assert!(oldest.join("pictures").join("1-0.png").is_file(), "the backup being restored stays whole");
         assert!(!root.join("dobo-2026-11-02_090000-daily").exists(), "the next oldest went instead");
         let left = std::fs::read_dir(&root).unwrap().count();
@@ -2000,7 +2081,7 @@ mod tests {
             make(&format!("dobo-2026-11-{d:02}_090000-daily"));
         }
         assert!(is_backup(&root.join("ztodo-2026-11-01_090000-daily")) && is_backup(&root.join("dobo-2026-11-20_090000-daily")));
-        prune(&root, None);
+        prune(&root, &[]);
         let mut left: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         left.sort_by(|a, b| stamp_of(a).cmp(&stamp_of(b)));
         assert_eq!(left.len(), DAILY_KEEP);
@@ -2910,9 +2991,9 @@ mod tests {
             std::fs::create_dir_all(root.join(name)).unwrap();
             std::fs::write(root.join(name).join(crate::paths::DB_FILE), b"x").unwrap();
         }
-        let listed: Vec<(String, bool)> = list_in(&chosen, &own).into_iter().map(|b| (b.name, b.kept_in_data)).collect();
+        let listed: Vec<(String, bool)> = list_in(&chosen, &own, db::now_ms()).into_iter().map(|b| (b.name, b.kept_in_data)).collect();
         assert_eq!(listed, [("dobo-2026-11-22_090000-daily".to_string(), false), ("dobo-2026-11-21_090000-before-update-1.1.0".to_string(), true)]);
-        let own_only: Vec<bool> = list_in(&own, &own).into_iter().map(|b| b.kept_in_data).collect();
+        let own_only: Vec<bool> = list_in(&own, &own, db::now_ms()).into_iter().map(|b| b.kept_in_data).collect();
         assert_eq!(own_only, [false, false], "the default folder: each once, as its own");
         let _ = std::fs::remove_dir_all(&base);
     }
