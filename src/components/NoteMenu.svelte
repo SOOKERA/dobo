@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
   import { roving } from "../lib/gridkeys";
   import Icon from "./Icon.svelte";
   import { store } from "../lib/store.svelte";
@@ -19,6 +19,10 @@
   import { atPointer, type Point } from "../lib/rightclick.svelte";
   import { noteAsText } from "../lib/astext";
   import { placeUi } from "../lib/placeUi.svelte";
+  import { WALL_CTX, type WallCtx } from "../lib/wallMenus.svelte";
+  import { wall } from "../lib/wall.svelte";
+  import { showOnItsBoard, wallsFor } from "../lib/wallTrip.svelte";
+  import { inMemory } from "../lib/sample";
 
   const papers: [Paper, "Plain" | "Ruled" | "Grid" | "Antique"][] = [
     ["plain", "Plain"],
@@ -28,7 +32,7 @@
   ];
   let saving = $state(false);
   async function picture() {
-    const card = menuEl.closest(".card") as HTMLElement | null;
+    const card = cardOf();
     if (!card || saving) return;
     saving = true;
     onClose();
@@ -42,8 +46,14 @@
     }
   }
 
-  // (`at`: opened by a right-click, at the pointer; else under its ⋯.)
-  let { note, onClose, at = null }: { note: Note; onClose: () => void; at?: Point | null } = $props();
+  // (`at`: opened by a right-click, at the pointer; else under its ⋯. `card`: its note's card, when
+  // the menu is drawn away from it: on a Wall, in the Wall's own layer at 100 %. `picture` false:
+  // no "Save as a picture" (a far card's menu on a Wall: only its map is drawn).)
+  let { note, onClose, at = null, card = null, picture: canPicture = true }: { note: Note; onClose: () => void; at?: Point | null; card?: HTMLElement | null; picture?: boolean } = $props();
+  const cardOf = () => card ?? (menuEl?.closest(".card") as HTMLElement | null);
+  /** On a Wall: its order (to the front, to the back) in place of its width, a Columns idea (the
+   * Wall has its own width handles). */
+  const onWall = getContext<WallCtx | undefined>(WALL_CTX);
   /** How it comes in: from above, or from below when it opens above the pointer. */
   const motion = { y: -4 };
 
@@ -58,6 +68,10 @@
   let menuEl: HTMLDivElement;
 
   let isDark = $derived(look.dark);
+  // (The Wall W1c: "Put on a wall…" when its space has a wall it isn't at home on; on a Wall, a
+  // visitor's own ways: to its board, and off this wall, the note itself never touched.)
+  let canWall = $derived(wallsFor(note));
+  let visitorRow = $derived(onWall && wall.isVisitor(onWall.board, note) ? wall.noteRow(onWall.board, note.id) : undefined);
 
   let swatches = $derived(swatchesFor(tab, store.custom));
   let current = $derived(note.palette === tab ? note.color : null);
@@ -67,7 +81,7 @@
     const away = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
       if (menuEl.contains(t)) return;
-      if (t.closest(".more, .dot") && t.closest(".card") === menuEl.closest(".card")) return;
+      if (t.closest(".more, .dot") && t.closest(".card") === cardOf()) return;
       onClose();
     };
     const pop = pushLayer(onClose);
@@ -107,6 +121,26 @@
   use:raiseSlot
   use:keepInView={confirmDelete}
 >
+  {#if onWall && visitorRow}
+    <!-- (A visitor on a Wall: its own ways first, as the Calendar's line menu puts its board
+         first, never under the fold of a long menu on a small window. W1c fix round, audit M2.) -->
+    {@const row = visitorRow}
+    <button
+      class="item visitor-item"
+      onclick={() => {
+        onClose();
+        showOnItsBoard(note.id, onWall.board);
+      }}><span>{t("Show on its board")}</span><Icon name="chev-right" size={14} stroke={2.2} /></button
+    >
+    <button
+      class="item visitor-item"
+      onclick={() => {
+        onClose();
+        void wall.remove([row.id]);
+      }}><span>{t("Take off this wall")}</span><Icon name="wall-off" size={14} /></button
+    >
+    <div class="divider"></div>
+  {/if}
   <div class="row-head">
     <span class="label">{t("Colour")}</span>
     <span class="picked">{tMaybe(pickedName)}</span>
@@ -201,7 +235,7 @@
       document.getElementById("capture")?.focus();
     }}><span>{t("Write into this note")}</span><Icon name="plus" size={14} /></button
   >
-  {#if !store.inboxIds.has(note.id) && store.hasBoards}
+  {#if !store.inboxIds.has(note.id) && !inMemory(note.id) && store.hasBoards}
     <!-- (The picker takes the menu's place.) -->
     <button
       class="item"
@@ -212,13 +246,41 @@
       }}><span>{t("Move to board…")}</span><Icon name="board" size={14} /></button
     >
   {/if}
-  <button
-    class="item"
-    onclick={() => {
-      store.setWide(note, !note.wide);
-      onClose();
-    }}><span>{note.wide ? t("Make normal width") : t("Make wide")}</span><span class="keys">{t("or drag its edge")}</span></button
-  >
+  {#if canWall}
+    <!-- (The picker of its space's walls takes the menu's place.) -->
+    <button
+      class="item"
+      onclick={() => {
+        const r = menuEl.getBoundingClientRect();
+        placeUi.openPicker({ x: r.left, y: r.top }, { wall: note.id });
+        onClose();
+      }}><span>{t("Put on a wall…")}</span><Icon name="wall" size={14} /></button
+    >
+  {/if}
+  {#if onWall}
+    <button
+      class="item"
+      onclick={() => {
+        onWall.order(note.id, true);
+        onClose();
+      }}><span>{t("Bring to the front")}</span><Icon name="to-front" size={14} /></button
+    >
+    <button
+      class="item"
+      onclick={() => {
+        onWall.order(note.id, false);
+        onClose();
+      }}><span>{t("Send to the back")}</span><Icon name="to-back" size={14} /></button
+    >
+  {:else}
+    <button
+      class="item"
+      onclick={() => {
+        store.setWide(note, !note.wide);
+        onClose();
+      }}><span>{note.wide ? t("Make normal width") : t("Make wide")}</span><span class="keys">{t("or drag its edge")}</span></button
+    >
+  {/if}
   <button
     class="item"
     onclick={() => {
@@ -240,7 +302,9 @@
       onClose();
     }}><span>{t("Save as a template")}</span><Icon name="template" size={14} /></button
   >
-  <button class="item" onclick={picture} disabled={saving}><span>{t("Save as a picture")}</span><span class="keys">{t("copies it too")}</span></button>
+  {#if canPicture}
+    <button class="item" onclick={picture} disabled={saving}><span>{t("Save as a picture")}</span><span class="keys">{t("copies it too")}</span></button>
+  {/if}
   <button
     class="item"
     onclick={() => {

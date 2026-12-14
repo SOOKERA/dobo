@@ -3,6 +3,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { resolve } from "node:path";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -20,10 +21,18 @@ export default defineConfig({
   },
   // The page goes to build/ (tauri.conf.json frontendDist), never dist/: dist/<version>/ holds
   // the release files (scripts/release.ps1), which must not end up inside Dobo.exe.
+  // Two pages: the board (and the quick dump bar), and a picture or a zone floating on top
+  // (float.html, src/float/: a small page of its own, the board's store never loaded there).
   build: {
     outDir: "build",
     target: "es2022",
     cssMinify: true,
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, "index.html"),
+        float: resolve(import.meta.dirname, "float.html"),
+      },
+    },
   },
   // The tests over the store (testStore.ts) load the whole app's code at their first import: on a
   // busy machine (a build running beside them) that alone can pass vitest's 5 s, failing the

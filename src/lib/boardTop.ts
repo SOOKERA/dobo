@@ -9,12 +9,13 @@
 
 /** Where a menu or a card opened on a line fits, and what scrolls to show it whole: the board's
  * notes (`.scroll`), or the whole board for a line in the Inbox at the top that stays. */
-export const ROOM = ".scroll, [data-board-col]";
+export const ROOM = ".scroll, [data-board-col], [data-wall-menus]";
 
 /** The room is the whole board (a line in the Inbox at the top that stays): it never scrolls, so
  * what opens there must fit as it is (lib/rightclick `atPointer`, lib/cardPlace `opensUp`). */
 export function fixedRoom(room: Element | null | undefined): boolean {
-  return !!room && room.matches("[data-board-col]");
+  // (The Wall's menus too: its stage never scrolls, so what opens there must fit as it is.)
+  return !!room && room.matches("[data-board-col], [data-wall-menus]");
 }
 
 /** How tall the fade is where the notes go up under the top (only while the board is scrolled:

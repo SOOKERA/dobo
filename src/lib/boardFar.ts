@@ -63,14 +63,23 @@ export interface FarAsk {
   /** Around a change of the whole board (true), or calm (false: none far, the far ones drawn
    * again one per calm moment, so screen readers reach every note). Left out: armed. */
   armed?: boolean;
+  /** How many screens below the view's bottom a note may be left undrawn from (`FAR_ON` when left
+   * out; taken away above three fifths of it, as `FAR_OFF` is of `FAR_ON`). */
+  on?: number;
 }
+
+/** The board coming back from under its Wall (`farAhead`): only the notes in view and a quarter
+ * of a screen below are drawn in the frame it shows again in, the others come back once it is
+ * calm, nearest first. (With two screens below, a big board's first frame back still drew three
+ * screens of notes: W4.) */
+export const AHEAD_ON = 0.25;
 
 /** The notes not drawn now. */
 export function farNotes(a: FarAsk): Set<number> {
   const out = new Set<number>();
   if (!(a.screen > 0) || a.armed === false) return out;
-  const on = a.bottom + a.screen * FAR_ON;
-  const off = a.bottom + a.screen * FAR_OFF;
+  const on = a.bottom + a.screen * (a.on ?? FAR_ON);
+  const off = a.bottom + a.screen * (a.on != null ? (a.on * FAR_OFF) / FAR_ON : FAR_OFF);
   for (const [id, p] of a.pos) {
     if (a.until != null && p.y <= a.until) continue;
     if (p.y <= (a.prev.has(id) ? off : on)) continue;

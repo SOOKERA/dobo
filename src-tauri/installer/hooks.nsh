@@ -388,10 +388,9 @@ FunctionEnd
   Delete "$INSTDIR\${MAINBINARYNAME}.bad.exe"
   Delete "$INSTDIR\${MAINBINARYNAME}.trial.json"
   Delete "$INSTDIR\${MAINBINARYNAME}.rolled-back.txt"
-  ; [APP] An update ${APP_NAME} downloaded and hasn't put in place yet: the version this Setup installs
-  ; is the one that runs, not a newer download swapped in at the next start (updates.rs
-  ; apply_at_start; it would be the only change with automatic updates off). ${APP_NAME} downloads it
-  ; again when it checks. (Worth adding to the template.)
+  ; An update ${APP_NAME} downloaded and hasn't put in place yet: the version this Setup installs is the
+  ; one that runs, not a download swapped in at the next start (the app's updates.rs, apply_at_start). It
+  ; would be the only change with automatic updates off. ${APP_NAME} downloads it again when it checks.
   Delete "$INSTDIR\${MAINBINARYNAME}.new.exe"
   Delete "$INSTDIR\${MAINBINARYNAME}.update.json"
   Delete "$INSTDIR\${MAINBINARYNAME}.new.*.part"

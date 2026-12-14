@@ -50,6 +50,21 @@
   import LineMenu from "./components/calendar/LineMenu.svelte";
   import LineEdit from "./components/calendar/LineEdit.svelte";
   import CalendarReturn from "./components/calendar/CalendarReturn.svelte";
+  import WallReturn from "./components/wall/WallReturn.svelte";
+  import { wallTrip } from "./lib/wallTrip.svelte";
+  // The Wall, each board's second side (components/wall).
+  import WallView from "./components/wall/WallView.svelte";
+  import WallBar from "./components/wall/WallBar.svelte";
+  import WallZoom from "./components/wall/WallZoom.svelte";
+  import LinkMenu from "./components/wall/LinkMenu.svelte";
+  import { wallUi } from "./lib/wallUi.svelte";
+  import { PasteAim, typedPaste } from "./lib/wallPics";
+  import { wall } from "./lib/wall.svelte";
+  import { awayStale, heldSeeThrough, letShow, placeChange, wallKeyOf, wallTopUnder, type AwayShape } from "./lib/wallView";
+  import { wallKey, wallKeyUp, wallKeysLost } from "./lib/wallKeyRun";
+  import { isWallKey, wallToggle } from "./lib/wallKeys";
+  import { seedSpots } from "./lib/wallGeo";
+  import type { WallSpot } from "./lib/types";
   import { calendarKey, closeLineMenu, lineUi } from "./lib/calendarLines.svelte";
   import { placeUi } from "./lib/placeUi.svelte";
   import { tree, PUSH_MS, TREE_W } from "./lib/tree.svelte";
@@ -152,7 +167,8 @@
   let inboxAmongNotes = $state<HTMLElement>();
   let inboxHost = $state<HTMLElement>();
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
-  let hoverNote: number | null = null;
+  // (The card under the pointer, none once it has left the window: where a picture pasted goes.)
+  const pasteAim = new PasteAim();
 
   let floating = $derived(store.win.mode === "floating");
   // A view over the whole board (or the first-run window, the terms): what is under it is out of
@@ -249,6 +265,12 @@
           // (The Calendar and its bar, on the store's lines as they are: only built.)
           [CalendarBar, {}],
           [CalendarView, {}],
+          // (The Wall: its view, a main board's bar, its zoom; out of sight, nothing on it yet.)
+          [WallView, { board: "main:work" }],
+          [WallBar, { space: "work" }],
+          [WallZoom, {}],
+          // (…and a thread's menu, for a thread that is nowhere: its first opening quick too.)
+          [LinkMenu, { link: { id: "", board: "", from_item: "", to_item: "", kind: "then", label: "", remind: false, bend: {}, created_at: 0, deleted_at: null }, at: { x: -9999, y: -9999 }, then: true, onClose: none, onKind: none, onRemind: none, onWord: none, onRemove: none }],
           // (…a line of it edited in place, for a line that is nowhere: its first click quick too.)
           [LineEdit, { item: blankItem({ id: -1, note_id: -1 }), onDone: none }],
         ])
@@ -341,6 +363,12 @@
     const a = document.activeElement as HTMLElement | null;
     return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
   }
+  /** Words or a zone's name being typed in on the Wall showing (not a note's line, nor a menu's
+   * field). */
+  function wallTyping(): boolean {
+    const a = document.activeElement as HTMLElement | null;
+    return !!a && typing() && !!a.closest("[data-wall]") && !a.closest("[data-wall-note], [data-wall-menus]");
+  }
 
   /** "Ctrl+Shift+F" matches the key pressed. */
   function matches(e: KeyboardEvent, accel: string): boolean {
@@ -364,7 +392,8 @@
   /** Note size: Ctrl+wheel, Ctrl + / Ctrl − / Ctrl 0. (Not behind a view over the board, where
    * the notes can't be seen changing.) */
   function stepSize(dir: -1 | 0 | 1) {
-    if (store.over || onboarding || termsOpen) return;
+    // (On a Wall the note size stays as it is: its keys and Ctrl+wheel zoom the Wall instead.)
+    if (store.over || onboarding || termsOpen || wallUi.shows) return;
     const i = SIZES.indexOf(store.size);
     const next = dir === 0 ? "comfortable" : SIZES[Math.max(0, Math.min(SIZES.length - 1, i + dir))];
     if (next !== store.size) store.setSetting("note_size", next);
@@ -376,7 +405,7 @@
   // the note size the same way, and the window's own zoom is off (Tauri's zoom hotkeys).
   $effect(() => {
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey || wallUi.shows) return;
       stepSize(e.deltaY < 0 ? 1 : -1);
     };
     const hold = (e: WheelEvent) => e.ctrlKey && e.preventDefault();
@@ -412,7 +441,8 @@
     if (onboarding || termsOpen || itemDrag.item || store.carrying) return false;
     if (!once(source, dir, performance.now())) return true;
     // (With nothing open over the board, the boards and folders: one level up, or forward again.)
-    if (dir === "back") return layerBack() || store.placeBack();
+    // (On a Wall, Back goes to its board's columns first.)
+    if (dir === "back") return layerBack() || wallBack() || store.placeBack();
     return layerForward() || (layerCount() === 0 && store.placeForward());
   }
   $effect(() => {
@@ -554,7 +584,7 @@
     // Backspace on the board keeps its own meaning (task ↔ idea); it goes back only in what is open
     // (a card beside the board, like Look back, leaves a focused board line its Backspace; so does
     // the Style panel when a board line is selected and the keyboard isn't inside the panel).
-    if (e.key === "Backspace" && !e.altKey && (layerCount() > 0 || !!store.openPlace) && !boardOwnsBackspace()) {
+    if (e.key === "Backspace" && !e.altKey && (layerCount() > 0 || !!store.openPlace || !!wallUi.on) && !boardOwnsBackspace()) {
       if (!e.repeat) step("back", "key");
       return true;
     }
@@ -576,8 +606,10 @@
     if (onboarding || tour.open) return;
     const any = settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || store.lookbackOpen || !!boardMenuAt || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.calendar.open;
     settingsOpen = searchOpen = tidyOpen = false;
-    // (The tour shows the board: the Calendar steps away first.)
+    // (The tour shows the board: the Calendar steps away first, and a Wall turns back to its
+    // columns, at once: not a side picked, so it opens there again next time.)
     store.closeCalendar();
+    if (wallUi.on) void toColumns(false, false);
     store.archiveOpen = null;
     reportOpen = null;
     whatsNew = null;
@@ -856,6 +888,26 @@
     calendarUi.wantKeys = true;
     store.openCalendar();
   }
+  /** Ctrl+Shift+W (W5): the board showing turned over, to its Wall or back to its columns. Over
+   * the Calendar, the Calendar closes (the board comes back on the side it was on); over a view
+   * (Settings, Search, Tidy…), the view closes, and from the columns the board turns to its Wall
+   * as it does (a Wall under the view only shows again). In All or a folder: a short tip, and
+   * nothing else (wallKeys `wallToggle`). */
+  function wallByKey() {
+    if (onboarding || termsOpen || tour.open) return;
+    const covered = settingsOpen || searchOpen || tidyOpen || !!store.archiveOpen || viewer.open || store.templatesOpen || !!reportOpen || !!whatsNew;
+    const act = wallToggle({ board: wallBoard, on: !!wallUi.on, calendar: store.calendar.open, covered });
+    if (act === "tip") return store.showToast(() => t("Open a board, Work or Personal to see its wall."), undefined, 5000);
+    if (store.calendar.open) return shutCalendar();
+    if (covered) {
+      closeOverBoard();
+      settingsOpen = searchOpen = false;
+      store.archiveOpen = null;
+      whatsNew = null;
+    }
+    if (act === "wall") wallUi.pick("wall");
+    else if (act === "columns") wallUi.pick("columns");
+  }
   /** The tree of boards and folders (not under a view over the whole board: it would open
    * unseen). From the keyboard, it takes the keyboard. */
   function toggleTree() {
@@ -875,7 +927,7 @@
   /** Page Up / Page Down / Home / End move through the board, or the Calendar in its place
    * (nothing open over them, not typing). */
   function scrollKey(e: KeyboardEvent): boolean {
-    if (!scroller || typing() || pageCovered() || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    if (!scroller || typing() || pageCovered() || wallUi.shows || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
     const h = scroller.clientHeight * 0.85;
     const behavior: ScrollBehavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     if (e.key === "PageDown") scroller.scrollBy({ top: h, behavior });
@@ -909,6 +961,12 @@
     // under it (Esc, which calls the carry off, is the carry's own). (A note's too: Ctrl+, opened
     // Settings over it and the carry dropped under it. Covers fix L5.)
     if (itemDrag.item || store.carrying) return;
+    // (A Wall showing takes its own keys first: its zoom, Tab through its things, its tools and
+    // Esc's chain (lib/wallKeys.ts). Not under a view over it.)
+    if (wallUi.shows && !pageCovered() && wallKey(e)) {
+      e.preventDefault();
+      return;
+    }
     // (A row or grid of choices with the keyboard on it takes its arrows first: a Style grid, the
     // note colours.)
     if (navKey(e) || calendarKey(e) || gridKey(e) || scrollKey(e)) {
@@ -930,6 +988,13 @@
     if (ctrl && e.shiftKey && latinKey(e) === "a") {
       e.preventDefault();
       if (!e.repeat) calendarByKey();
+      return;
+    }
+    // Ctrl+Shift+W: the board turned over, to its Wall and back again (W5). In All or a folder
+    // (no Wall there), a short tip only. AZERTY's W is its own W (Ctrl+Shift+Z there stays Redo).
+    if (ctrl && isWallKey(e)) {
+      e.preventDefault();
+      if (!e.repeat) wallByKey();
       return;
     }
     // Ctrl+Shift+B: the boards and folders (again: closed).
@@ -1000,13 +1065,37 @@
   // note the entry line writes into).
   async function onPaste(e: ClipboardEvent) {
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    const words = e.clipboardData?.getData("text/plain") ?? "";
+    // (Words pasted where something is typed in: the field's own paste, even with a picture beside
+    // them (Word and Excel put one of what was copied): never a picture, and the typing goes on.
+    // W2b extra round, L3.)
+    if (typedPaste({ typing: typing(), text: words })) return;
+    // (Text pasted on a Wall, nothing being typed in: words in the middle of its view. A link
+    // stays its words: nothing is ever fetched. W2a.)
+    if (!files.length && wallUi.shows && wallUi.hands && !pageCovered() && !typing() && !onboarding) {
+      if (words.trim()) {
+        e.preventDefault();
+        wallUi.hands.paste(words);
+      }
+      return;
+    }
     if (!files.length || onboarding || tidyOpen) return;
     e.preventDefault();
     const capturing = document.activeElement === captureInput;
     // (One too big, or that can't be kept, is said; a line made for none of them goes again, and
     // the entry line keeps its words: store `pastePictures`, app audit data M3.)
+    const hoverNote = pasteAim.note;
     if (hoverNote != null && !inMemory(hoverNote) && !capturing) {
       await store.pastePictures(hoverNote, files, null);
+      return;
+    }
+    // (Pictures pasted on a Wall, not over a note nor into the entry line: on that wall, at the
+    // pointer when it is over its paper, else in free room in its view, in a row. Their bytes:
+    // nothing is ever fetched. W2b. Pictures alone pasted while words or a zone's name are typed in
+    // there: that typing ends and they go on the wall beside it, never into the Inbox: W2b fix
+    // round, L3.)
+    if (wallUi.shows && wallUi.hands && !capturing && !pageCovered() && (!typing() || wallTyping())) {
+      await wallUi.hands.pastePictures(files);
       return;
     }
     const noteId = store.target != null && !inMemory(store.target) ? store.target : await store.inboxId(store.space).catch(() => null);
@@ -1020,8 +1109,13 @@
   }
 
   function onPointerOver(e: PointerEvent) {
-    const card = (e.target as HTMLElement).closest<HTMLElement>("[data-drop-note]");
-    hoverNote = card ? Number(card.dataset.dropNote) : null;
+    pasteAim.over((e.target as HTMLElement).closest<HTMLElement>("[data-drop-note]")?.dataset.dropNote);
+  }
+  // (Out of the window, or onto a layer outside the shell: over no card, so a paste never lands in
+  // the last card the pointer crossed. W2b, the paste over a card's round.)
+  function onPointerOut(e: PointerEvent) {
+    const to = e.relatedTarget;
+    pasteAim.out(to instanceof Node && (e.currentTarget as HTMLElement).contains(to));
   }
 
   // Right-click on the board (a long press with a finger or a pen too): on a note or a line, its
@@ -1834,6 +1928,7 @@
       else if (calendarWas) calendarIn(c);
     }
     if (!b || open === calendarWas) return;
+    if (wallUi.on) return swapOverWall(open, c);
     calendarWas = open;
     clearTimeout(backTimer);
     const stage = b.parentElement;
@@ -1993,6 +2088,470 @@
       .catch(() => {});
   }
 
+  // ---- The Wall: each board's second side (components/wall) ----
+  // The switch ("Columns · Wall") turns the board over: its notes glide from their spots in the
+  // columns to theirs on the Wall (WallView), while the board goes away under it the Calendar's
+  // way (`data-away` on `.board-place`, its scroll kept: `boardAway`). LookBack stays above the
+  // Wall, which starts below it; the "nothing here" line goes with the columns. Back (on
+  // the Wall: its bar's Back, Backspace, Alt+Left, the mouse's back button) plays it in reverse
+  // and lands on the columns where they were. The Board stays made: the way back is instant, and
+  // it says where the notes go. A board opened on its Wall side (from the tree, a space switch)
+  // slides in straight onto it, with no glide. All and folders have no Wall.
+  // Nothing of this runs at mount: the side is picked by the switch, saved then (`wall.setSide`),
+  // and `wall.open()` writes the notes' first rows only then.
+  /** The board showing, as its Wall knows it (null: All, a folder: no Wall). */
+  let wallBoard = $derived(store.loaded ? wallKeyOf(store.view, store.openPlace) : null);
+  /** A Wall made ready out of sight (its key): its first showing is then only painted. */
+  let wallWarm = $state<string | null>(null);
+  /** The board's notes in the columns, for a Wall opened the first time: they start there. */
+  let wallSeed = $state.raw<Map<number, WallSpot> | null>(null);
+  /** The Wall slid away under the Calendar (`wallUi.under` from the moment it opens). */
+  let wallHidden = $state(false);
+  /** The board's place sliding out before a Wall's comes in, and the old board's columns (away
+   * under its Wall) leaving unseen as another board's come in (see the place change). */
+  let wallGoing = $state(false);
+  let wallLeaving = $state(false);
+  let leavingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A move between places: the Wall's own slide plays with the place's (else, none: the glide
+   * is its move). */
+  let wallSlides = false;
+  let wallHost = $state<HTMLElement>();
+  let boardBox = $state<HTMLElement>();
+  /** The board's scroll as its Wall came (back to it on the way back). */
+  let wallScroll = 0;
+  /** The Wall on screen, or made ready (one at a time). */
+  let wallHostKey = $derived(wallUi.view ?? wallWarm);
+  let wallLive = $derived(!!wallHostKey && wallUi.view === wallHostKey && !wallHidden);
+  /** The main board's Wall shows: its own small bar, with Back. */
+  let mainWall = $derived(wallUi.shows && !store.openPlace && store.view !== "all");
+  /** An open Inbox takes no more than its share of the board over the Calendar, and over a Wall. */
+  let inboxCapped = $derived(store.calendar.open || wallUi.shows);
+  /** The top stays in sight over a Wall, always. */
+  let pinShown = $derived(pinTop || wallUi.shows);
+  const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+  /** A board opened on its Wall side, made under it: laid out once out of sight (`data-away=
+   * "warm"`: no room, cut to nothing) until all its notes are made (a big board makes them a few
+   * a frame, each slice once the one before is measured, which never happens out of
+   * `content-visibility`), then put to sleep: the way back to its columns only shows it. (Shown
+   * again never laid out, a big board took 700 ms at a slow CPU.) */
+  async function layBoard(key: string) {
+    const b = boardPlace;
+    if (!b || b.getAttribute("data-away") !== "") return;
+    b.setAttribute("data-away", "warm");
+    for (let i = 0; i < 240; i++) {
+      await nextFrame();
+      if (wallUi.on !== key || b.getAttribute("data-away") !== "warm") return;
+      if (i > 1 && b.querySelectorAll("[data-note-slot]").length >= store.boardNotes.length) break;
+    }
+    if (b.getAttribute("data-away") !== "warm") return;
+    b.setAttribute("data-away", "");
+    awayAt = shapeNow();
+  }
+  /** The board as it was last laid out under its Wall (`awayStale`): another width (the window,
+   * the tree's room), another note size (Settings, the Calendar's A A A) or other notes, it is
+   * laid out again out of sight in a calm moment, and at the latest on the way back, before where
+   * its notes go is read. */
+  let awayAt: AwayShape = { width: 0, zoom: 1, notes: 0 };
+  const shapeNow = (): AwayShape => ({ width: boardBox?.clientWidth ?? 0, zoom: store.zoom, notes: store.boardNotes.length });
+  const boardStale = () => awayStale(awayAt, shapeNow());
+  let relaying = false;
+  function relayLater(key: string) {
+    if (relaying || !boardStale()) return;
+    relaying = true;
+    void calmMoment(() => wallUi.on !== key, 20).then(() => {
+      relaying = false;
+      if (wallUi.on === key && boardStale()) void layBoard(key);
+    });
+  }
+  $effect(() => {
+    const key = wallUi.on;
+    const box = boardBox;
+    if (!key || !box) return;
+    const ro = new ResizeObserver(() => relayLater(key));
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
+  $effect(() => {
+    const key = wallUi.on;
+    void store.zoom;
+    void store.boardNotes.length;
+    if (key) untrack(() => relayLater(key));
+  });
+  /** The board away under its Wall (`on`), or back, at the scroll it had: the Calendar's way
+   * (`content-visibility`: kept as it is, out of sight, skipped; shown again, only painted), out
+   * of reach (`setShield`). (Laid out and only cut to nothing instead, its notes' layers were
+   * all composed again each frame of a pan, 15 ms on a big board at a slow CPU; left in place and
+   * see-through, they were drawn into one, 2 s. And never `visibility` on `.scroll` over it: the
+   * change reached every note, 570 ms.) */
+  function boardAway(on: boolean) {
+    const b = boardPlace;
+    if (!b || store.calendar.open) return;
+    if (on) {
+      if (!b.hasAttribute("data-away")) {
+        wallScroll = scroller?.scrollTop ?? 0;
+        awayAt = shapeNow();
+      }
+      b.setAttribute("data-away", "");
+      setShield(b, true);
+      return;
+    }
+    if (!b.hasAttribute("data-away")) return;
+    b.removeAttribute("data-away");
+    setShield(b, false);
+  }
+  // (The board's hands go aside while its Wall shows: a board made meanwhile, a place opened
+  // on its Wall side, gives its hands there too. The Wall's own stay: WallView's, on it.)
+  $effect(() => {
+    const h = store.board;
+    if (!h || !wallUi.on || h.wall) return;
+    untrack(() => {
+      wallUi.columns = h;
+      store.board = wallUi.board;
+    });
+  });
+
+  /** Each turn of the board (to its Wall, back to its columns, another place) has its number: a
+   * turn still under way when the next one starts stops where it is, and leaves the page to it. */
+  let wallTurn = 0;
+  /** Back pressed while the notes glide onto the Wall: back to the columns once they're there. */
+  let backAfterGlide = false;
+  /** The main board's switch had the keyboard as a turn began: once the turn has put it in its new
+   * place (on the columns, at the right of the Inbox's head; on the Wall, in its bar), the keyboard
+   * goes to it, on the side now showing, if nothing else took it meanwhile (the old one went with
+   * its side: it fell on the page). A sub-board's switch stays where it is, and keeps it. 1.5.0
+   * audit G-L2. */
+  function switchFollows(): () => void {
+    const had = document.activeElement;
+    if (!(had instanceof HTMLElement) || !had.closest(".switch")) return () => {};
+    return () => {
+      const now = document.activeElement;
+      if (now && now !== had && now !== document.body) return;
+      const to = document.querySelector<HTMLElement>(wallUi.on ? ".wall-bar nav > .switch button[aria-pressed='true']" : ".to-wall .switch button[aria-pressed='true']");
+      if (to && to !== had) to.focus({ preventScroll: true });
+    };
+  }
+
+  /** The switch, to the Wall: the notes glide from the columns onto it (`save` false: not a side
+   * picked, "Show" on a put's toast: W1c extra round, audit L2). */
+  async function toWall(save = true) {
+    const key = wallBoard;
+    if (!key || wallUi.on === key || wallUi.gliding || store.calendar.open || onboarding || tour.open) return;
+    const turn = ++wallTurn;
+    backAfterGlide = false;
+    const follow = switchFollows();
+    if (save) void wall.setSide(key, "wall");
+    const hands = store.board;
+    const sp = hands?.spots?.() ?? null;
+    const first = !wall.itemsOf(key).some((r) => r.kind === "note");
+    const seed = first && sp ? seedSpots(sp.pos) : null;
+    if (first) wallSeed = seed;
+    // (The first opening starts from the columns as they are now: spots worked out before, for a
+    // Wall drawn on its own or a seed read at a hover since, are let go. Audit H1, L10.)
+    if (seed) wall.forgetKept(key);
+    void wall.open(key, seed ?? undefined);
+    wallUi.gliding = true;
+    wallUi.columns = hands;
+    store.board = null;
+    wallSlides = false;
+    wallUi.on = key;
+    wallUi.view = key;
+    wallWarm = key;
+    // (Reduced motion: a crossfade, the board fading out under the Wall fading in, then away;
+    // meanwhile it is leaving, so no note has two live cards.)
+    const b = boardPlace;
+    const fade = reduce.matches && b ? b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" }) : null;
+    if (fade) b?.setAttribute("data-leaving", "");
+    else boardAway(true);
+    await tick();
+    if (turn === wallTurn) follow();
+    await wallUi.hands?.glideIn(sp, first);
+    if (fade) {
+      if (turn === wallTurn) boardAway(true);
+      b?.removeAttribute("data-leaving");
+      fade.cancel();
+    }
+    if (turn !== wallTurn) return;
+    wallUi.gliding = false;
+    follow();
+    if (backAfterGlide) void toColumns();
+  }
+
+  /** Back to the columns: the notes glide back to their spots there (`glide` false: at once, the
+   * tour's way; `save` false: not a side picked). */
+  async function toColumns(glide = true, save = true) {
+    const key = wallUi.on;
+    if (!key || (glide && wallUi.gliding)) return;
+    const turn = ++wallTurn;
+    backAfterGlide = false;
+    /** Another turn began meanwhile (another place; the Wall again): this one stops there. */
+    const cut = () => turn !== wallTurn || !!wallUi.on;
+    const follow = switchFollows();
+    // (A thread asked to be lit as this Wall showed, its glide cut by Back: never lit at a later
+    // opening. W3b fix round, audit L7.)
+    wallUi.light = null;
+    if (save) void wall.setSide(key, "columns");
+    const was = wallUi.hands?.stage() ?? null;
+    if (mainWall) barGhost();
+    wallUi.gliding = glide;
+    wallUi.on = null;
+    if (wallUi.columns) store.board = wallUi.columns;
+    wallUi.columns = null;
+    const b = boardPlace;
+    const quick = reduce.matches;
+    // (Laid out otherwise since it went away, another width, note size or notes: laid out again
+    // first, still unseen, its notes made.)
+    if (b && glide && b.getAttribute("data-away") === "" && boardStale()) {
+      b.setAttribute("data-away", "warm");
+      for (let i = 0; i < 12; i++) {
+        await nextFrame();
+        if (cut()) return;
+        if (i > 0 && b.querySelectorAll("[data-note-slot]").length >= store.boardNotes.length) break;
+      }
+    }
+    // (Its notes below the view marked undrawn while it is still away: the frame it shows again in
+    // paints only those in view, the rest come back once it is calm. And it shows again a frame
+    // after the click, whose own frame is the Wall's side changing over: the two together were
+    // one frame of 120 ms at a slow CPU. W4.)
+    if (b && glide && b.hasAttribute("data-away")) {
+      store.board?.farAhead?.();
+      // (Two: the first runs just before the click's own frame is drawn.)
+      await nextFrame();
+      await nextFrame();
+      if (cut()) return;
+    }
+    // (The board comes back see-through, under the Wall, until its notes land: its opacity, its
+    // own, never inherited; `heldSeeThrough` lets it go on every way out, a turn cut short too.
+    // Reduced motion: it fades in as the Wall fades out over it.)
+    await heldSeeThrough(b, glide && !quick, async () => {
+      boardAway(false);
+      await tick();
+      if (scroller) scroller.scrollTop = wallScroll;
+      if (!cut()) follow();
+      let sp = glide ? (store.board?.spots?.() ?? null) : null;
+      // (A board not laid out yet, just made: a frame or two.)
+      for (let i = 0; glide && !sp && i < 6 && !cut(); i++) {
+        await nextFrame();
+        if (scroller) scroller.scrollTop = wallScroll;
+        sp = store.board?.spots?.() ?? null;
+      }
+      if (cut() || !sp || !wallUi.hands) return;
+      if (quick) b?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+      await wallUi.hands.glideOut(sp, was);
+    });
+    if (cut()) return;
+    // (Kept made, out of sight: the next turn over only shows it.)
+    wallWarm = key;
+    wallUi.view = null;
+    wallUi.gliding = false;
+    follow();
+  }
+  /** Back on a Wall: to its columns (pressed while the notes glide onto it: once they're there). */
+  function wallBack(): boolean {
+    if (!wallUi.on || onboarding || termsOpen) return false;
+    if (wallUi.gliding) backAfterGlide = true;
+    else void toColumns();
+    return true;
+  }
+  /** Made ready out of sight: the switch hovered or focused, or a calm moment on a board whose
+   * Wall has notes already. */
+  function warmWall() {
+    const key = wallBoard;
+    if (!key || wallUi.view || wallWarm === key || store.calendar.open) return;
+    if (!wall.itemsOf(key).some((r) => r.kind === "note")) {
+      const sp = store.board?.spots?.();
+      wallSeed = sp ? seedSpots(sp.pos) : null;
+    }
+    wallWarm = key;
+  }
+  wallUi.pick = (side, opts) => void (side === "wall" ? toWall(opts?.save !== false) : wallBack());
+  wallUi.warm = warmWall;
+  // (Out of sight, out of reach: screen readers skip it, a press or a key aimed in does nothing,
+  // focus never lands there; markers no CSS selects, so nothing is restyled: lib/shield.ts.)
+  $effect(() => {
+    const h = wallHost;
+    if (h) setShield(h, !wallLive);
+  });
+  $effect(() => {
+    const key = wallBoard;
+    if (!key || !started) return;
+    let gone = false;
+    untrack(() => {
+      if (wallUi.view || wallWarm === key || !wall.itemsOf(key).some((r) => r.kind === "note")) return;
+      void calmMoment(() => gone || !!wallUi.view || store.calendar.open, 30).then(() => {
+        if (!gone && wallBoard === key && !wallUi.view) warmWall();
+      });
+    });
+    return () => void (gone = true);
+  });
+
+  // Another place (the tree, the path, a space switch): it shows on the side it was left on.
+  // From a board's columns to a Wall: the old place slides out first, then the board goes away
+  // (as for the Calendar); from a Wall to columns, the old Wall slides out as the place comes in.
+  let wallWas: string | null | undefined = undefined;
+  let goingTimer: ReturnType<typeof setTimeout> | undefined;
+  // (Which side, and how: `placeChange`, lib/wallView.ts. A Wall whose notes were gliding back
+  // to the columns counts as a Wall shown: that glide stops, its board shows again.)
+  $effect.pre(() => {
+    const key = wallBoard;
+    untrack(() => {
+      if (!store.loaded) return;
+      const change = placeChange({ key, was: wallWas, opensOn: (k) => wallTrip.opensOn(k), calendar: store.calendar.open, tour: tour.open, on: wallUi.on, view: wallUi.view });
+      if (change.to === "same") return;
+      wallWas = key;
+      wallTurn++;
+      backAfterGlide = false;
+      clearTimeout(goingTimer);
+      wallGoing = false;
+      wallSeed = null;
+      wallWarm = null;
+      wallSlides = change.slide;
+      letShow(boardPlace);
+      const fromWall = change.fromWall;
+      if (change.to === "wall") {
+        const key = change.key;
+        if (fromWall && wallUi.columns) wallUi.columns = null;
+        wallUi.on = key;
+        wallUi.view = key;
+        wallUi.gliding = false;
+        wallScroll = 0;
+        if (change.away === "now") {
+          const away = () => {
+            boardAway(true);
+            void layBoard(key);
+          };
+          // (Dobo starting on a Wall: once the page is made.)
+          if (boardPlace && scroller) away();
+          else
+            void tick().then(() => {
+              if (wallUi.on === key) away();
+            });
+        } else {
+          // (The old place's notes slide out as the Wall comes in; the new place's wait unseen.)
+          wallGoing = true;
+          goingTimer = setTimeout(() => {
+            wallGoing = false;
+            if (wallUi.on !== key) return;
+            boardAway(true);
+            void layBoard(key);
+          }, reduce.matches ? 90 : 170);
+        }
+        return;
+      }
+      if (!fromWall) return;
+      wallUi.on = null;
+      wallUi.view = null;
+      wallUi.gliding = false;
+      if (wallUi.columns) store.board = wallUi.columns;
+      wallUi.columns = null;
+      wallScroll = 0;
+      boardAway(false);
+      clearTimeout(leavingTimer);
+      wallLeaving = true;
+      leavingTimer = setTimeout(() => (wallLeaving = false), reduce.matches ? 120 : 220);
+    });
+  });
+  /** The main board's Wall bar as the notes glide back to the columns: its room goes at once
+   * (the glide reads where the cards land from the top as it will be), and a copy of it fades
+   * where it was, over the Wall, with a small slide back (out of reach, read by no one). */
+  function barGhost() {
+    const col = boardCol;
+    const bar = col?.querySelector<HTMLElement>(".wall-bar");
+    const looks = bar?.parentElement;
+    if (!col || !bar || !looks) return;
+    const r = bar.getBoundingClientRect();
+    const c = col.getBoundingClientRect();
+    const wrap = document.createElement("div");
+    wrap.className = looks.className;
+    wrap.setAttribute("aria-hidden", "true");
+    wrap.inert = true;
+    const g = bar.cloneNode(true) as HTMLElement;
+    Object.assign(g.style, { position: "absolute", left: `${r.left - c.left}px`, top: `${r.top - c.top}px`, width: `${r.width}px`, margin: "0", zIndex: "3", pointerEvents: "none" });
+    wrap.appendChild(g);
+    col.appendChild(wrap);
+    const quick = reduce.matches;
+    const a = g.animate(quick ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-10px)" }], { duration: quick ? 100 : 120, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    void a.finished.catch(() => {}).finally(() => wrap.remove());
+  }
+  /** The Wall's slide between places, only then (the glide is its move between its sides). */
+  const wallIn = (node: Element, p: { dir?: number }) => (wallSlides ? placeIn(node, p) : { duration: 0 });
+  const wallOut = (node: Element, p: { dir?: number }) => (wallSlides ? placeOut(node, p) : { duration: 0 });
+
+  // Look back open on a Wall: the Wall starts right below it, as it is, and as the notes' scroll
+  // (Look back's) moves it.
+  let wallTop = $state(0);
+  $effect(() => {
+    const host = lookHost;
+    const box = boardBox;
+    const s = scroller;
+    if (!wallUi.on || !host || !box) return void (wallTop = 0);
+    const look = () => (wallTop = wallTopUnder(host.getBoundingClientRect().bottom, box.getBoundingClientRect().top));
+    look();
+    const ro = new ResizeObserver(look);
+    ro.observe(host);
+    s?.addEventListener("scroll", look, { passive: true });
+    return () => {
+      ro.disconnect();
+      s?.removeEventListener("scroll", look);
+    };
+  });
+
+  /** The Calendar over a Wall: the Wall slides away as the board would (from where it is, the
+   * Calendar coming in), and Back brings it back the same way; the board stays away throughout. */
+  let wallOutAnim: Animation | null = null;
+  function swapOverWall(open: boolean, c: HTMLElement | undefined) {
+    calendarWas = open;
+    const h = wallHost;
+    const quick = reduce.matches;
+    wallOutAnim?.cancel();
+    if (open) {
+      pinTop = true;
+      wallUi.under = true;
+      const hide = () => void (wallHidden = true);
+      if (h) {
+        const out = h.animate(quick ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-26px)" }], { duration: quick ? 90 : 170, easing: OUT_EASE, fill: "forwards" });
+        wallOutAnim = out;
+        void out.finished
+          .then(() => {
+            if (!calendarWas) return;
+            hide();
+            out.cancel();
+          })
+          .catch(() => {});
+      } else hide();
+      if (c) calendarIn(c);
+      return;
+    }
+    calendarUi.settled = false;
+    const back = () => {
+      if (calendarWas) return;
+      c?.toggleAttribute("data-away", true);
+      calendarUi.shown = false;
+      void calmMoment(() => store.calendar.open, 20).then(() => {
+        if (!store.calendar.open && store.restCalendar() && c) warmCalendar(c);
+      });
+      wallHidden = false;
+      wallUi.under = false;
+
+      void tick().then(() => {
+        if (calendarWas || !wallHost) return;
+        wallHost.animate(quick ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: "translateX(-32px)" }, { opacity: 1, transform: "none" }], { duration: quick ? 140 : 320, easing: GLIDE });
+      });
+    };
+    if (!c) return back();
+    const out = c.animate(quick ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(26px)" }], { duration: quick ? 90 : 170, easing: OUT_EASE, fill: "forwards" });
+    calendarOut = out;
+    void out.finished
+      .then(() => {
+        if (calendarWas) return;
+        requestAnimationFrame(() => {
+          back();
+          out.cancel();
+        });
+      })
+      .catch(() => {});
+  }
+
   /** A slip dropped on an hour shrinks into that hour's dot (DragAnim). */
   /** The carried slip's size, as laid out, and the width its words need (up to its 260 px; more
    * than its size when narrowed over the hours). Read when the browser has them anyway, never
@@ -2127,7 +2686,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKey} onpaste={onPaste} />
+<svelte:window onkeydown={onKey} onkeyup={wallKeyUp} onblur={wallKeysLost} onpaste={onPaste} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
@@ -2140,6 +2699,7 @@
   class:preview={!inTauri}
   style:--dock-w="{store.win.width}px"
   onpointerover={onPointerOver}
+  onpointerout={onPointerOut}
   onpointerdown={boardPress}
 >
   {#if store.error}
@@ -2158,6 +2718,7 @@
       <Capture bind:input={captureInput} />
       <SpaceBanner />
       <CalendarReturn />
+      <WallReturn />
       <NowCard />
       {#if inTauri && store.settings.sticky_imported && !store.settings.sticky_dates_offered}<StickyDates />{/if}
       <NextLine />
@@ -2189,17 +2750,20 @@
         data-board-col
         class:file-over={fileDrop.over && fileDrop.note == null}
         class:held
-        class:barred={!!store.openPlace || store.calendar.open}
+        class:barred={!!store.openPlace || store.calendar.open || mainWall}
+        class:walled={wallUi.shows}
+        class:wall-narrow={wallUi.narrow}
+        class:inbox-open={store.inboxShown}
         style:--zoom={store.zoom}
         bind:clientHeight={boardH}
         oncontextmenu={boardMenu}
       >
       <!-- (The wheel over it scrolls the notes, as anywhere on the board: `topWheel`.) -->
-      <div class="top" class:on={pinTop} bind:this={topEl} use:topWheel={scroller}>
+      <div class="top" class:on={pinShown} bind:this={topEl} use:topWheel={scroller}>
         <div class="slot" bind:this={barAtTop}>
           <!-- Where you are, on a board or in a folder other than the main board (on the main
                board, nothing: Dobo looks as it always has). -->
-          <div class="slot looks" class:textured class:dark-board={darkBoard} use:moveTo={pinTop ? barAtTop : barAmongNotes}>
+          <div class="slot looks" class:textured class:dark-board={darkBoard} use:moveTo={pinShown ? barAtTop : barAmongNotes}>
             <!-- (The Calendar's bar takes the path bar's place: the one leaving slides out as the
                  other comes in, the Calendar's from the right; from the main board, its room opens.) -->
             {#if store.openPlace || store.calendar.open}
@@ -2213,6 +2777,13 @@
                 </div>
               </div>
             {/if}
+            <!-- (The main board's Wall: its own small bar, with Back; its room comes and goes at
+                 once, as the glide starts, so the notes gliding never jump: on its way back a copy
+                 fades where it was, `barGhost`.) -->
+            {#if mainWall && !store.calendar.open && store.view !== "all"}
+              {@const space = store.view}
+              <div class="placebar wall-bar"><div class="bar-in" in:placeIn={{ dir: 1 }}><WallBar {space} /></div></div>
+            {/if}
           </div>
         </div>
         <div class="zoom" style:zoom={store.zoom} data-lang-later>
@@ -2223,13 +2794,18 @@
             <!-- (The board's height for the Inbox's share of it, only while the Calendar shows: set
                  on the board's column, every change of it would restyle all the board. Less what
                  the Now card's room still takes while the board is held under it: lib/roomHold.) -->
-            <div class="slot looks" class:textured class:dark-board={darkBoard} bind:this={inboxHost} style:--board-h={store.calendar.open ? `${boardH}px` : null} data-held-by={store.calendar.open || undefined} use:moveTo={pinTop ? inboxAtTop : inboxAmongNotes}>
+            <div class="slot looks" class:textured class:dark-board={darkBoard} bind:this={inboxHost} style:--board-h={inboxCapped ? `${boardH}px` : null} data-held-by={inboxCapped || undefined} use:moveTo={pinShown ? inboxAtTop : inboxAmongNotes}>
               <InboxStrip />
-              <HoursRuler pinned={pinTop} />
+              <HoursRuler pinned={pinShown} />
             </div>
           </div>
         </div>
       </div>
+      <!-- (The notes' scroll and the Wall share one box: the Wall over it, never under the notes'
+           size, so its pointer maths and its words stay crisp.) -->
+      <!-- (A menu open on the Wall may rise over the path bar, the Wall's menus' room reaching up
+           to the board's top: it is drawn above the bar while it is open. W2a fix round, M5.) -->
+      <div class="board-box" class:menus-up={wallUi.menusUp && !!wallUi.on} bind:this={boardBox}>
       <div class="scroll" class:pinned={pinTop} class:masked={pinTop && (scrolled || unfading)} class:faded={pinTop && scrolled} bind:this={scroller} data-carry-scroll data-drop-empty>
         <div class="slot" bind:this={barAmongNotes}></div>
         <div class="zoom" style:zoom={store.zoom} data-lang-later data-drop-empty>
@@ -2237,12 +2813,12 @@
           <!-- The evening's look back (or today's, from its button): whole, at the top of the
                notes, right under the Inbox (the top stays), and they make room under it (the page
                scrolls). At the window's own size, not the notes'. -->
-          {#if store.lookback}<div style:zoom={1 / store.zoom} bind:this={lookHost}><LookBack day={store.lookback} {scroller} /></div>{/if}
+          {#if store.lookback}<div class="look-host" style:zoom={1 / store.zoom} bind:this={lookHost}><LookBack day={store.lookback} {scroller} /></div>{/if}
           <!-- The open board's notes, or a folder's boards and folders. Between places, the old
                content slides away as the new one comes in (deeper: from the right). -->
           <div class="place-stage" data-drop-empty>
             <!-- (The board waits under the Calendar, kept: `swapCalendar`.) -->
-            <div class="board-place" bind:this={boardPlace} data-drop-empty>
+            <div class="board-place" class:going={wallGoing} class:wall-left={wallLeaving} bind:this={boardPlace} data-drop-empty>
               {#key placeId}
                 <!-- (On its way out it is `data-leaving`, not inert: `inert` restyled all of the board
                      leaving in its first frame. Smooth round S2.) -->
@@ -2271,7 +2847,7 @@
           </div>
         </div>
         <!-- (While a line is carried, the "+ New note" card takes its place.) -->
-        {#if !folderOpen && !store.boardNotes.length && !itemDrag.item && !store.calendar.open}
+        {#if !folderOpen && !store.boardNotes.length && !itemDrag.item && !store.calendar.open && !wallUi.on}
           {#key placeId}
             <p class="nothing" in:arrive={{ delay: 160, duration: 280, y: 6 }} out:fadeQuick={{ duration: 120 }}>
               {store.openPlace ? t("No notes on this board yet.") : t("No notes here yet. Type a line with #name to start one.")}
@@ -2279,6 +2855,27 @@
           {/key}
         {/if}
         <!-- (The way to the notes put away sits by the note sizes, at the corner: SizeControl.) -->
+      </div>
+      <!-- The board's Wall: over the notes while it shows (they wait under it), or made ready out
+           of sight. Between places it slides as a place does. -->
+      {#key wallHostKey}
+        {#if wallHostKey}
+          {@const key = wallHostKey}
+          <div
+            class="wall-host looks"
+            class:textured
+            class:dark-board={darkBoard}
+            bind:this={wallHost}
+            data-away={wallLive ? null : ""}
+            data-leaving={wallLive && wallUi.on !== key ? "" : null}
+            style:top={wallTop ? `${wallTop}px` : null}
+            in:wallIn={{ dir: slide }}
+            out:wallOut={{ dir: slide }}
+          >
+            <WallView board={key} live={wallLive} seed={wallSeed} />
+          </div>
+        {/if}
+      {/key}
       </div>
       </div>
       {#if tree.over && tree.overOpen}
@@ -2293,7 +2890,11 @@
     <!-- Where the board's keyboard is, for screen readers (said once the keys rest). -->
     <span class="visually-hidden" aria-live="polite">{boardSays}</span>
     {#if fileDrop.over}
-      <div class="drop-hint" aria-hidden="true" transition:fadeQuick={{ duration: 160 }}>{fileDrop.note == null ? t("Drop to put it in the Inbox") : t("Drop on this note")}</div>
+      <!-- (Over a Wall's paper: on that wall; a drag that brings no file (a browser's): how to get
+           it in instead. Above the Wall's dock. W2b.) -->
+      <div class="drop-hint" class:over-wall={wallUi.shows} aria-hidden="true" transition:fadeQuick={{ duration: 160 }}>
+        {fileDrop.note != null ? t("Drop on this note") : fileDrop.wall ? (fileDrop.bare ? t("Copy the picture in your browser, then press Ctrl+V here") : t("Drop to put it on the wall")) : t("Drop to put it in the Inbox")}
+      </div>
     {/if}
     {#if boardMenuAt}
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -2670,9 +3271,18 @@
     overflow: hidden;
     content-visibility: hidden;
   }
-  /* (Being laid out, out of sight, unreachable: `warmCalendar`.) */
-  .calendar-place:global([data-away="warm"]) {
+  /* (Being laid out, out of sight, unreachable: `warmCalendar`; the board under its Wall, laid out
+     again before the way back reads where its notes go.) */
+  .calendar-place:global([data-away="warm"]),
+  .board-place:global([data-away="warm"]) {
     content-visibility: visible;
+  }
+  /* Between a board's columns and a Wall: the place coming in waits unseen while the old one
+     slides out (a Wall comes in instead), and a board's columns that waited under its Wall leave
+     unseen (its Wall slides out instead). */
+  .board-place.going > :global(.place:not([data-leaving])),
+  .board-place.wall-left > :global(.place[data-leaving]) {
+    visibility: hidden;
   }
   /* (While one slides away and the other comes in, neither is pressed.) */
   .place-stage:global(.swapping)::after {
@@ -2689,6 +3299,65 @@
   .bar-in {
     grid-area: 1 / 1;
     min-width: 0;
+  }
+  /* The notes' scroll and the Wall, in one box (the Wall over it, `inset: 0`). Its own layer
+     under the top: an Inbox line's menu, open over the notes, stays over the Wall too. */
+  .board-box {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .board-box.menus-up {
+    z-index: 3;
+  }
+  .wall-host {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+  }
+  /* A Wall made ready, or waiting under its board: kept laid out, cut away whole (never painted)
+     and out of reach (`setShield`), so showing it again is only painting it. (Not
+     `content-visibility`, as the Calendar waits: shown again, a Wall of cards was laid out again
+     whole, 90 ms at a slow CPU; nor `visibility` or `inert`: each restyled it all, 120 ms.)
+     Presses go to what is over it: it waits behind the board's scroll (`z-index`), never
+     `pointer-events: none`, which every element in it inherits: each turn of the board restyled
+     the whole Wall, 25–30 ms at a slow CPU, both ways. W4. */
+  .wall-host:global([data-away]) {
+    opacity: 0;
+    will-change: opacity;
+    z-index: -1;
+  }
+  /* On a Wall, the top is one row: the bar, then the Boards and Inbox chips at its right (none
+     when narrow); the Inbox opened, it is the strip again, under the bar. */
+  .walled .top.on {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--s3);
+    align-items: start;
+  }
+  /* (Its chips centred on the bar's row: the bar's own room under it, at the notes' size.) */
+  .walled .top > .zoom {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    margin-bottom: calc(var(--s4) / var(--zoom, 1));
+  }
+  .walled.inbox-open .top > .zoom {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin-bottom: 0;
+  }
+  .walled.wall-narrow:not(.inbox-open) .top > .zoom {
+    display: none;
+  }
+  /* (Narrow, no chips: the bar has the whole row, no gap kept for them.) */
+  .walled.wall-narrow:not(.inbox-open) .top.on {
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: 0;
   }
   .scroll {
     position: relative;
@@ -2820,6 +3489,10 @@
   .ctx .count {
     font-size: var(--t-sm);
     color: var(--muted);
+  }
+  /* (Over a Wall, above its dock: 16 px off the bottom, 44 tall, then 12 px clear.) */
+  .drop-hint.over-wall {
+    bottom: 72px;
   }
   .drop-hint {
     position: absolute;

@@ -10,11 +10,13 @@
   import AddLine from "./AddLine.svelte";
   import BlankLine from "./BlankLine.svelte";
   import NotePictures from "./NotePictures.svelte";
+  import PathText from "./places/PathText.svelte";
   import { store, NO_ITEMS, NO_PICTURES } from "../lib/store.svelte";
   import { NO_BLANK_IDS, freshEnd, pressedIn } from "../lib/newNote";
-  import { flushSync, tick, untrack } from "svelte";
+  import { flushSync, getContext, tick, untrack } from "svelte";
   import { itemDrag } from "../lib/itemdrag.svelte";
   import { fileDrop } from "../lib/filedrop.svelte";
+  import { wallUi } from "../lib/wallUi.svelte";
   import { snap } from "../lib/snap";
   import { fold, fadeQuick, drawMark, crumbIn, crumbOut, veil, replay, quietly, type Played, type Replay } from "../lib/motion";
   import { SLICE_MARGIN, SLICE_MORE, lineMade, nextShown, sliceRows, unitHeight } from "../lib/noteSlices";
@@ -30,6 +32,9 @@
   import { wordId } from "../lib/wordLabels";
   import { fromControl } from "../lib/dblclick";
   import type { Point } from "../lib/contextmenu";
+  import { WALL_CTX, menuAnchor, type WallCtx } from "../lib/wallMenus.svelte";
+  import { wall } from "../lib/wall.svelte";
+  import { footWall } from "../lib/wake";
 
   let {
     note,
@@ -44,6 +49,7 @@
     onWiden = null,
     width = null,
     onSlicing = null,
+    from = null,
   }: {
     note: Note;
     items: Item[];
@@ -61,7 +67,19 @@
     width?: number | null;
     /** Its lines are still coming a few a frame (true), or it is whole again (false). */
     onSlicing?: ((on: boolean) => void) | null;
+    /** On a Wall, a visitor's path (its board's, where it lives), shown over its title. */
+    from?: string[] | null;
   } = $props();
+
+  /** On a Wall (WallView's context): its menu is drawn in the Wall's own layer at 100 %, and it is
+   * brought into view by the camera, never by a scroll (lib/wallMenus.svelte.ts). */
+  const onWall = getContext<WallCtx | undefined>(WALL_CTX);
+  /** Brings part of it into view: on the board, the board scrolls; on a Wall, the camera moves. */
+  function show(el: Element | null | undefined, block: "nearest" | "center", behavior: ScrollBehavior) {
+    if (!el) return;
+    if (onWall) onWall.reveal(el, block);
+    else el.scrollIntoView({ block, behavior });
+  }
 
   let lined = $derived(note.paper === "ruled" || note.paper === "grid");
   let focused = $derived(store.focus?.note === note.id && store.focus.item == null);
@@ -241,13 +259,43 @@
       queueMicrotask(() => {
         makeWhole?.();
         const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-        cardEl?.querySelector<HTMLElement>(liveLine(id))?.scrollIntoView({ block: "nearest", behavior });
+        show(cardEl?.querySelector<HTMLElement>(liveLine(id)), "nearest", behavior);
       });
     });
   });
 
+  // ---- The wake (the Wall W3b) ----
+  // Woken by a "Then" thread (the card it comes from all done, lib/wake.ts): an "Up next" tab on
+  // it, on the Wall (above it, as the mock-ups) and in the columns (hanging inside its top, where
+  // a column has no room above it: its head makes room for it, and the board glides in step).
+  let woke = $derived(wall.wokenAt(note.id) != null);
+  // (Its edge and its head ease only as it wakes or falls asleep, never at a look change.)
+  const wakeChange = new Changing(() => woke, 420);
+  /** In the columns, its "Then" threads out on its board's Wall: a quiet "→ Delivery" at its foot
+   * ("→ Delivery +2"), which goes to the Wall with that thread lit. */
+  let footOn = $derived(footWall(!!onWall, store.view, store.openPlace));
+  let out = $derived(footOn ? wall.outOf(footOn, note.id) : null);
+  function toThread() {
+    const board = footOn;
+    if (!out || !board) return;
+    // (Pressed from the keyboard: the keyboard comes with it, onto that thread on the Wall. W5.)
+    wallUi.light = { board, id: out.link.id, at: Date.now(), keys: !!document.activeElement?.matches(":focus-visible") };
+    wallUi.pick("wall");
+  }
+  /** The tab comes out of the card's edge: up out of its top on the Wall, down into it in the
+   * columns. */
+  function tab(_node: Element, { down }: { down: boolean }) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return { duration: 160, css: (k: number) => `opacity:${k}` };
+    return {
+      duration: 280,
+      easing: (k: number) => 1 - Math.pow(1 - k, 3),
+      css: (k: number) => `clip-path:inset(${down ? `0 0 ${((1 - k) * 100).toFixed(1)}% 0` : `${((1 - k) * 100).toFixed(1)}% 0 0 0`});transform:translateY(${((1 - k) * (down ? -4 : 4)).toFixed(2)}px)`,
+    };
+  }
+
+  // (A picture of a Wall carried over it there: it would take it, W2b.)
   let dropHere = $derived(
-    (itemDrag.target?.kind === "note" && itemDrag.target.id === note.id) || fileDrop.note === note.id,
+    (itemDrag.target?.kind === "note" && itemDrag.target.id === note.id) || fileDrop.note === note.id || wallUi.takes === note.id,
   );
   // (Its border eases to the ink and back only as a line or a file is held over it, never on a
   // look change: lib/changing.svelte.ts. Smooth round, S4.)
@@ -321,11 +369,14 @@
   // Glow when jumped to (search, a notification). With a line to show (the Calendar's "Show on its
   // board"): the note centred when it fits the board's room, else its line, which is lit there,
   // never left below the fold of a tall note (app audit time M4).
-  let cardEl: HTMLElement;
+  let cardEl: HTMLElement = $state(null!);
   const GLOW_FRESH_MS = 3000;
   $effect(() => {
     const g = store.glow;
     if (!g || g.id !== note.id || !cardEl) return;
+    // (The copy out of sight, a board waiting under its Wall or a Wall made ready under its board,
+    // never: the one shown glows and is brought into view.)
+    if (cardEl.closest("[data-away]")) return;
     // (Only a jump just made: the note made again later, its board opened again or made a few
     // notes at a time, never scrolls the board back to it nor glows again.)
     if (Date.now() - g.at > GLOW_FRESH_MS) return;
@@ -337,8 +388,11 @@
     const line = g.line ?? (f?.note === note.id ? f.item : null);
     const row = line != null ? cardEl.querySelector<HTMLElement>(`[data-line="${line}"]`) : null;
     const room = cardEl.closest<HTMLElement>(".scroll")?.clientHeight ?? window.innerHeight;
-    if (row && cardEl.getBoundingClientRect().height > room * 0.9) row.scrollIntoView({ block: "center", behavior });
-    else cardEl.scrollIntoView({ block: "center", behavior });
+    // (A note made on a Wall glows where it came in, in view: the camera stays. W1b fix round M5.)
+    if (!g.stay) {
+      if (row && cardEl.getBoundingClientRect().height > room * 0.9) show(row, "center", behavior);
+      else show(cardEl, "center", behavior);
+    }
     cardEl.animate(
       [
         { boxShadow: "0 0 0 0 rgba(233,196,106,0)" },
@@ -383,6 +437,8 @@
   let pressedAt: number | null = null;
   $effect(() => {
     if (store.fresh !== note.id) return;
+    // (Only the card shown takes the new note's title: never a copy out of sight as well.)
+    if (cardEl?.closest("[data-away]")) return;
     untrack(() => {
       if (editingTitle && fresh) return;
       titleDraft = "";
@@ -444,6 +500,16 @@
     adding = true;
   }
 
+  // On a Wall, its menu open is drawn in the Wall's layer at 100 %, under its ⋯ (or where it was
+  // right-clicked), while it is open (and as it goes).
+  let moreBtn = $state<HTMLButtonElement>();
+  let wallAt = $state.raw<Point | null>(null);
+  $effect(() => {
+    if (!onWall || !menuOpen) return;
+    untrack(() => (wallAt = menuAt ?? menuAnchor(moreBtn)));
+    return onWall.menus.open(`note:${note.id}`, note.id, wallMenu, () => onMenu(false));
+  });
+
   function grab(e: PointerEvent) {
     if (e.button !== 0 || editingTitle) return;
     if ((e.target as HTMLElement).closest("button, input")) return;
@@ -460,7 +526,11 @@
   class:drop={dropHere}
   class:changing={dropChange.on}
   class:done
-  aria-label={noteTitle(note)}
+  class:woke
+  class:woke-in={woke && !onWall}
+  class:wake-changing={wakeChange.on}
+  class:has-foot={!!out}
+  aria-label={woke ? t("Up next: {note}", { note: noteTitle(note) }) : noteTitle(note)}
   data-drop-note={note.id}
   bind:this={cardEl}
   bind:clientHeight={cardH}
@@ -470,13 +540,26 @@
 >
   <div class="lift-shadow" aria-hidden="true"></div>
   <div class="peel" style:--peel={tone.corner} aria-hidden="true"></div>
+  {#if woke}
+    <!-- (Said in the card's own label, "Up next: Walkthrough".) -->
+    <span class="next-tab" aria-hidden="true" class:inside={!onWall} transition:tab={{ down: !onWall }}><Icon name="sparkle" size={12} stroke={2.2} />{t("Up next")}</span>
+  {/if}
   {#if onWiden && !note.folded}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="grip" transition:fadeQuick data-tip-key={note.wide ? "Drag left to make it normal width" : "Drag right to make it wide"} onpointerdown={onWiden} aria-hidden="true"><span class="grip-bar"></span></div>
   {/if}
 
+  {#if from?.length}
+    <!-- (A visitor on a Wall: where it lives, left to right, its board a little stronger. Part of
+         its head: it moves the card as the head does.) -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="from" title={from.join(" › ")} onpointerdown={grab}>
+      <span class="visually-hidden">{t("From {board}", { board: from.join(" › ") })}</span>
+      <span class="from-path" aria-hidden="true"><PathText parts={from} /></span>
+    </div>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="head" class:editing={editingTitle} onpointerdown={grab} ondblclick={(e) => !fromControl(e, e.currentTarget) && startTitle()}>
+  <div class="head" class:editing={editingTitle} class:visitor={!!from?.length} onpointerdown={grab} ondblclick={(e) => !fromControl(e, e.currentTarget) && startTitle()}>
     <button class="dot" aria-label={t("Colour and options for “{name}”", { name: noteTitle(note) })} data-tip-key="Note colour and options" onclick={() => onMenu(!menuOpen)}><span class="swatch" style:background={tone.dot}></span></button>
     {#if editingTitle}
       <input
@@ -510,7 +593,7 @@
         >{/key}</span
     >
     <span class="end">
-    <button class="more" class:shown={menuOpen} aria-haspopup="dialog" aria-label={t("Menu for “{name}”", { name: noteTitle(note) })} data-tip-key="Note menu" aria-expanded={menuOpen} onclick={() => onMenu(!menuOpen)}><Icon name="more" size={16} /></button>
+    <button class="more" bind:this={moreBtn} class:shown={menuOpen} aria-haspopup="dialog" aria-label={t("Menu for “{name}”", { name: noteTitle(note) })} data-tip-key="Note menu" aria-expanded={menuOpen} onclick={() => onMenu(!menuOpen)}><Icon name="more" size={16} /></button>
     <button class="chev" class:shown={note.folded} aria-label={note.folded ? t("Unfold “{name}”", { name: noteTitle(note) }) : t("Fold “{name}” to its title", { name: noteTitle(note) })} aria-expanded={!note.folded} data-tip-key={note.folded ? "Unfold" : "Fold to its title"} data-tip-keys="F" onclick={toggleFold}
       ><Icon name={note.folded ? "chev-down" : "chev-up"} size={15} stroke={2.2} /></button
     >
@@ -552,6 +635,15 @@
     <p class="empty" transition:fold>{before}<b>#{tagFor(fresh && titleDraft.trim() ? { title: titleDraft } : note)}</b>{after}</p>
   {/if}
   <AddLine noteId={note.id} name={noteTitle(note)} {lined} tint={ideas.length || blanks.idea ? tone.bg : null} after={last} bind:active={adding} />
+  {#if out}
+    {@const to = noteTitle(out.to)}
+    <!-- (Its threads are drawn on the Wall only: this goes there, that thread lit.) -->
+    <div class="next-foot" class:tinted={ideas.length || blanks.idea} style:--foot-tint={tone.bg} transition:fold>
+      <button class="to" aria-label={out.more ? t("Show its threads on the wall (to “{name}” and {n} more)", { name: to, n: out.more }) : t("Show its thread to “{name}” on the wall", { name: to })} data-tip-key="Show on the wall" onclick={toThread}
+        ><span class="arrow" aria-hidden="true"><Icon name="arrow-right" size={13} stroke={2} /></span><span class="name">{to}</span>{#if out.more}<span class="more-n" aria-hidden="true">+{out.more}</span>{/if}</button
+      >
+    </div>
+  {/if}
   </div>
   {/if}
 
@@ -568,10 +660,15 @@
     </div>
   {/if}
 
-  {#if menuOpen}
+  {#if menuOpen && !onWall}
     <NoteMenu {note} at={menuAt} onClose={() => onMenu(false)} />
   {/if}
 </article>
+
+<!-- (On a Wall, its menu is drawn in the Wall's own layer: `onWall.menus`.) -->
+{#snippet wallMenu()}
+  <NoteMenu {note} at={wallAt} card={cardEl} onClose={() => onMenu(false)} />
+{/snippet}
 
 <style>
   .card {
@@ -632,6 +729,144 @@
     opacity: 1;
   }
 
+  /* ---- Up next (the Wall W3b) ---- */
+  /* Woken: its edge in the wake's colour, and its tab. */
+  .card.woke {
+    border-color: var(--up-next);
+    box-shadow: var(--card-shadow), 0 0 0 0.5px var(--up-next);
+  }
+  .card.woke.focused {
+    box-shadow: var(--card-shadow), 0 0 0 3px var(--ground), 0 0 0 5px var(--focus-ring);
+  }
+  .card.woke.drop {
+    border-color: var(--ink);
+    box-shadow: var(--card-shadow), 0 0 0 1px var(--ink);
+  }
+  .card.wake-changing {
+    transition:
+      transform 0.18s var(--ease-out),
+      border-color 0.26s var(--ease-out),
+      box-shadow 0.26s var(--ease-out);
+  }
+  /* On the Wall, the tab sits on its top edge, above it (the mock-ups'); in the columns, it hangs
+     inside its top (a column has no room above a card) and its head makes room for it. */
+  .next-tab {
+    position: absolute;
+    left: 14px;
+    bottom: calc(100% + 1px);
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    padding: 0 9px 0 7px;
+    border-radius: 7px 7px 0 0;
+    background: var(--up-next);
+    color: var(--up-next-on);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .next-tab.inside {
+    top: -1px;
+    bottom: auto;
+    height: 20px;
+    border-radius: 0 0 7px 7px;
+  }
+  .card.woke-in .head {
+    padding-top: 29px;
+  }
+  .lined.woke-in .head {
+    padding-top: 36px;
+  }
+  .card.wake-changing .head {
+    transition:
+      padding-top 0.32s var(--ease-glide),
+      padding-bottom 0.34s var(--ease-glide);
+  }
+  /* In the columns, the card it leads to: a quiet line at its foot, as "+ Add" (its arrow where
+     the "+" is, the name where its words are). Its ideas' tint goes on under it. */
+  .next-foot {
+    padding: 0 var(--s2) 8px;
+    margin-top: -4px;
+  }
+  .next-foot.tinted {
+    margin-top: 0;
+    background: var(--foot-tint);
+    border-radius: 0 0 11px 11px;
+  }
+  .card.has-foot :global(.add-row) {
+    border-radius: 0;
+  }
+  .to {
+    max-width: 100%;
+    height: 26px;
+    padding: 0 10px 0 var(--s2);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--t-sm);
+    cursor: pointer;
+  }
+  /* (Its colours ease only while pointed at: a look change eases none of them.) */
+  .to:hover,
+  .to:focus-visible {
+    color: var(--ink);
+    background: var(--hover);
+    transition:
+      color 0.15s,
+      background-color 0.15s;
+  }
+  .to:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+  .to .arrow {
+    flex-shrink: 0;
+    width: 16px;
+    display: grid;
+    place-items: center;
+  }
+  .to .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .to .more-n {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  /* On ruled and grid paper: one 24 px line right after the add row's (which gives up its half
+     line below to it), its words on the rule as "+ Add"'s; the half line after it. Tinted, the
+     ideas' band and its rules go on under it. */
+  .card.lined.has-foot :global(.add-row.lined) {
+    padding-bottom: 0;
+  }
+  .lined .next-foot {
+    padding-bottom: 12px;
+    margin-top: 0;
+  }
+  .lined .next-foot.tinted {
+    background-image: var(--lines);
+  }
+  .lined .to {
+    height: 24px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card.wake-changing .head {
+      transition: none;
+    }
+  }
+
   /* The dot, the title, the count, then the buttons. When the head is short of room the count
      gives way first (down to an ellipsis: its column only gets what the title leaves), and only
      then does the title wrap, at its words. */
@@ -654,6 +889,34 @@
   }
   .lifted .head {
     cursor: grabbing;
+  }
+  /* A visitor's path over its title (on a Wall): one quiet line, folded as the Calendar's (its
+     folders give way first, whole, for a "…"; its board's name kept), the whole path in its tip.
+     W1c fix round, audit M4. */
+  .from {
+    display: flex;
+    min-width: 0;
+    /* (Its first letter lines up with the colour dot under it.) */
+    padding: 9px var(--s3) 0 17px;
+    cursor: grab;
+    user-select: none;
+    font-size: var(--t-xs);
+    line-height: 1.35;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .from-path {
+    display: flex;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .head.visitor {
+    padding-top: 3px;
+  }
+  /* (Its board, where it lives, a little stronger.) */
+  .from-path :global(.last) {
+    color: var(--soft);
+    font-weight: 500;
   }
   .dot {
     flex-shrink: 0;

@@ -6,8 +6,8 @@ import type { Box4 } from "./motion";
 import { parseCapture } from "./capture";
 
 describe("the quick tour's plan", () => {
-  it("tells one story, under a minute: dump, Inbox, tidy, a time, the Calendar, the hours, a step, Style, then the ?", () => {
-    expect(STEPS).toEqual(["dump", "inbox", "tidy", "time", "calendar", "ruler", "step", "style", "more"]);
+  it("tells one story, under a minute: dump, Inbox, tidy, a time, the Calendar, the hours, a step, a wall for it all, Style, then the ?", () => {
+    expect(STEPS).toEqual(["dump", "inbox", "tidy", "time", "calendar", "ruler", "step", "wall", "style", "more"]);
   });
 
   it("puts the bubble under what it points at, else above, else beside, never off the panel", () => {

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-The whole board works from the keyboard, and most things have a gesture too. These are the keys out of the box. The three marked "changeable" can be changed in **Settings › Keyboard** (**Change**, then press the new keys; **Reset** goes back). A new one needs Ctrl, Alt or Win (Shift alone only with a key that never types, such as F1 to F24), and can't be Shift+F10, Windows' menu key.
+The whole board works from the keyboard, and most things have a gesture too. These are the keys out of the box. The three marked "changeable" can be changed in **Settings › Keyboard** (**Change**, then press the new keys; **Reset** goes back). A new one needs Ctrl, Alt or Win (Shift alone only with a key that never types, such as F1 to F24), and can't be Shift+F10, Windows' menu key, nor a key Dobo uses in its own window, such as Ctrl+Z, or Ctrl+Shift+W and Ctrl+D for the Wall: Settings says so ("Dobo already uses Ctrl+D for the wall."). A shortcut saved on such a key earlier moves to another at the next start, and a message says where.
 
 ## From anywhere
 
@@ -8,6 +8,7 @@ The whole board works from the keyboard, and most things have a gesture too. The
 |---|---|
 | Ctrl+Shift+Space | Open or hide Dobo (changeable) |
 | Ctrl+Shift+D | Quick dump into the Inbox (changeable) |
+| Ctrl+Alt+T | Turn click-through off on every picture or zone floating on top (only while one lets clicks through) |
 
 ## In Dobo
 
@@ -21,13 +22,14 @@ The whole board works from the keyboard, and most things have a gesture too. The
 | Ctrl+F · / | Search (Ctrl+F is changeable; in Settings, it searches the settings; / does nothing in Tidy, the Archive, the picture viewer and New note, where Ctrl+F closes them first) |
 | Ctrl+Shift+B | The tree of boards and folders (again: close it) |
 | Ctrl+Shift+A | The Calendar (again: close it) |
+| Ctrl+Shift+W | The board's Wall (again: back to its columns; over the Calendar, close it; over another view, close it, and from the columns, turn over too; in All or a folder, a short tip). Works while you type |
 | Ctrl+Shift+S | Style (again: close it) |
 | Ctrl+Shift+P · Ctrl+, | Settings (again: close them) |
 | F1 | The ? menu: the tour, keys, Archive, What’s new, Help (again: Settings › Help) |
 | Ctrl+Z · Ctrl+Y (or Ctrl+Shift+Z) | Undo · redo |
-| Ctrl + · Ctrl − · Ctrl 0 | Note size: bigger, smaller, back to Normal |
-| Esc | Close what's open, straight back to the board; with nothing open, hide the docked panel |
-| Alt+Left · Backspace · mouse back | Back one level, also from a board to its folder (Backspace on a selected line of the board switches it between task and idea instead) |
+| Ctrl + · Ctrl − · Ctrl 0 | Note size: bigger, smaller, back to Normal (on a Wall: its zoom, Ctrl 0 for 100%) |
+| Esc | Close what's open, straight back to the board; with nothing open, hide the docked panel (on a Wall, Esc first goes back to the columns) |
+| Alt+Left · Backspace · mouse back | Back one level, also from a board to its folder, and from a Wall to its columns (Backspace on a selected line of the board switches it between task and idea instead) |
 | Alt+Right · mouse forward | Forward again |
 
 ## On the board
@@ -95,6 +97,34 @@ See [Boards and folders](boards-and-folders.md).
 
 The arrows and the line's keys work while the keyboard is in the Calendar; Page Up / Page Down, T and 1 · 2 · 3 work as long as you're not typing. See [Calendar](calendar.md).
 
+## The Wall
+
+| Keys | What it does |
+|---|---|
+| V · H | Select · Move the view (H again: back to Select) |
+| N · T · Z | A new note · new words · a zone (round what's selected, else in free room), in the view |
+| L | The Thread tool (again: put it down) |
+| D · E | The pencil, to draw on pictures · its eraser (D again: put it down; E again: the pencil back) |
+| P | Add pictures… |
+| Arrows | Nudge the selection (Shift: 10 times further; held down, it keeps moving, one Undo for the hold); with nothing selected, move the view (Shift: a third of a screen) |
+| Ctrl+arrows | Change the size of the one thing selected: a note's or words' width, a zone's width and height, a picture's size (its shape kept); with Shift, 5 times more. One Undo once the keys rest |
+| Arrows · Ctrl+arrows (cropping) | Move the crop's frame · size it, as you see the picture; Enter keeps the crop, Esc or Ctrl+Z leaves the picture as it was |
+| Tab · Shift+Tab | From thing to thing, in reading order, each thing's threads right after it; past the last, on to the dock (Shift+Tab from the dock: back to the last thing) |
+| Tab (a picture selected) | Into its bar: Left and Right go along it, Tab past its last tool goes on to the next thing, Esc or Shift+Tab comes back onto the picture |
+| Home · End | The first thing · the last thing |
+| Page Up · Page Down | Move the view most of a screen up or down (not while the keyboard is in a note) |
+| Enter | On a note: into its first line (far away, it first brings the view near it, at 100%); on a picture: open it; on words, a zone or a thread: type in it |
+| F2 | Rename the note or the zone, change the words or a thread's word |
+| Delete · Backspace | Take the selected pictures, words, zones, threads and visitors off the wall, and go on to the next thing. Never one of the board's own notes: "Notes are deleted from their menu" |
+| Ctrl+A · Ctrl+D | Select everything · duplicate the selected words and zones (held down: one copy) |
+| Shift+F10 · Menu key | The menu of the thing the keyboard is on |
+| + / − · Ctrl + / Ctrl − · Ctrl 0 · Shift+1 | Zoom in, zoom out, 100%, fit everything in view |
+| Space + drag | Move the view |
+| Esc | Close a menu; then leave the line, back onto its note; then let go of a thing picked for a thread, then the tool in hand, then the selection; then back to the columns (held down, it stops before that) |
+| Backspace (nothing selected) · Alt+Left · mouse back | Back to the columns |
+
+They work while the Wall shows and you're not typing; with a line selected in a note, the line's keys work as on the board (Up and Down go on into the next note, Esc comes back out onto the note). **Settings › Keyboard** lists them under **On the wall**. See [The Wall](the-wall.md).
+
 ## Elsewhere
 
 | Keys | What it does |
@@ -120,7 +150,7 @@ The arrows and the line's keys work while the keyboard is in the Calendar; Page 
 | Do this | What happens |
 |---|---|
 | Click the tray icon | Open or hide Dobo |
-| Right-click the tray icon | Open Dobo, + Dump, Quit Dobo |
+| Right-click the tray icon | Open Dobo, + Dump, Quit Dobo; while a picture or a zone floats on top, Floating pictures too (Turn click-through off, Close them all) |
 | Push the pointer against the screen edge | Open the docked panel (if turned on in Settings › Window) |
 | Click outside the docked panel | Hide it (unless it's kept open) |
 | Click the Inbox strip | Open or fold it; its pin keeps it open |
@@ -145,7 +175,7 @@ The arrows and the line's keys work while the keyboard is in the Calendar; Page 
 | Drag a note's right edge | Make it wide, or normal |
 | Drag the docked panel's inner edge | Change its width |
 | Drag the top of any view (floating) | Move the window |
-| Ctrl + wheel | Note size |
+| Ctrl + wheel | Note size (on a Wall: zoom about the pointer) |
 | Right-click a note or a line (or press and hold it, with a finger or a pen) | Its menu, where you click: the same as its **⋯** (an idea's: Copy text, Make it a task, Make a new note of it, Delete) |
 | Right-click an empty spot of the board | New note (right there), New note from a template…, Change background…, Archived notes…, Take the tour |
 | Right-click a colour in a note's menu | Change that colour |
@@ -155,3 +185,17 @@ The arrows and the line's keys work while the keyboard is in the Calendar; Page 
 | Drop a picture or a file on a note | Keep it there |
 | Drop a .ztheme file on the board | Import a look |
 | Mouse side buttons (back / forward) | Back one level / forward again |
+| Wheel, or two fingers on a touchpad, on a Wall | Move the view (Shift: sideways), or zoom with **Settings › The Wall › The wheel on the wall** set to **Zooms**; a pinch zooms |
+| Drag on a Wall's bare paper | Select what the box touches (Shift: add to the selection) |
+| Drag a note on a Wall by its title bar | Move it (and what's selected with it); Alt: no lining up |
+| Drag a zone by its name or edge | Move it with what's inside (Alt: the zone alone) |
+| Drag a picture's corner on a Wall | Resize it, its shape kept (Alt: freely); with Shift, turn it (Alt as well: no snapping) |
+| Alt + drag a picture on a Wall | Copy it (the same file), the picture staying where it was |
+| Drag on a picture of a Wall with the pencil (D) | Draw a stroke on it, one Undo; Esc while drawing leaves nothing |
+| Click or drag over strokes with the eraser (E) | Erase them, as one Undo |
+| Drag a picture or a zone floating on top | Move it; by its edges and corners, size it, its shape kept |
+| Drag from a dot on a thing's side onto another thing | Draw a thread (between two notes: Then, an arrow) |
+| Right-click or double-click a thread | Its menu |
+| Drag a picture of the Wall onto a note | Put it in that note |
+| Drag a note's picture out onto the Wall | Take it out, onto the Wall |
+| Drop pictures on a Wall, or paste them | Put them on the Wall, where you drop them or at the pointer |

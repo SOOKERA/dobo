@@ -478,6 +478,11 @@ const PLACES_MAX: i64 = 10_000;
 /// Opens a backup's notes and checks they are whole and really Dobo's, before anything is
 /// replaced with them.
 fn open_checked(file: &Path) -> Result<rusqlite::Connection, String> {
+    open_checked_within(file, (WALL_ROWS_MAX, WALL_ROWS_ALL_MAX))
+}
+
+/// `open_checked`, a wall table's rows held to `limits` (live, in all; tests ask for fewer).
+fn open_checked_within(file: &Path, limits: (i64, i64)) -> Result<rusqlite::Connection, String> {
     let bad = |e: &dyn std::fmt::Display| tr!("That backup can’t be read ({}). Nothing was changed.", "Cette sauvegarde ne peut pas être lue ({}). Rien n’a été changé.", e);
     let src = rusqlite::Connection::open(file).map_err(|e| bad(&e))?;
     db::harden(&src).map_err(|e| bad(&e))?;
@@ -537,7 +542,155 @@ fn open_checked(file: &Path) -> Result<rusqlite::Connection, String> {
             return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
         }
     }
+    // The walls the same way, when it has them (an older backup has none: made when restored).
+    // (Too many rows is said apart: it may be Dobo's own, of a wall grown past what is checked.
+    // 1.5.0 audit B1.)
+    let mut rows = WALL_TABLES.iter().map(|(table, check, odd, twice)| wall_table_ok(&src, table, check, odd, twice, limits)).collect::<rusqlite::Result<Vec<_>>>().map_err(|e| bad(&e))?;
+    rows.push(pinned_ok(&src, limits.1).map_err(|e| bad(&e))?);
+    if rows.contains(&Rows::Odd) {
+        return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+    }
+    if rows.contains(&Rows::TooMany) {
+        return Err(tr!("That backup’s walls are too big for Dobo to put back. Nothing was changed.", "Les murs de cette sauvegarde sont trop grands pour que Dobo les restaure. Rien n’a été changé."));
+    }
     Ok(src)
+}
+
+/// What a check of a backup's wall table found (`wall_table_ok`, `pinned_ok`).
+#[derive(Debug, PartialEq)]
+enum Rows {
+    /// As Dobo keeps it (or not there: an older backup).
+    Fine,
+    /// Not as Dobo keeps it: the backup isn't Dobo's.
+    Odd,
+    /// As Dobo keeps it, but more rows than a restore takes.
+    TooMany,
+}
+
+/// A backup's ties of notes' pictures to the wall rows they were put in from (wall.rs
+/// `wall_pinned`, W9 extra round), when it has them, as Dobo keeps them: `picture_id` its one
+/// primary key, an INTEGER, `wall_id` there and TEXT in every row (otherwise every picture taken
+/// out of a note would be refused, or tied to a row it never came from), and never more than
+/// `most` rows. None there: fine (an older backup: made when restored).
+fn pinned_ok(src: &rusqlite::Connection, most: i64) -> rusqlite::Result<Rows> {
+    let cols: Vec<(String, String, i64)> = src
+        .prepare("SELECT name, type, pk FROM pragma_table_info('wall_pinned')")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if cols.is_empty() {
+        return Ok(Rows::Fine);
+    }
+    let key: Vec<&(String, String, i64)> = cols.iter().filter(|c| c.2 > 0).collect();
+    if key.len() != 1 || key[0].0 != "picture_id" || !key[0].1.eq_ignore_ascii_case("INTEGER") || !cols.iter().any(|c| c.0 == "wall_id") {
+        return Ok(Rows::Odd);
+    }
+    let (odd, all): (bool, i64) = src.query_row("SELECT EXISTS(SELECT 1 FROM wall_pinned WHERE typeof(wall_id) <> 'text'), (SELECT COUNT(*) FROM wall_pinned)", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(if odd { Rows::Odd } else if all > most { Rows::TooMany } else { Rows::Fine })
+}
+
+/// The most live rows a wall table of a backup may have. Each stroke of the pencil is a row, and
+/// a picture's copy copies its strokes (W9): far more than a wall of a few hundred things for
+/// hundreds of boards, so that only a crafted file meets it (1.5.0 audit B1: ten times what it
+/// was before the pencil). Nothing holds a wall under it when written: a backup over it is said
+/// as too big, never as not Dobo's.
+const WALL_ROWS_MAX: i64 = 2_000_000;
+
+/// The most rows, tombstoned ones too, a wall table of a backup may have. Phase 1 never takes a
+/// tombstone out (wall.rs), so they only grow (each stroke erased leaves one): ten times the live
+/// ones, years of a busy wall. (The sharing project compacts them: tombstones every copy has seen
+/// can go.)
+const WALL_ROWS_ALL_MAX: i64 = 20_000_000;
+
+/// The walls' tables (wall.rs), what each of their columns must be (column, the types it may
+/// have, as SQLite's `typeof` says them), what no row may be besides (SQL over a row), and what
+/// no two rows may share (SQL grouping the table, its groups of more than one row refused):
+/// - a number that isn't finite (SQLite keeps ±Infinity as a REAL, which the page would get as
+///   null; NaN is kept as NULL, which the types refuse). One finite but beyond the Wall's bounds
+///   (`wall::WORLD_MAX`, a size below 0) is no reason to refuse the whole backup: `wall::mend`
+///   makes it right when the file is opened;
+/// - two live rows for one note on one wall, which `migrate`'s unique index can't take (the
+///   restore would fail on SQLite's own words, and the recovery screen offer the file as whole).
+type WallTable = (&'static str, &'static [(&'static str, &'static str)], &'static str, &'static str);
+const WALL_TABLES: [WallTable; 2] = [
+    (
+        "wall_items",
+        &[
+            ("id", "'text'"),
+            ("board", "'text'"),
+            ("kind", "'text'"),
+            ("note_id", "'null', 'integer'"),
+            ("path", "'null', 'text'"),
+            ("sha256", "'null', 'text'"),
+            ("px_w", "'null', 'integer'"),
+            ("px_h", "'null', 'integer'"),
+            ("text", "'null', 'text'"),
+            ("x", "'real', 'integer'"),
+            ("y", "'real', 'integer'"),
+            ("w", "'real', 'integer'"),
+            ("h", "'real', 'integer'"),
+            ("rotation", "'real', 'integer'"),
+            ("z", "'real', 'integer'"),
+            ("style", "'text'"),
+            ("created_at", "'integer'"),
+            ("spot_at", "'text'"),
+            ("z_at", "'text'"),
+            ("body_at", "'text'"),
+            ("deleted_at", "'null', 'integer'"),
+            ("gone_at", "'text'"),
+        ],
+        "x IN (9e999, -9e999) OR y IN (9e999, -9e999) OR w IN (9e999, -9e999) OR h IN (9e999, -9e999) OR rotation IN (9e999, -9e999) OR z IN (9e999, -9e999)",
+        "WHERE kind = 'note' AND deleted_at IS NULL GROUP BY board, note_id",
+    ),
+    (
+        "wall_links",
+        &[
+            ("id", "'text'"),
+            ("board", "'text'"),
+            ("from_item", "'text'"),
+            ("to_item", "'text'"),
+            ("kind", "'text'"),
+            ("label", "'text'"),
+            ("remind", "'integer'"),
+            ("bend", "'text'"),
+            ("created_at", "'integer'"),
+            ("body_at", "'text'"),
+            ("deleted_at", "'null', 'integer'"),
+            ("gone_at", "'text'"),
+        ],
+        "0",
+        "WHERE 0 GROUP BY id",
+    ),
+];
+
+/// A backup's wall table, when it has one, as Dobo keeps it: its id a TEXT primary key, every
+/// column Dobo reads there (more is fine: a newer Dobo's), each row's values of the types Dobo
+/// writes, no row `odd`, no two rows in one group of `twice` (SQL): otherwise `Odd`. Then never
+/// more than `limits` (live rows, rows in all): otherwise `TooMany`. None there: fine.
+fn wall_table_ok(src: &rusqlite::Connection, table: &str, columns: &[(&str, &str)], odd: &str, twice: &str, limits: (i64, i64)) -> rusqlite::Result<Rows> {
+    let cols: Vec<(String, String, i64)> = src
+        .prepare(&format!("SELECT name, type, pk FROM pragma_table_info('{table}')"))?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if cols.is_empty() {
+        return Ok(Rows::Fine);
+    }
+    let key: Vec<&(String, String, i64)> = cols.iter().filter(|c| c.2 > 0).collect();
+    if key.len() != 1 || key[0].0 != "id" || !key[0].1.eq_ignore_ascii_case("TEXT") {
+        return Ok(Rows::Odd);
+    }
+    if !columns.iter().all(|(c, _)| cols.iter().any(|x| x.0 == *c)) {
+        return Ok(Rows::Odd);
+    }
+    let odd = columns.iter().map(|(c, types)| format!("typeof({c}) NOT IN ({types})")).chain([format!("({odd})")]).collect::<Vec<_>>().join(" OR ");
+    let (odd, live, all): (bool, i64, i64) = src.query_row(
+        &format!(
+            "SELECT EXISTS(SELECT 1 FROM {table} WHERE {odd}) OR EXISTS(SELECT 1 FROM {table} {twice} HAVING COUNT(*) > 1),
+                (SELECT COUNT(*) FROM {table} WHERE deleted_at IS NULL), (SELECT COUNT(*) FROM {table})"
+        ),
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    Ok(if odd { Rows::Odd } else if live > limits.0 || all > limits.1 { Rows::TooMany } else { Rows::Fine })
 }
 
 /// Are the notes in `file` whole and Dobo's (`open_checked`)? For the recovery screen: a backup
@@ -581,6 +734,28 @@ fn repoint_pictures(conn: &rusqlite::Connection, pictures: &Path) -> Result<(), 
         if let Some(here) = copy_here(&path, pictures) {
             conn.execute("UPDATE pictures SET path = ?2 WHERE id = ?1", rusqlite::params![id, here.to_string_lossy().to_string()])
                 .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The walls' pictures the same way (wall.rs: the same files as the notes', in the pictures
+/// folder). Not a change to the wall (no stamp): where this computer keeps the file. A file
+/// without the walls (an older one) has none.
+fn repoint_wall_pictures(conn: &rusqlite::Connection, pictures: &Path) -> Result<(), String> {
+    let has: bool = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wall_items')", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if !has {
+        return Ok(());
+    }
+    let rows: Vec<(String, String)> = conn
+        .prepare("SELECT id, path FROM wall_items WHERE path IS NOT NULL")
+        .and_then(|mut st| st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+        .map_err(|e| e.to_string())?;
+    for (id, path) in rows {
+        if let Some(here) = copy_here(&path, pictures) {
+            conn.execute("UPDATE wall_items SET path = ?2 WHERE id = ?1", rusqlite::params![id, here.to_string_lossy().to_string()]).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -644,8 +819,9 @@ fn repoint_backgrounds(conn: &rusqlite::Connection, backgrounds: &Path) -> Resul
 /// midway (the computer turned off) leaves nothing half pointed.
 pub fn repoint_moved(conn: &rusqlite::Connection, data: &Path) -> Result<(), String> {
     type Kind = fn(&rusqlite::Connection, &Path) -> Result<(), String>;
-    let kinds: [(&str, Kind, &str); 3] = [
+    let kinds: [(&str, Kind, &str); 4] = [
         ("pictures", repoint_pictures, "pictures"),
+        ("wall pictures", repoint_wall_pictures, "pictures"),
         ("link previews' pictures", repoint_previews, "previews"),
         ("backgrounds", repoint_backgrounds, "backgrounds"),
     ];
@@ -776,9 +952,11 @@ fn replace_notes(with: &Path, to: &Path) -> Result<(), String> {
 /// from another day): the computers file cards may open files from (files.rs), which only the
 /// person here allows; where the backups go here (another computer's folder may not be there, or
 /// be someone else's); and how the backups stand here (a failure or a word from the backup's own
-/// time would be said again, out of date); and the last What's new shown here (an older backup
-/// would show it again: whatsnew.rs).
-const LOCAL_SETTINGS: [&str; 9] = ["file_hosts", "backup_dir", FAILED_ERROR, "backup_failed_at", "backup_last", NOTICE, NOTICE_AT, NOTICE_FILE, crate::whatsnew::SEEN];
+/// time would be said again, out of date); the last What's new shown here (an older backup
+/// would show it again: whatsnew.rs); and where windows sit on this computer's screens, the
+/// floating panel's (`float_geom`) and the floats' (`wall_floats`, float.rs): another computer's
+/// screens aren't these (1.5.0 audit, D's product call).
+const LOCAL_SETTINGS: [&str; 11] = ["file_hosts", "backup_dir", FAILED_ERROR, "backup_failed_at", "backup_last", NOTICE, NOTICE_AT, NOTICE_FILE, crate::whatsnew::SEEN, "float_geom", crate::float::SETTING];
 
 /// Of those, the person's own choices, carried from notes that were put aside on the recovery
 /// screen when they can still be read (`put_back_into`): not how the backups stood for them.
@@ -951,6 +1129,11 @@ pub fn restore(app: &AppHandle, path: &str) -> Result<(), String> {
     crate::clear_items(app, &shown);
     // The restored settings work right away (shortcuts, edge opening…).
     crate::reload_settings(app);
+    // The walls' clock above the restored stamps (a backup from another computer may hold higher
+    // ones): every change from now on is newer than them.
+    if let Err(e) = crate::wall::seed(&held(&state.db)) {
+        eprintln!("The walls' clock couldn't be set after the restore: {e}");
+    }
     let _ = app.emit("reload", ());
     Ok(())
 }
@@ -1492,7 +1675,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("dobo-backup-{tag}-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-backup-{tag}-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1853,6 +2036,295 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// A backup's walls, when it has them, as Dobo keeps them: a TEXT id, every column Dobo reads
+    /// (more is fine), Dobo's types, never more rows than anyone makes. Otherwise refused.
+    #[test]
+    fn a_backup_with_odd_walls_is_refused() {
+        let dir = temp_dir("odd-walls");
+        const ITEMS: &str = "board TEXT, kind TEXT, note_id INTEGER, path TEXT, sha256 TEXT, px_w INTEGER, px_h INTEGER, text TEXT, x REAL, y REAL, w REAL, h REAL,
+            rotation REAL, z REAL, style TEXT, created_at INTEGER, spot_at TEXT, z_at TEXT, body_at TEXT, deleted_at INTEGER, gone_at TEXT";
+        const ROW: &str = "'main:work', 'words', NULL, NULL, NULL, NULL, NULL, 'Hi', 1.5, 2, 300, 0, 0, 1, '{}', 5, 's', 's', 's', NULL, 's'";
+        const NOTE: &str = "'main:work', 'note', 1, NULL, NULL, NULL, NULL, NULL, 0, 0, 300, 0, 0, 1, '{}', 5, 's', 's', 's', NULL, 's'";
+        let file = |name: &str, table: &str, sql: &str| {
+            let f = dir.join(name);
+            let c = crate::db::open(&f).unwrap();
+            c.execute_batch(&format!("DROP TABLE wall_items; CREATE TABLE wall_items ({table}); {sql}")).unwrap();
+            f
+        };
+        let good = file("good.sqlite", &format!("id TEXT PRIMARY KEY, {ITEMS}"), &format!("INSERT INTO wall_items VALUES ('a', {ROW});"));
+        assert!(open_checked(&good).is_ok(), "Dobo's own: fine");
+        let newer = file("newer.sqlite", &format!("id TEXT PRIMARY KEY, {ITEMS}, later TEXT"), &format!("INSERT INTO wall_items VALUES ('a', {ROW}, 'x');"));
+        assert!(open_checked(&newer).is_ok(), "a newer Dobo's extra column: fine");
+        let without = dir.join("without.sqlite");
+        crate::db::open(&without).unwrap().execute_batch("DROP TABLE wall_items; DROP TABLE wall_links;").unwrap();
+        assert!(open_checked(&without).is_ok(), "an older backup without walls: fine");
+        for (name, table, row) in [
+            ("integer-id", format!("id INTEGER PRIMARY KEY, {ITEMS}"), format!("(1, {ROW})")),
+            ("no-key", format!("id TEXT, {ITEMS}"), format!("('a', {ROW})")),
+            ("no-gone", format!("id TEXT PRIMARY KEY, {}", ITEMS.replace(", gone_at TEXT", "")), format!("('a', {})", ROW.trim_end_matches(", 's'"))),
+            ("text-x", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("1.5", "'far'"))),
+            ("blob-style", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("'{}'", "x'00'"))),
+            ("real-note", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replacen("NULL", "1.5", 1))),
+            // Infinite (kept as REAL by SQLite, null to the page). (Finite but out of bounds: made
+            // right when opened, `a_backup_with_walls_out_of_bounds_comes_back_made_right`.)
+            ("infinite-x", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("1.5", "9e999"))),
+            ("infinite-w", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("300", "9e999"))),
+            ("infinite-rotation", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("0, 0, 1, '{}'", "0, 9e999, 1, '{}'"))),
+            ("infinite-z", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {})", ROW.replace("0, 0, 1, '{}'", "0, 0, -9e999, '{}'"))),
+            // One note twice on one wall, both live: the unique index of `migrate` can't take it.
+            ("note-twice", format!("id TEXT PRIMARY KEY, {ITEMS}"), format!("('a', {NOTE}), ('b', {NOTE})")),
+        ] {
+            let f = file(&format!("{name}.sqlite"), &table, &format!("INSERT INTO wall_items VALUES {row};"));
+            assert!(open_checked(&f).is_err(), "{name} refused");
+        }
+        let many = file(
+            "many.sqlite",
+            &format!("id TEXT PRIMARY KEY, {ITEMS}"),
+            &format!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200001) INSERT INTO wall_items SELECT 'r' || i, {ROW} FROM n;"),
+        );
+        // 200,001 live rows: a wall grown with the pencil, taken (refused before 1.5.0 audit B1).
+        assert!(open_checked(&many).is_ok(), "a busy wall's 200,001 rows: fine");
+        // Past the limits (asked here as 200,000 live, 200,001 in all): its own words, never
+        // "isn't a Dobo backup" (audit B1).
+        let too_big = "That backup’s walls are too big for Dobo to put back. Nothing was changed.";
+        assert_eq!(open_checked_within(&many, (200_000, 2_000_000)).err().as_deref(), Some(too_big), "too many live rows");
+        assert!(open_checked_within(&many, (200_001, 2_000_000)).is_ok());
+        assert_eq!(open_checked_within(&many, (2_000_000, 200_000)).err().as_deref(), Some(too_big), "too many rows in all");
+        // An odd file that is also too big: not Dobo's, as before.
+        let odd_many = file(
+            "odd-many.sqlite",
+            &format!("id TEXT PRIMARY KEY, {ITEMS}"),
+            &format!("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) INSERT INTO wall_items SELECT 'r' || i, {} FROM n;", ROW.replace("1.5", "'far'")),
+        );
+        assert_eq!(open_checked_within(&odd_many, (1, 1)).err().as_deref(), Some("That folder isn’t a Dobo backup. Nothing was changed."));
+        // Ties past the limit in all: too big as well.
+        {
+            let c = crate::db::open(&good).unwrap();
+            c.execute_batch("INSERT INTO wall_pinned (picture_id, wall_id) VALUES (1, 'a'), (2, 'a');").unwrap();
+        }
+        assert_eq!(open_checked_within(&good, (10, 1)).err().as_deref(), Some(too_big), "too many ties");
+        assert!(open_checked_within(&good, (10, 2)).is_ok());
+        // Tombstones count apart (never taken out in phase 1: they only grow), and one note's
+        // live row beside its tombstoned ones is how Dobo keeps it.
+        let gone = ROW.replace("NULL, 's'", "5, 's'");
+        let tombstones = file(
+            "tombstones.sqlite",
+            &format!("id TEXT PRIMARY KEY, {ITEMS}"),
+            &format!(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200001) INSERT INTO wall_items SELECT 'r' || i, {gone} FROM n;
+                 INSERT INTO wall_items VALUES ('a', {NOTE}), ('b', {});",
+                NOTE.replace("NULL, 's'", "5, 's'")
+            ),
+        );
+        assert!(open_checked(&tombstones).is_ok(), "200,001 tombstones and a note's live row beside its old one: fine");
+        // Threads the same way.
+        let f = dir.join("odd-links.sqlite");
+        {
+            let c = crate::db::open(&f).unwrap();
+            c.execute_batch("INSERT INTO wall_links (id, board, from_item, to_item, kind, label, remind, bend, created_at, body_at, gone_at) VALUES ('l', 'main:work', 'a', 'b', 'then', '', 'yes', '{}', 5, 's', 's');").unwrap();
+        }
+        assert!(open_checked(&f).is_err(), "a thread's remind as text: refused");
+        const LINKS: &str = "board TEXT, from_item TEXT, to_item TEXT, kind TEXT, label TEXT, remind INTEGER, bend TEXT, created_at INTEGER, body_at TEXT, deleted_at INTEGER, gone_at TEXT";
+        for (name, table) in [("links-integer-id", format!("id INTEGER PRIMARY KEY, {LINKS}")), ("links-no-label", format!("id TEXT PRIMARY KEY, {}", LINKS.replace(" label TEXT,", "")))] {
+            let f = dir.join(format!("{name}.sqlite"));
+            crate::db::open(&f).unwrap().execute_batch(&format!("DROP TABLE wall_links; CREATE TABLE wall_links ({table});")).unwrap();
+            assert!(open_checked(&f).is_err(), "{name} refused");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A backup whose walls hold rows out of bounds but finite (a crafted one, an older build's
+    /// slip) is no reason to refuse it whole (extra round, audit M1): it is taken, and those rows
+    /// come back made right (`wall::mend`): a spot at the world's edge, a z as high as it was, a
+    /// row of no sensible size off its wall.
+    #[test]
+    fn a_backup_with_walls_out_of_bounds_comes_back_made_right() {
+        let dir = temp_dir("walls-out");
+        let src = dir.join("out.sqlite");
+        {
+            let c = crate::db::open(&src).unwrap();
+            let row = |id: &str, x: f64, w: f64, z: f64| {
+                c.execute(
+                    "INSERT INTO wall_items (id, board, kind, text, x, y, w, h, rotation, z, style, created_at, spot_at, z_at, body_at, gone_at)
+                     VALUES (?1, 'main:work', 'words', 'Hi', ?2, 0, ?3, 0, 0, ?4, '{}', 5, 's', 's', 's', 's')",
+                    rusqlite::params![id, x, w, z],
+                )
+                .unwrap();
+            };
+            row("far", 2e7, 300.0, 1.0);
+            row("high", 0.0, 300.0, 1.5e308);
+            row("odd", 0.0, -1.0, 2.0);
+            row("near", 1.5, 300.0, 3.0);
+        }
+        let checked = open_checked(&src).expect("taken, not refused");
+        assert!(super::whole(&src).is_ok(), "the recovery screen takes it too");
+        let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
+        put_back(&mut conn, &checked, &dir.join("no-files"), &dir.join("data")).unwrap();
+        let live = crate::db::load_all(&conn).unwrap().wall_items;
+        let by = |id: &str| live.iter().find(|r| r.id == id).map(|r| (r.x, r.w, r.z));
+        assert_eq!(by("far"), Some((crate::wall::WORLD_MAX, 300.0, 1.0)));
+        assert_eq!(by("high"), Some((0.0, 300.0, 1.5e308)));
+        assert_eq!(by("near"), Some((1.5, 300.0, 3.0)));
+        assert_eq!(by("odd"), None, "off its wall");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Pencil strokes (W9) are wall rows like any other: a backup holding them is taken whole, its
+    /// strokes come back on their pictures, and one whose picture is gone is tombstoned as the file
+    /// is opened (`wall::prune`), never a reason to refuse it.
+    #[test]
+    fn a_backup_with_pencil_strokes_comes_back_with_them() {
+        let dir = temp_dir("walls-ink");
+        let src = dir.join("ink.sqlite");
+        {
+            let c = crate::db::open(&src).unwrap();
+            let row = |id: &str, kind: &str, style: &str| {
+                c.execute(
+                    "INSERT INTO wall_items (id, board, kind, path, px_w, px_h, x, y, w, h, rotation, z, style, created_at, spot_at, z_at, body_at, gone_at)
+                     VALUES (?1, 'main:work', ?2, CASE WHEN ?2 = 'picture' THEN 'C:/elsewhere/pictures/1-0.png' END, 400, 200, 0, 0, 0, 0, 0, 1, ?3, 5, 's', 's', 's', 's')",
+                    rusqlite::params![id, kind, style],
+                )
+                .unwrap();
+            };
+            row("pic", "picture", "{}");
+            row("on", "ink", r#"{"on":"pic","points":[0.1,0.2,0.3,0.4],"colour":"Sky"}"#);
+            row("lost", "ink", r#"{"on":"gone","points":[0.1,0.2],"colour":"ink"}"#);
+        }
+        let checked = open_checked(&src).expect("taken, not refused");
+        assert!(super::whole(&src).is_ok());
+        let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
+        put_back(&mut conn, &checked, &dir.join("no-files"), &dir.join("data")).unwrap();
+        let live = crate::db::load_all(&conn).unwrap().wall_items;
+        let ids: Vec<&str> = live.iter().map(|r| r.id.as_str()).collect();
+        assert!(ids.contains(&"pic") && ids.contains(&"on"));
+        assert!(!ids.contains(&"lost"), "its picture gone: tombstoned");
+        let on = live.iter().find(|r| r.id == "on").unwrap();
+        assert_eq!((on.kind.as_str(), on.path.as_deref(), on.style["colour"].as_str()), ("ink", None, Some("Sky")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The ties of notes' pictures to the wall rows they came from (W9 extra round, audit H1):
+    /// a backup with them comes back with them (a picture in a note, taken out, gets its strokes
+    /// back by its tie); one without the table (older) is taken, the table made; an odd one is
+    /// refused (another key, no `wall_id`, a `wall_id` that isn't text).
+    #[test]
+    fn a_backups_ties_of_pictures_to_their_wall_rows_come_back_or_it_is_refused() {
+        let dir = temp_dir("walls-pinned");
+        let src = dir.join("pinned.sqlite");
+        let pic_id;
+        {
+            let c = crate::db::open(&src).unwrap();
+            let n = crate::db::create_note(&c, "Site", "work", "soft", "Sky").unwrap();
+            pic_id = crate::db::add_picture(&c, n.id, None, "C:/elsewhere/pictures/1-0.png").unwrap().id;
+            let row = |id: &str, kind: &str, style: &str, gone: Option<i64>| {
+                c.execute(
+                    "INSERT INTO wall_items (id, board, kind, path, px_w, px_h, x, y, w, h, rotation, z, style, created_at, deleted_at, spot_at, z_at, body_at, gone_at)
+                     VALUES (?1, 'main:work', ?2, CASE WHEN ?2 = 'picture' THEN 'C:/elsewhere/pictures/1-0.png' END, 400, 200, 0, 0, 10, 5, 0, 1, ?3, 5, ?4, 's', 's', 's', 's')",
+                    rusqlite::params![id, kind, style, gone],
+                )
+                .unwrap();
+            };
+            // (Two rows of that file gone; the strokes wait on the older one, the one it is tied to.)
+            row("put-in", "picture", "{}", Some(5));
+            row("later", "picture", "{}", Some(9));
+            row("arrow", "ink", r#"{"on":"put-in","points":[0.1,0.2],"colour":"Sky"}"#, None);
+            row("later-ink", "ink", r#"{"on":"later","points":[0.5,0.5],"colour":"ink"}"#, None);
+            c.execute("INSERT INTO wall_pinned (picture_id, wall_id) VALUES (?1, 'put-in')", [pic_id]).unwrap();
+        }
+        let checked = open_checked(&src).expect("taken");
+        let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
+        put_back(&mut conn, &checked, &dir.join("no-files"), &dir.join("data")).unwrap();
+        let path = crate::db::get_picture(&conn, pic_id).unwrap().path;
+        let file = crate::wall::Imported { path, sha256: None, px: Some((400, 200)) };
+        let out = crate::wall::unpin(&conn, pic_id, "main:work", 0.0, 0.0, 100.0, None, Some(&file)).unwrap();
+        assert_eq!(out.items[1..].iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), vec!["arrow"], "by its tie, not the newest row");
+        // An older backup, without the table: taken, made when restored.
+        let older = dir.join("older.sqlite");
+        crate::db::open(&older).unwrap().execute_batch("DROP TABLE wall_pinned;").unwrap();
+        let checked = open_checked(&older).expect("an older backup: fine");
+        put_back(&mut conn, &checked, &dir.join("no-files"), &dir.join("data")).unwrap();
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM wall_pinned", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        // Odd ones: refused.
+        for (name, sql) in [
+            ("text-key", "CREATE TABLE wall_pinned (picture_id TEXT PRIMARY KEY, wall_id TEXT NOT NULL);"),
+            ("no-key", "CREATE TABLE wall_pinned (picture_id INTEGER, wall_id TEXT);"),
+            ("no-wall-id", "CREATE TABLE wall_pinned (picture_id INTEGER PRIMARY KEY, row TEXT);"),
+            ("integer-wall-id", "CREATE TABLE wall_pinned (picture_id INTEGER PRIMARY KEY, wall_id); INSERT INTO wall_pinned VALUES (1, 2);"),
+        ] {
+            let f = dir.join(format!("{name}.sqlite"));
+            crate::db::open(&f).unwrap().execute_batch(&format!("DROP TABLE wall_pinned; {sql}")).unwrap();
+            assert!(open_checked(&f).is_err(), "{name} refused");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A backup from before the walls comes back with empty ones; one with walls, its rows as they
+    /// were, and the clock then stamps above every stamp it brought (its computer's clock may
+    /// have been ahead).
+    #[test]
+    fn backups_with_and_without_walls_come_back_whole() {
+        let dir = temp_dir("walls");
+        let older = dir.join("older.sqlite");
+        {
+            let c = crate::db::open(&older).unwrap();
+            crate::db::create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+            c.execute_batch("DROP TABLE wall_items; DROP TABLE wall_links;").unwrap();
+        }
+        let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
+        let n = crate::db::create_note(&conn, "Trip", "work", "soft", "Sky").unwrap();
+        let rows = crate::wall::write(
+            &conn,
+            &[crate::wall::WallPatch {
+                board: Some("main:work".into()),
+                kind: Some("note".into()),
+                note_id: Some(n.id),
+                spot: Some(crate::wall::Spot { x: 1.0, y: 2.0, w: 300.0, h: 0.0, rotation: 0.0 }),
+                ..Default::default()
+            }],
+            &[],
+        )
+        .unwrap()
+        .items;
+        let ahead = format!("{:013}.0000.0000beef", crate::db::now_ms() + 120_000);
+        conn.execute("UPDATE wall_items SET spot_at = ?1", [&ahead]).unwrap();
+        let with = dir.join("with.sqlite");
+        conn.execute("VACUUM INTO ?1", [with.to_string_lossy().to_string()]).unwrap();
+        put_back(&mut conn, &open_checked(&older).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        let all = crate::db::load_all(&conn).unwrap();
+        assert!(all.wall_items.is_empty() && all.wall_links.is_empty());
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('wall_items', 'wall_links')", [], |r| r.get::<_, i64>(0)).unwrap(), 2, "made");
+        put_back(&mut conn, &open_checked(&with).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        crate::wall::seed(&conn).unwrap();
+        assert_eq!(crate::db::load_all(&conn).unwrap().wall_items, rows);
+        assert!(crate::wall::stamp() > ahead, "above the restored stamps");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The walls' pictures name where the data folder was: pointed at their copies here, like the
+    /// notes' (no stamp: not a change to the wall). One elsewhere without a copy here stays.
+    #[test]
+    fn wall_pictures_are_found_again_after_a_move() {
+        let old = temp_dir("wall-moved-old").join("data");
+        let new = temp_dir("wall-moved-new").join("data");
+        std::fs::create_dir_all(new.join("pictures")).unwrap();
+        std::fs::write(new.join("pictures").join("1-0.png"), b"png").unwrap();
+        let conn = crate::db::open(&new.join("ztodo.sqlite")).unwrap();
+        let file = |p: std::path::PathBuf| crate::wall::Imported { path: p.to_string_lossy().into_owned(), sha256: None, px: None };
+        let moved = crate::wall::add_picture(&conn, "main:work", 0.0, 0.0, &file(old.join("pictures").join("1-0.png"))).unwrap();
+        let missing = crate::wall::add_picture(&conn, "main:work", 0.0, 0.0, &file(old.join("pictures").join("2-0.png"))).unwrap();
+        // (A tombstoned one too: Undo would bring it back.)
+        crate::wall::write(&conn, &[crate::wall::WallPatch { id: Some(moved.id.clone()), gone: Some(true), ..Default::default() }], &[]).unwrap();
+        let stamps = crate::wall::get_row(&conn, &moved.id).unwrap().unwrap().at;
+        repoint_moved(&conn, &new).unwrap();
+        let row = crate::wall::get_row(&conn, &moved.id).unwrap().unwrap();
+        assert_eq!(row.item.path.unwrap(), new.join("pictures").join("1-0.png").to_string_lossy());
+        assert_eq!(row.at, stamps, "no stamp");
+        assert_eq!(crate::wall::get_row(&conn, &missing.id).unwrap().unwrap().item.path, missing.path);
+        // A file without the walls: nothing to do, no error.
+        conn.execute_batch("DROP TABLE wall_items; DROP TABLE wall_links;").unwrap();
+        repoint_moved(&conn, &new).unwrap();
+    }
+
     /// The pictures kept from boards' own looks let go of (`look_kept_pictures`) come back with a
     /// backup, pointed at their copies here (audit 1.3.0, backup D1).
     #[test]
@@ -2131,14 +2603,21 @@ mod tests {
             crate::db::set_setting(&c, "backup_dir", &serde_json::json!(r"\\their-nas\backups")).unwrap();
             crate::db::set_setting(&c, "language", &serde_json::json!("fr")).unwrap();
             crate::db::set_setting(&c, crate::whatsnew::SEEN, &serde_json::json!("1.1.0")).unwrap();
+            crate::db::set_setting(&c, "float_geom", &serde_json::json!({ "their-screen": [0, 0, 800, 600] })).unwrap();
+            crate::db::set_setting(&c, crate::float::SETTING, &serde_json::json!({ "r1": { "x": 9000, "y": 0, "w": 300, "h": 200 } })).unwrap();
         }
         let mut conn = crate::db::open(&dir.join("now.sqlite")).unwrap();
         crate::db::set_setting(&conn, "file_hosts", &serde_json::json!(["nas"])).unwrap();
         crate::db::set_setting(&conn, crate::whatsnew::SEEN, &serde_json::json!("1.2.0")).unwrap();
+        let floats_here = serde_json::json!({ "r2": { "x": 10, "y": 10, "w": 300, "h": 200 } });
+        crate::db::set_setting(&conn, crate::float::SETTING, &floats_here).unwrap();
         put_back(&mut conn, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
         assert_eq!(crate::db::get_setting(&conn, "file_hosts"), Some(serde_json::json!(["nas"])), "kept as they were here");
         assert_eq!(crate::db::get_setting(&conn, crate::whatsnew::SEEN), Some(serde_json::json!("1.2.0")), "What's new already shown here stays shown");
         assert_eq!(crate::db::get_setting(&conn, "backup_dir"), None, "nor where their backups went");
+        // Where windows sit is this computer's: its floats' places kept, the panel's none here.
+        assert_eq!(crate::db::get_setting(&conn, crate::float::SETTING), Some(floats_here), "this computer's float places");
+        assert_eq!(crate::db::get_setting(&conn, "float_geom"), None, "never their screens' panel place");
         assert_eq!(crate::db::get_setting(&conn, "language"), Some(serde_json::json!("fr")), "the rest comes back");
         // None here: none after either.
         let mut fresh = crate::db::open(&dir.join("fresh.sqlite")).unwrap();
@@ -2154,6 +2633,7 @@ mod tests {
         let back = crate::db::open(&data.join(crate::paths::DB_FILE)).unwrap();
         assert_eq!(crate::db::get_setting(&back, "file_hosts"), None);
         assert_eq!(crate::db::get_setting(&back, "backup_dir"), None);
+        assert_eq!(crate::db::get_setting(&back, crate::float::SETTING), None, "nor their floats' places");
         drop(back);
         // The notes put aside here had their own: those come along (never their backups' state).
         let data = dir.join("data3");
@@ -2849,7 +3329,7 @@ mod tests {
 
     #[test]
     fn vacuum_into_and_backup_api_round_trip() {
-        let dir = std::env::temp_dir().join(format!("dobo-backup-test-{}", crate::db::now_ms()));
+        let dir = std::env::temp_dir().join(format!("dobo-backup-test-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let conn = crate::db::open(&dir.join("a.sqlite")).unwrap();
         crate::db::create_note(&conn, "Hub", "work", "soft", "Sage").unwrap();
@@ -2935,7 +3415,7 @@ mod tests {
     fn a_backup_before_an_update_in_the_chosen_folder_gets_its_files_after_the_start() {
         let data = data_with_files("chosen-files");
         // (Another drive when there is one: the project's own, not the temp folder's.)
-        let chosen = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dobo-chosen-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let chosen = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dobo-chosen-{}", crate::db::test_tag()));
         {
             let conn = crate::db::open(&data.join(crate::paths::DB_FILE)).unwrap();
             crate::db::set_setting(&conn, "backup_dir", &serde_json::json!(chosen.to_string_lossy())).unwrap();
@@ -2966,7 +3446,7 @@ mod tests {
     #[test]
     fn files_that_cant_be_linked_are_left_for_later() {
         let data = data_with_files("nolinks");
-        let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dobo-nolinks-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let other = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dobo-nolinks-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&other).unwrap();
         // (Links across drives are refused, as on a drive that has none; on one drive, linked.)
         let across = std::fs::hard_link(data.join("pictures").join("1-0.png"), other.join("probe")).is_err();

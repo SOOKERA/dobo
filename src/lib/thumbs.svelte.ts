@@ -181,19 +181,264 @@ class Thumbs {
 
 export const thumbs = new Thumbs();
 
-/** The screen's scale (2 on a 200% screen), followed when the window moves to another screen. */
-class Screen {
-  scale = $state(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
-  constructor() {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const follow = () => {
-      this.scale = window.devicePixelRatio || 1;
-      window.matchMedia(`(resolution: ${this.scale}dppx)`).addEventListener("change", follow, { once: true });
+// ---- The Wall's ladder (W2b) ----
+// A picture on a wall shows a copy of a few sizes (thumbs.rs `LADDER`: 256, 512, 1024, 2048 on its
+// long side), the one its box takes on screen, picked once a gesture settles. Rust makes a rung
+// when it is first asked for (`wallThumb` waits until it is made, on the thumbs' thread): at most
+// `LADDER_CALLS` asks are out at once, those nearest the view's middle first, and an answer no
+// longer wanted (the view moved on, the zoom changed again) is kept for next time but told to no
+// one. Each file is decoded before it shows (`Decodes`: at most `DECODES` at once), so the swap
+// from a smaller one is never seen half drawn. Whether a picture moves (a GIF…) is asked once,
+// for the files that may (`moving`).
+
+/** What the ladder uses of the backend. */
+export interface LadderApi {
+  wallThumb(path: string, long: number): Promise<string | null>;
+  wallMoving(path: string): Promise<number | null>;
+}
+
+/** The most `wallThumb` asks out at once, and `wallMoving` asks. */
+export const LADDER_CALLS = 2;
+/** The most pictures decoded at once. */
+export const DECODES = 4;
+
+/** At most `max` at once: a slot taken, waited for, and handed on as it is let go. */
+class Slots {
+  running = 0;
+  /** The most seen at once (tests, the speed log). */
+  peak = 0;
+  private queue: (() => void)[] = [];
+  constructor(readonly max: number) {}
+  take(): Promise<void> {
+    if (this.running < this.max) {
+      this.running++;
+      this.peak = Math.max(this.peak, this.running);
+      return Promise.resolve();
+    }
+    return new Promise((r) => this.queue.push(r));
+  }
+  /** (Handed straight to the next one waiting: never more than `max`.) */
+  free() {
+    const next = this.queue.shift();
+    if (next) next();
+    else this.running--;
+  }
+}
+
+/** A rung asked for, waiting its turn: who still wants it, and how near the view's middle it is
+ * (`rank`, lower first, read as its turn comes). */
+interface Ask {
+  path: string;
+  long: number;
+  rank: () => number;
+  wants: Set<(file: RungAnswer) => void>;
+}
+
+/** A rung's answer: its file; null: it can't be made (the picture itself is that rung, too big,
+ * unreadable, or not one of Dobo's own); undefined: not just now (Rust couldn't open the picture
+ * or write the rung: a file held a moment by another program, a full disk). Only the first two are
+ * kept: the third is tried again (W2b fix round, audit M1). */
+export type RungAnswer = string | null | undefined;
+
+/** How long a rung refused for a passing reason waits before it is asked again, each time (ms);
+ * past the last, those who wanted it are told "not just now" and it is asked again only when
+ * someone asks for it next (a picture owed it asks again each time the view settles:
+ * wallPicShow `PictureShow.settled`). */
+export const LATER_MS = [1500, 6000];
+
+export class Ladder {
+  /** Rungs answered, by `path|long`: their file, or null (it can't be made: the picture itself is
+   * that rung, too big, unreadable, or not one of Dobo's own). Made rungs are only ever added while
+   * Dobo runs, so one known stays true. A refusal (Rust's error: "tried again next time") is never
+   * kept here. */
+  private got = new Map<string, string | null>();
+  private waiting = new Map<string, Ask>();
+  private flying = new Map<string, Ask>();
+  /** Rungs refused for a passing reason, waiting out their back-off: one asked for meanwhile joins
+   * the same ask (never a second one beside it, whose wants would never be told: extra round L2). */
+  private resting = new Map<string, Ask>();
+  /** How many times each rung was refused in a row (its back-off). */
+  private tries = new Map<string, number>();
+  /** How many asks are out now, and the most at once (tests, the speed log). */
+  out = 0;
+  peak = 0;
+  /** A gesture under way on the Wall (W2b fix round, audit M3): only the smallest rungs go out
+   * meanwhile; the bigger ones wait for the view to settle (`hold(false)`). */
+  private held = false;
+  private api: LadderApi | null = null;
+
+  constructor(
+    private max = LADDER_CALLS,
+    private later = LATER_MS,
+  ) {}
+
+  /** A rung answered already: its file, null (can't be), or undefined (not asked yet, or refused
+   * for a passing reason). */
+  known(path: string, long: number): string | null | undefined {
+    return this.got.get(`${path}|${long}`);
+  }
+
+  /** The sizes of a picture known made (its row's `ladder`, and those answered since). */
+  made(path: string, ladder: readonly number[] = []): number[] {
+    const out = new Set(ladder);
+    for (const long of [256, 512, 1024, 2048]) if (this.got.get(`${path}|${long}`)) out.add(long);
+    return [...out].sort((a, b) => a - b);
+  }
+
+  /** Bigger rungs held back while a gesture is under way (true), let go as it settles (false). */
+  hold(on: boolean) {
+    if (this.held === on) return;
+    this.held = on;
+    if (!on && this.api) this.pump(this.api);
+  }
+
+  /** A rung of `path` asked for: `then` gets its file (null: it can't be made; undefined: not just
+   * now). Answered already: told at once. The way to say it isn't wanted any more: once nobody
+   * wants it, it leaves the queue; out already, its answer is kept and told to no one. */
+  ask(api: LadderApi, path: string, long: number, rank: () => number, then: (file: RungAnswer) => void): () => void {
+    this.api = api;
+    const key = `${path}|${long}`;
+    const was = this.got.get(key);
+    if (was !== undefined) {
+      then(was);
+      return () => {};
+    }
+    const a = this.flying.get(key) ?? this.waiting.get(key) ?? this.resting.get(key) ?? { path, long, rank, wants: new Set() };
+    a.rank = rank;
+    a.wants.add(then);
+    if (!this.flying.has(key) && !this.resting.has(key)) this.waiting.set(key, a);
+    this.pump(api);
+    return () => {
+      a.wants.delete(then);
+      // (Only this very ask leaves the queue: never a newer one of the same rung.)
+      if (!a.wants.size && this.waiting.get(key) === a) this.waiting.delete(key);
     };
-    window.matchMedia(`(resolution: ${this.scale}dppx)`).addEventListener("change", follow, { once: true });
+  }
+
+  private pump(api: LadderApi) {
+    while (this.out < this.max && this.waiting.size) {
+      // (The nearest the view's middle first; while a gesture is under way, only the smallest.)
+      let best: [string, Ask] | null = null;
+      for (const e of this.waiting) if ((!this.held || e[1].long <= 256) && (!best || e[1].rank() < best[1].rank())) best = e;
+      if (!best) return;
+      const [key, a] = best;
+      this.waiting.delete(key);
+      this.flying.set(key, a);
+      this.out++;
+      this.peak = Math.max(this.peak, this.out);
+      const done = () => {
+        this.flying.delete(key);
+        this.out--;
+      };
+      void api.wallThumb(a.path, a.long).then(
+        (file) => {
+          this.got.set(key, file);
+          this.tries.delete(key);
+          done();
+          for (const w of a.wants) w(file);
+          this.pump(api);
+        },
+        () => {
+          // (A passing fault: never kept. Asked again after a moment while someone still wants
+          // it; past the last try, those who do are told "not just now".)
+          done();
+          const n = (this.tries.get(key) ?? 0) + 1;
+          if (n <= this.later.length && a.wants.size) {
+            this.tries.set(key, n);
+            this.resting.set(key, a);
+            setTimeout(() => {
+              if (this.resting.get(key) !== a) return;
+              this.resting.delete(key);
+              // (Nobody wants it any more: its tries start again with the next ask.)
+              if (!a.wants.size) return void this.tries.delete(key);
+              this.waiting.set(key, a);
+              this.pump(api);
+            }, this.later[n - 1]);
+          } else {
+            this.tries.delete(key);
+            for (const w of a.wants) w(undefined);
+          }
+          this.pump(api);
+        },
+      );
+    }
+  }
+
+  /** Whether each picture moves, by file: its size when it does, null when it is still,
+   * undefined: not known (asked, or it couldn't say: held still). */
+  private moves = new Map<string, Promise<number | null | undefined>>();
+  private movingSlots = new Slots(LADDER_CALLS);
+  /** Whether a picture that may move does (wallPics `maybeMoving`), asked once a session. */
+  moving(api: LadderApi, path: string): Promise<number | null | undefined> {
+    let p = this.moves.get(path);
+    if (!p) {
+      p = this.movingSlots
+        .take()
+        .then(() => api.wallMoving(path))
+        .then(
+          (v) => v,
+          () => undefined,
+        )
+        .finally(() => this.movingSlots.free());
+      this.moves.set(path, p);
+    }
+    return p;
+  }
+}
+
+/** Pictures decoded before they show: at most `max` at once (the rest wait their turn), each one
+ * still wanted as its turn comes (else it passes it on, nothing decoded). */
+export class Decodes {
+  private slots: Slots;
+  constructor(
+    max = DECODES,
+    private decode: (url: string) => Promise<void> = preload,
+  ) {
+    this.slots = new Slots(max);
+  }
+  get running(): number {
+    return this.slots.running;
+  }
+  get peak(): number {
+    return this.slots.peak;
+  }
+  /** `url` loaded and decoded: true; it can't be, or it isn't wanted any more: false. */
+  async run(url: string, wanted: () => boolean = () => true): Promise<boolean> {
+    await this.slots.take();
+    try {
+      if (!wanted()) return false;
+      await this.decode(url);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.slots.free();
+    }
+  }
+}
+
+export const ladder = new Ladder();
+export const decodes = new Decodes();
+
+/** The screen's scale (2 on a 200% screen), followed when the window moves to another screen. */
+export class Screen {
+  scale = $state(1);
+  /** `win`: the window followed (tests give their own). */
+  constructor(win: Pick<Window, "devicePixelRatio" | "matchMedia"> | null = typeof window === "undefined" ? null : window) {
+    this.scale = win?.devicePixelRatio || 1;
+    if (!win?.matchMedia) return;
+    const follow = () => {
+      this.scale = win.devicePixelRatio || 1;
+      win.matchMedia(`(resolution: ${this.scale}dppx)`).addEventListener("change", follow, { once: true });
+    };
+    win.matchMedia(`(resolution: ${this.scale}dppx)`).addEventListener("change", follow, { once: true });
   }
 }
 const screen = new Screen();
+
+/** The screen's scale now (followed: read in a derived, it changes as the window moves to
+ * another screen; W2b fix round, audit L7). */
+export const screenScale = (): number => screen.scale;
 
 /** A note's picture box in device pixels, from the note's width (before the note size's zoom:
  * its layout width, a little more than the box's) and the box's height. */

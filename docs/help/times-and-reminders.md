@@ -64,6 +64,16 @@ Unticking a task whose time has passed (or undoing **Done**) waits a minute befo
 
 "This evening" and "Tomorrow morning" follow **Settings › My day** (08:00 to 22:00 at first). Still up after midnight, "Tomorrow morning" is the morning coming, a few hours away.
 
+## When the next note is up
+
+On a board's [Wall](the-wall.md), a **Then** thread between two notes wakes the second one once every task of the first is done: it shows **Up next**, and the Next line shows it first. To be told in the Now card as well, right-click the thread and turn on **Remind me when it’s next**. Once the note wakes, it waits there after any reminder ringing: **Up next**, the note, "From Material rework", with **Open it**, **Later…** and **×**. It never rings, and shows no Windows notification.
+
+- **Open it** opens its board, the note glowing.
+- **Later…** opens the **When** card for its first task to do: once you click **Set**, that task rings at its time like any other, and the entry goes. **Ctrl+Z** takes the time back and brings the entry back.
+- **×** puts it away until that note wakes again.
+
+With the finished note archived, its thread hides on the Wall, so the entry can only be put away from the Now card; to change or remove the thread, restore that note from the [Archive](archive.md).
+
 ## Steps
 
 A step with a time rings like any task. Tick the task it belongs to, and its steps stop ringing; their times are kept. Untick the task, and they ring again, except a step whose time came while the task was done: it stays quiet until you give it a new time. A repeating task that comes back on its next day brings its steps back fresh: unticked, their times moved on with it, ringing as new. See [Steps](steps.md).

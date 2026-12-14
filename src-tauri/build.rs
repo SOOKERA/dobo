@@ -4,7 +4,8 @@ fn main() {
     terms_page();
     system_dlls_only();
     // Each of Dobo's own commands gets a permission (allow-<command>): a window may call only the
-    // ones its capability lists (capabilities/: the board all of them, the quick dump bar its few).
+    // ones its capability lists (capabilities/: the board all of them, the quick dump bar and a
+    // float on top their few).
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))).expect("Tauri's build step failed");
 }
 
@@ -58,6 +59,14 @@ const COMMANDS: &[&str] = &[
     "delete_picture",
     "make_thumb",
     "release_picture",
+    "wall_write",
+    "wall_save_picture",
+    "wall_add_picture_file",
+    "wall_pin",
+    "wall_unpin",
+    "wall_thumb",
+    "wall_moving",
+    "wall_pick_pictures",
     "set_shortcut",
     "shortcuts_taken",
     "get_autostart",
@@ -90,6 +99,14 @@ const COMMANDS: &[&str] = &[
     "recovery_state",
     "recovery_choose",
     "recovery_continue",
+    "wall_float_open",
+    "wall_float_feed",
+    "wall_float_close",
+    "wall_float_hello",
+    "wall_float_set",
+    "wall_floats_open",
+    "wall_float_drag",
+    "wall_float_fit",
 ];
 
 // The Markdown-to-text conversion, shared with Dobo itself (its tests are there).

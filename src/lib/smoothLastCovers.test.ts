@@ -337,9 +337,9 @@ describe("Settings made a few sections at a time (covers M2)", () => {
   it("every section waits unmade (`later`, its height kept) until it is made", () => {
     const s = settings();
     const secs = [...s.matchAll(/<section data-key="([^"]+)" class:later=\{!made\.has\("([^"]+)"\)\} style:--room=\{roomOf\("([^"]+)"\)\}>\n\s*\{#if made\.has\("([^"]+)"\)\}/g)];
-    expect(secs.length).toBe(15);
+    expect(secs.length).toBe(16);
     for (const [, a, b, c, d] of secs) expect([b, c, d], a).toEqual([a, a, a]);
-    expect(s.match(/\{\/if\}\n {2}<\/section>/g)?.length).toBe(15);
+    expect(s.match(/\{\/if\}\n {2}<\/section>/g)?.length).toBe(16);
     expect(css("/src/components/Settings.svelte")).toMatch(/section\.later,\s*\.sheet:global\(\.whole\) section\.later \{\s*content-visibility: hidden;/);
   });
 
@@ -380,10 +380,10 @@ describe("Settings kept at its end (covers M1)", () => {
     expect(guessRoom("About", 380, "fr")).toBe(389);
     expect(guessRoom("About", 420, "fr")).toBe(338);
     expect(guessRoom("About", 420, "en")).toBe(320);
-    expect(guessRoom("Keyboard", 1440, "fr")).toBe(1703);
+    expect(guessRoom("Keyboard", 1440, "fr")).toBe(2231);
     // (Another language: as French, the longer.)
     expect(guessRoom("Help", 420, "de")).toBe(guessRoom("Help", 420, "fr"));
-    expect(room("Help", 420, "fr")).toBe(1664);
+    expect(room("Help", 420, "fr")).toBe(1902);
   });
 });
 

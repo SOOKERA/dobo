@@ -5,13 +5,16 @@
 // (add ?w=dump to the address to preview the quick dump bar; ?boards=sample adds sample boards and
 // folders to Work, with a few notes on them: see `sampleBoards`; ?calendar=sample, lines with times
 // over this month for the Calendar: `sampleCalendar`; ?today=2026-12-14 starts the clock that day;
-// ?clock=12 or ?clock=24 sets Settings › Appearance › Clock; ?emit lets a browser check send an
-// event as Rust would: `doboEmit("open-tidy")`).
+// ?clock=12 or ?clock=24 sets Settings › Appearance › Clock; ?wall=sample, the board "Chanel VR"
+// with its Wall as the mock-ups show it, ?wall=heavy, a board whose Wall holds 300 notes, 200
+// pictures, 120 threads, 40 words and 15 zones (backendMockWall.ts); /float.html?wall=sample&pick=zone
+// (or =picture, or ?id=…) is a float on top's own page, with ?gone, ?through, ?taken; ?emit lets a
+// browser check send an event as Rust would: `doboEmit("open-tidy")`).
 //
 // The order of calls: most commands run one after another on Rust's main thread, in the order
 // sent. A few run off it (`#[tauri::command(async)]` in lib.rs: restore, dumpItem, savePicture,
 // addPictureFile, saveNoteImage, the backup commands, the Sticky Notes count and import, openPath,
-// reveal…), and one of those can finish AFTER a command sent later. So always await an async
+// reveal, the Wall's six…), and one of those can finish AFTER a command sent later. So always await an async
 // command before the next call that reads or writes the same rows (undo awaits restore; the dump
 // bar awaits dumpItem before setting the link): a "send, then edit" without awaiting may land on
 // a row that isn't written yet.
@@ -34,8 +37,14 @@ import type {
   Thumb,
   RingAction,
   Space,
+  WallItem,
+  WallPatch,
+  LinkPatch,
+  WallSaved,
   WindowInfo,
 } from "./types";
+import type { FloatFeed } from "../float/feed";
+import type { Edge, FloatAt, FloatHello, FloatState } from "../float/floatLogic";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -89,7 +98,13 @@ export type EventName =
   /** The automatic backup didn't work (its error; said once until one works again). */
   | "backup-failed"
   /** A repeating task's history changed: { item_id, rows } (all of it). */
-  | "done-log";
+  | "done-log"
+  /** Float on top (float.rs): to the board, the rows floating now (string[]); to a float, what it
+   * shows ({ id, … }: `FloatFeed`), its click-through (`FloatState`), and that it closes (its id). */
+  | "floats-open"
+  | "float-feed"
+  | "float-state"
+  | "float-leave";
 
 /** Dobo's own update, as Settings › Updates shows it (src-tauri/src/updates.rs, View). */
 export interface UpdateView {
@@ -226,7 +241,7 @@ export interface UndoneTick {
 }
 
 export interface Backend {
-  /** "main" or "dump". */
+  /** "main", "dump", or a float's ("wallfloat-<row id>"). */
   label: string;
   loadAll(): Promise<Everything>;
   /** A new note, on a board of its space (`board`; null or left out: its main board). */
@@ -318,6 +333,54 @@ export interface Backend {
    * as it is (thumbs.rs). */
   makeThumb(path: string): Promise<Thumb | null>;
   releasePicture(id: number, noteId: number): Promise<void>;
+  // ---- The Wall (wall.rs; wall.svelte.ts keeps its rows) ----
+  /** Changes to walls' rows, then to their threads, each in the order sent, in one go (all or
+   * nothing): the rows touched, whole, after the change (tombstoned ones too). A create of a note
+   * row answers its live row as it is, else brings its old row back at its old spot. */
+  wallWrite(items: WallPatch[], links: LinkPatch[]): Promise<WallSaved>;
+  /** A picture pasted on a wall (its bytes), centred on x, y (world px), at its natural size (the
+   * long side 480 at most). Refusals are said by the caller. */
+  wallSavePicture(bytes: Uint8Array, board: string, x: number, y: number, ext: string): Promise<WallItem>;
+  /** A picture file dropped on a wall, copied next to the notes, as `wallSavePicture`. */
+  wallAddPictureFile(path: string, board: string, x: number, y: number): Promise<WallItem>;
+  /** A wall's picture put in a note (the same file; the wall row tombstoned). With `picture`: that
+   * exact picture row back (an Undo of a take-out, a Redo of a put-in). The note's picture. */
+  wallPin(wallId: string, noteId: number, picture?: Picture | null): Promise<Picture>;
+  /** A note's picture taken out onto a wall (the same file), centred on x, y, `w` wide. With
+   * `wallId`: that tombstoned row back at its own spot (an Undo of a put-in, a Redo of a
+   * take-out). The wall's row first, then (a new row) the strokes it had on that wall before it
+   * went into a note, moved onto it (W9 fix round). */
+  wallUnpin(pictureId: number, board: string, x: number, y: number, w: number, wallId?: string | null): Promise<WallSaved>;
+  /** A picture's ladder file at `long` px on its long side, made if needed (it waits until made);
+   * null when it can't be (at or above the picture's own long side, over 100 MP, unreadable). */
+  wallThumb(path: string, long: number): Promise<string | null>;
+  /** Whether a wall picture moves (a GIF, an animated WebP or PNG), read from its file: its file's
+   * size when it does (the Wall plays it, hovered or selected, only up to 8 MB), null when it is
+   * still. Only Dobo's own pictures (another file: refused). */
+  wallMoving(path: string): Promise<number | null>;
+  /** The dock's Picture tool: pictures of this computer picked (the system's picker, several at
+   * once), their paths (none: []). Each is then copied as a dropped one is (`wallAddPictureFile`). */
+  wallPickPictures(): Promise<string[]>;
+  // ---- Float on top (float.rs; lib/wallFloat.svelte.ts, src/float/) ----
+  /** The board: a picture's or a zone's float opened (where the item is on its page, what it
+   * shows). Its window shows, inactive, once its page is there. */
+  wallFloatOpen(id: string, kind: "picture" | "zone", at: FloatAt | null, feed: FloatFeed): Promise<void>;
+  /** The board: what an open float shows, changed. */
+  wallFloatFeed(id: string, feed: FloatFeed): Promise<void>;
+  /** The board closes an item's float (`id`); a float closes itself (its own, `id` left out). */
+  wallFloatClose(id?: string): Promise<void>;
+  /** A float's page: its state and what it shows (its window then shows). */
+  wallFloatHello(): Promise<FloatHello>;
+  /** A float's page: its see-through (kept for the item), its click-through. */
+  wallFloatSet(change: { opacity?: number; through?: boolean }): Promise<FloatState>;
+  /** A float's page: moved ("start" with no edge) or sized by an edge, the item's shape kept
+   * (`aspect`, width / height; null: sized freely); "move" as the mouse goes (Rust reads the
+   * cursor and places the window), "end". */
+  wallFloatDrag(phase: "start" | "move" | "end", edge?: Edge | null, aspect?: number | null): Promise<void>;
+  /** A float's page: its window wrapped round its item again (the item as drawn now, CSS px). */
+  wallFloatFit(w: number, h: number): Promise<void>;
+  /** The board: the floats open now (asked once, its page loaded again while they stayed open). */
+  wallFloatsOpen(): Promise<{ id: string; kind: "picture" | "zone" }[]>;
   setShortcut(which: "toggle" | "dump" | "search", accel: string): Promise<void>;
   /** The global shortcuts another app holds ("toggle", "dump"): they do nothing until changed. */
   shortcutsTaken(): Promise<string[]>;
@@ -457,6 +520,22 @@ async function tauriBackend(): Promise<Backend> {
     deletePicture: (id) => invoke("delete_picture", { id }),
     makeThumb: (path) => invoke("make_thumb", { path }),
     releasePicture: (id, noteId) => invoke("release_picture", { id, noteId }),
+    wallWrite: (items, links) => invoke("wall_write", { items, links }),
+    wallSavePicture: (bytes, board, x, y, ext) => invoke("wall_save_picture", bytes, { headers: { board, x: String(x), y: String(y), ext } }),
+    wallAddPictureFile: (path, board, x, y) => invoke("wall_add_picture_file", { path, board, x, y }),
+    wallPin: (wallId, noteId, picture) => invoke("wall_pin", { wallId, noteId, picture: picture ?? null }),
+    wallUnpin: (pictureId, board, x, y, w, wallId) => invoke("wall_unpin", { pictureId, board, x, y, w, wallId: wallId ?? null }),
+    wallThumb: (path, long) => invoke("wall_thumb", { path, long }),
+    wallMoving: (path) => invoke("wall_moving", { path }),
+    wallPickPictures: () => invoke("wall_pick_pictures"),
+    wallFloatOpen: (id, kind, at, feed) => invoke("wall_float_open", { id, kind, at, feed }),
+    wallFloatFeed: (id, feed) => invoke("wall_float_feed", { id, feed }),
+    wallFloatClose: (id) => invoke("wall_float_close", { id: id ?? null }),
+    wallFloatHello: () => invoke("wall_float_hello"),
+    wallFloatSet: (change) => invoke("wall_float_set", { opacity: change.opacity ?? null, through: change.through ?? null }),
+    wallFloatDrag: (phase, edge, aspect) => invoke("wall_float_drag", { phase, edge: edge ?? null, aspect: aspect ?? null }),
+    wallFloatFit: (w, h) => invoke("wall_float_fit", { w, h }),
+    wallFloatsOpen: () => invoke("wall_floats_open"),
     setShortcut: (which, accel) => invoke("set_shortcut", { which, accel }),
     shortcutsTaken: () => invoke("shortcuts_taken"),
     getAutostart: () => invoke("get_autostart"),
@@ -568,6 +647,11 @@ const WRITES = [
   "setItemLink",
   "deletePicture",
   "releasePicture",
+  // (The Wall's. Its picture imports, `wallSavePicture` and `wallAddPictureFile`, stay out as the
+  // notes' do: their caller says a refusal, wall.svelte.ts `addPictures`.)
+  "wallWrite",
+  "wallPin",
+  "wallUnpin",
   // (App audit data L7: their callers don't say a refusal themselves. A picture pasted or dropped
   // is said by its caller (store `pastePictures`, filedrop), with nothing read again under it.)
   "inboxFor",

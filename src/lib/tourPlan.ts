@@ -2,13 +2,14 @@
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 // The quick tour's plan: its steps, in the order of a first day (dump a thought from anywhere →
 // it waits in the Inbox → sort it into notes → give it a time as you type, or a deadline with !
-// → see it on the Calendar, with everything else that has a time → or drag it onto the hours → or onto a bigger task, as one of its steps → the board's look,
-// in Style → the "?", where the tour, the keys, the Archive and Help always are), where its
+// → see it on the Calendar, with everything else that has a time → or drag it onto the hours →
+// or onto a bigger task, as one of its steps → lay it all out on a board's Wall, its second side
+// → the board's look, in Style → the "?", where the tour, the keys, the Archive and Help always are), where its
 // bubble goes beside what a step points at, and the way from the Style button down to the "?".
 // Nothing here touches the page.
 import { between, glide, type Box4 } from "./motion";
 
-export const STEPS = ["dump", "inbox", "tidy", "time", "calendar", "ruler", "step", "style", "more"] as const;
+export const STEPS = ["dump", "inbox", "tidy", "time", "calendar", "ruler", "step", "wall", "style", "more"] as const;
 export type StepId = (typeof STEPS)[number];
 
 /** Where the bubble would rather sit: under what the step points at, above it, or (nothing to
@@ -23,6 +24,7 @@ export const PREFER: Record<StepId, Prefer> = {
   calendar: "below",
   ruler: "below",
   step: "below",
+  wall: "below",
   style: "below",
   more: "above",
 };

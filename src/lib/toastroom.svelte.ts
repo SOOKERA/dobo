@@ -42,21 +42,32 @@ function roomBelow(node: HTMLElement): number {
 }
 
 /** On a view's bottom bar: the toast stays above it while the bar is on the page. (Measured when
- * the bar or its view changes size, once laid out: nothing is read while it is being built.) */
-export function toastAbove(node: HTMLElement) {
-  const ro = new ResizeObserver(() => {
-    if (!node.isConnected) return;
-    bars.set(node, roomBelow(node));
-    update();
-  });
-  ro.observe(node);
-  // (And its view, the box it sits at the bottom of: a view growing moves the bar.)
-  if (node.parentElement) ro.observe(node.parentElement);
-  return {
-    destroy() {
-      ro.disconnect();
-      bars.delete(node);
+ * the bar or its view changes size, once laid out: nothing is read while it is being built.)
+ * `on` false: not counted (the Wall's dock while its Wall isn't the one showing: rehearsed, made
+ * ready out of sight, going). */
+export function toastAbove(node: HTMLElement, on: boolean | undefined = true) {
+  let ro: ResizeObserver | null = null;
+  const start = () => {
+    ro = new ResizeObserver(() => {
+      if (!node.isConnected) return;
+      bars.set(node, roomBelow(node));
       update();
+    });
+    ro.observe(node);
+    // (And its view, the box it sits at the bottom of: a view growing moves the bar.)
+    if (node.parentElement) ro.observe(node.parentElement);
+  };
+  const stop = () => {
+    ro?.disconnect();
+    ro = null;
+    if (bars.delete(node)) update();
+  };
+  if (on !== false) start();
+  return {
+    update(next: boolean | undefined = true) {
+      if (next !== false && !ro) start();
+      else if (next === false && ro) stop();
     },
+    destroy: stop,
   };
 }

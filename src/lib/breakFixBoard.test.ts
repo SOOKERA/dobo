@@ -81,10 +81,10 @@ describe("M2: at rest every note is drawn, in what screen readers see", () => {
   it("is armed by a note size in the same update as the zoom, and calm again after the placing rounds stop", () => {
     expect(board).toMatch(/if \(width > 0 && now > 0 && was !== now\) width = wholePx\(\(width \* was\) \/ now\);\s*if \(was !== now\) armFar\(\);/);
     expect(board).toMatch(/let farArmed = \$state\(false\);/);
-    expect(board).toMatch(/farCalm = setTimeout\(\(\) => \{\s*farCalm = null;\s*farArmed = false;\s*\}, FAR_CALM_MS\);/);
+    expect(board).toMatch(/farCalm = setTimeout\(\(\) => \{\s*farCalm = null;\s*farArmed = false;\s*farAheadOn = undefined;\s*\}, FAR_CALM_MS\);/);
     expect(board).toMatch(/void layout;\s*if \(untrack\(\(\) => farArmed\)\) calmFar\(\);/);
     // (Armed, the stale ones wait for the calm: each one drawn again while armed put the calm off.)
-    expect(board).toMatch(/const found = farNotes\(\{ pos: l\.pos, was: wasPos, bottom, screen, prev: readyNow, measured: .*, keep: kept, until \}\);/);
+    expect(board).toMatch(/const found = farNotes\(\{ pos: l\.pos, was: wasPos, bottom, screen, prev: readyNow, measured: .*, keep: kept, until, on: farAheadOn \}\);/);
     // (Calm: the stale ones too come one per idle moment, the calm waited for already.)
     expect(board).toMatch(/left = staleIds\.has\(id\) && left !== 1 && farArmed \? 2 : 1;/);
     // (Not by a new width (the tree's push): drawing them all again after cost more than the
@@ -199,7 +199,9 @@ describe("L4: the keyboard never lands on a line not made yet", () => {
     const n = code("/src/components/NoteCard.svelte");
     expect(n).toMatch(/if \(shown === Infinity \|\| !makeWhole \|\| lineMade\(id, \[\.\.\.shownTasks, \.\.\.shownIdeas\], stepsHere\)\) return;/);
     expect(n).toMatch(/makeWhole = \(\) => \{\s*stopWait\(\);\s*cancelAnimationFrame\(frame\);\s*quietly\(\(\) => \{\s*shown = Infinity;\s*flushSync\(\);\s*\}\);/);
-    expect(n).toMatch(/queueMicrotask\(\(\) => \{\s*makeWhole\?\.\(\);[\s\S]{0,200}querySelector<HTMLElement>\(liveLine\(id\)\)\?\.scrollIntoView\(\{ block: "nearest", behavior \}\);/);
+    // (Brought into sight through `show`: the board scrolls; on a Wall, its camera moves: W1b.)
+    expect(n).toMatch(/queueMicrotask\(\(\) => \{\s*makeWhole\?\.\(\);[\s\S]{0,200}show\(cardEl\?\.querySelector<HTMLElement>\(liveLine\(id\)\), "nearest", behavior\);/);
+    expect(n).toMatch(/if \(onWall\) onWall\.reveal\(el, block\);\n\s*else el\.scrollIntoView\(\{ block, behavior \}\);/);
   });
 });
 

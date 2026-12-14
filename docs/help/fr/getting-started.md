@@ -23,7 +23,7 @@ Si certains pense-bêtes parlent d’une heure (« demain 9h », « lundi 14h
 
 Peu après le premier lancement, Dobo propose une visite, une seule fois : « Première fois ici ? Une visite d’une minute. », avec **Faire la visite**. Elle ne démarre jamais toute seule.
 
-Neuf petits écrans, moins d’une minute :
+Dix petits écrans, moins d’une minute :
 
 1. **Déposez-le, où que vous soyez** : la barre de dépôt rapide.
 2. **Il patiente dans « À trier »** : le bandeau en haut du tableau.
@@ -32,8 +32,9 @@ Neuf petits écrans, moins d’une minute :
 5. **Retrouvez-la dans le calendrier** : le bouton **Calendrier**, avec tout ce qui a une heure, jour par jour (voir [Calendrier](calendar.md)).
 6. **Ou glissez-la sur les heures** : les heures du jour.
 7. **Ou faites-en une étape** : déposez une ligne sur une tâche plus grande.
-8. **À votre image** : le bouton **Style**.
-9. **L’aide est toujours là** : le **?** au coin du tableau.
+8. **Étalez tout sur un mur** : chaque tableau a un second côté, son mur, où notes, images et texte se posent librement. Le sélecteur **Colonnes · Mur** (ou **Ctrl+Maj+W**) retourne un tableau ; dans **Tout** ou un dossier, qui n’en ont pas, ouvrez d’abord un tableau, **Travail** ou **Perso** (voir [Le mur](the-wall.md)).
+9. **À votre image** : le bouton **Style**.
+10. **L’aide est toujours là** : le **?** au coin du tableau.
 
 **→** ou **Entrée** pour avancer, **←** pour revenir, **Échap** ou **×** pour fermer, **Passer** pour arrêter. Rien de la visite n’est gardé : sa ligne d’exemple, « Appeler la banque », ne sonne jamais et ne laisse aucune trace.
 
@@ -44,7 +45,7 @@ Refaites-la quand vous voulez : **Faire la visite** dans le menu **?** (ou **F1
 - Appuyez sur **Ctrl+Maj+Espace** depuis n’importe quelle appli, ou cliquez sur l’icône de Dobo dans la zone de notification.
 - **Ancrée** : Dobo se cache quand vous cliquez ailleurs, ou avec **Échap**. L’épingle de l’en-tête (**Garder le panneau ouvert**) le garde sorti.
 - **Flottante** : **×** ferme la fenêtre dans la zone de notification. Dobo reste actif, les rappels sonnent toujours.
-- Clic droit sur l’icône : **Ouvrir Dobo**, **+ Déposer** et **Quitter Dobo**. **Quitter Dobo** l’arrête complètement, et les rappels avec.
+- Clic droit sur l’icône : **Ouvrir Dobo**, **+ Déposer** et **Quitter Dobo** (et **Images par-dessus tout** tant qu’une image ou une zone flotte par-dessus tout : voir [Le mur](the-wall.md#faire-flotter-par-dessus-tout)). **Quitter Dobo** l’arrête complètement, et les rappels avec.
 
 ## Vos premières lignes
 

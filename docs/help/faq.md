@@ -23,6 +23,15 @@ It may be on another board: search for it (**Ctrl+F**) and press **Enter** to go
 **Can I see my tasks on a calendar?**
 Yes: click the **Calendar** button in the header, the word **Next** under the entry line, or press **Ctrl+Shift+A**. Everything with a time shows day by day, as an Agenda, a Week or a Month, and **‹ Back** brings the board back. See [Calendar](calendar.md).
 
+**Is a note on a wall a copy?**
+No. A board's Wall shows the board's own notes, and a note from another board shows there as a visitor: it's always the note itself. Tick or edit it on the Wall and it changes everywhere, and taking it off a wall never deletes it. See [The Wall](the-wall.md).
+
+**Why is there no Wall in All?**
+A wall belongs to one board, and **All** mixes two spaces. Open a board, or **Work** or **Personal**, then **Columns · Wall** (or **Ctrl+Shift+W**).
+
+**How do I put a picture from a web page on a wall?**
+Copy it in your browser (right-click › **Copy image**), then press **Ctrl+V** on the Wall. Dobo never downloads pictures from the web.
+
 **How do I add something to a note I already have?**
 Click **+ Add** at the end of the note (or its empty space), or type the line with **#** and the note's name in the entry line (and **@** and its board's name, for a note on another board).
 

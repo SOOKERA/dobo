@@ -12,6 +12,12 @@ import { createProblem, dropGoneSteps, freeName, moveProblem, problemText, renam
 import { isHour12, t } from "./i18n.svelte";
 import { firstOccurrence, validAt } from "./repeat";
 import type { ReportProblem } from "./report";
+import { heavyWall, sampleWall, wallMock } from "./backendMockWall";
+import { floatFeed, type FeedKit, type FloatFeed } from "../float/feed";
+import { seeThrough, type FloatState } from "../float/floatLogic";
+import { swatchOf } from "./palette";
+import { inkImage, inksOf } from "./wallPencil";
+import { fileBox, pictureLook } from "./wallStyle";
 import type {
   DeletedPlace,
   Done,
@@ -202,8 +208,12 @@ export function mockBackend(): Backend {
   // (Once per moment however many writes it holds: "Move all" with a hundred lines writes the
   // whole store once, not a hundred times; the preview's timings then show the app's own costs.)
   let saving = false;
+  // (A speed run, `?speedrun`, once the preview's store is there: kept in memory only, so the
+  // frames measured are the app's own, not the preview's whole-store JSON; the app writes in
+  // Rust, off the page. W7 fix round.)
+  const speedRun = new URLSearchParams(location.search).has("speedrun") && localStorage.getItem(KEY) != null;
   const save = () => {
-    if (saving) return;
+    if (saving || speedRun) return;
     saving = true;
     queueMicrotask(() => {
       saving = false;
@@ -401,6 +411,40 @@ export function mockBackend(): Backend {
     save();
   };
   sampleCalendar();
+  // The walls (backendMockWall.ts): their rows tidied as at the app's start (wall.rs `prune`),
+  // then ?wall=sample or ?wall=heavy, once.
+  const kit = { data: () => data, save, nextId };
+  const wall = wallMock(kit);
+  wall.prune();
+  if (params.get("wall") === "sample") sampleWall(kit);
+  if (params.get("wall") === "heavy") heavyWall(kit);
+  // Float on top (float.rs): the board marks what floats (no window opens in a browser); the
+  // float's own page is previewed at /float.html, its item ?id=… or the first ?pick=picture (or
+  // zone) of the walls (with ?wall=sample), ?gone as one taken off its wall, ?through with clicks
+  // going through it, ?taken with Ctrl+Alt+T another app's.
+  const floatsOpen = new Set<string>();
+  const live = () => (data.wall_items ?? []).filter((r) => r.deleted_at == null);
+  const floatPage = typeof location.pathname === "string" && location.pathname.endsWith("/float.html");
+  const floatId = floatPage ? (params.get("id") ?? live().find((r) => r.kind === (params.get("pick") === "zone" ? "zone" : "picture"))?.id ?? "none") : null;
+  let floatThrough = params.has("through");
+  const floatKit = (): FeedKit => ({
+    row: (id) => live().find((r) => r.id === id),
+    rowsOn: (board) => live().filter((r) => r.board === board),
+    note: (_board, id) => data.notes.find((n) => n.id === id && !n.archived),
+    lines: (id) => data.items.filter((i) => i.note_id === id && i.parent_id == null).sort((a, b) => a.sort - b.sort || a.id - b.id),
+    tone: (n) => {
+      const s = swatchOf(n, []);
+      return { light: s.light, dark: s.dark };
+    },
+    // (A picture's pencil strokes, as the board sends them: W9.)
+    ink: (r) => {
+      const list = inksOf(live().filter((x) => x.kind === "ink" && x.board === r.board && (x.style as { on?: unknown }).on === r.id).sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1)));
+      if (!list.length) return null;
+      const f = fileBox(r, pictureLook(r.style).crop);
+      return inkImage(list, f.w > 0 && f.h > 0 ? f.h / f.w : 1);
+    },
+  });
+  const floatNow = (): FloatState => ({ id: floatId ?? "", through: floatThrough, taken: params.has("taken"), keys: "Ctrl+Alt+T" });
   const recover = params.get("recover");
   // What's new (whatsnew.ts): ?updated=1.1.0 (or =unknown) is the first start after an update
   // from that version, as whatsnew.rs notes it; ?fresh, a first install (nothing noted yet);
@@ -669,10 +713,13 @@ export function mockBackend(): Backend {
     }
   };
   return {
-    label: params.get("w") === "dump" ? "dump" : "main",
+    label: params.get("w") === "dump" ? "dump" : floatId ? `wallfloat-${floatId}` : "main",
     loadAll: () => {
       reopenDue(Date.now());
-      return ok(data);
+      // (Live wall rows only, as `load_all` reads them; the ties of notes' pictures to their wall
+      // rows are Rust's own.)
+      const { wall_pinned: _, ...rest } = data as Everything & { wall_pinned?: unknown };
+      return ok({ ...rest, ...wall.live() });
     },
     createNote: (title, space, palette, color, board) => {
       const sort = data.notes.reduce((m, n) => Math.max(m, n.sort), 0) + 1;
@@ -1100,8 +1147,50 @@ export function mockBackend(): Backend {
       save();
       return Promise.resolve();
     },
-    // (The browser preview keeps its pictures as they are.)
-    makeThumb: () => Promise.resolve(null),
+    // (The browser preview keeps its pictures as they are; a wall's drawn picture put in a note
+    // gets its 1024 size, backendMockWall.ts.)
+    makeThumb: async (path) => (await wall.makeThumb(path)) ?? null,
+    wallWrite: (items, links) => wall.wallWrite(items, links),
+    wallSavePicture: (bytes, board, x, y, ext) => wall.wallSavePicture(bytes, board, x, y, ext),
+    wallAddPictureFile: (path, board, x, y) => wall.wallAddPictureFile(path, board, x, y),
+    wallPin: (wallId, noteId, picture) => wall.wallPin(wallId, noteId, picture),
+    wallUnpin: (pictureId, board, x, y, w, wallId) => wall.wallUnpin(pictureId, board, x, y, w, wallId),
+    wallThumb: (path, long) => wall.wallThumb(path, long),
+    wallMoving: (path) => wall.wallMoving(path),
+    wallPickPictures: () => wall.wallPickPictures(),
+    wallFloatOpen: (id) => {
+      floatsOpen.add(id);
+      queueMicrotask(() => emit("floats-open", [...floatsOpen]));
+      return Promise.resolve();
+    },
+    wallFloatFeed: () => Promise.resolve(),
+    wallFloatClose: (id) => {
+      if (id && floatsOpen.delete(id)) queueMicrotask(() => emit("floats-open", [...floatsOpen]));
+      return Promise.resolve();
+    },
+    wallFloatHello: () => {
+      const id = floatId ?? "";
+      const kind = floatKit().row(id)?.kind === "zone" ? "zone" : "picture";
+      const feed: FloatFeed = params.has("gone") ? { id, kind, gone: true, name: null } : floatFeed(id, kind, floatKit());
+      const kept = (data.settings.wall_floats as Record<string, { opacity?: unknown }> | undefined)?.[id];
+      return ok({ ...floatNow(), kind, opacity: seeThrough(kept?.opacity ?? 1), feed });
+    },
+    wallFloatSet: (change) => {
+      const id = floatId ?? "";
+      if (change.opacity != null) {
+        const all = data.settings.wall_floats && typeof data.settings.wall_floats === "object" ? (data.settings.wall_floats as Record<string, object>) : {};
+        data.settings.wall_floats = { ...all, [id]: { ...(all[id] ?? {}), opacity: seeThrough(change.opacity) } };
+        save();
+      }
+      if (change.through != null) floatThrough = change.through;
+      const now = floatNow();
+      queueMicrotask(() => emit("float-state", now));
+      return ok(now);
+    },
+    // (No window in a browser: moved, sized and wrapped by Rust alone.)
+    wallFloatDrag: () => Promise.resolve(),
+    wallFloatFit: () => Promise.resolve(),
+    wallFloatsOpen: () => ok([...floatsOpen].map((id) => ({ id, kind: (live().find((r) => r.id === id)?.kind === "zone" ? "zone" : "picture") as "picture" | "zone" }))),
     releasePicture: (id, noteId) => {
       data.pictures = data.pictures.map((p) => (p.id === id ? { ...p, item_id: null, note_id: noteId } : p));
       save();
@@ -1264,7 +1353,7 @@ export function mockBackend(): Backend {
     pickFolder: () => Promise.resolve(window.prompt("Folder for the backups", String(data.settings.backup_dir || "D:\\Backups\\Dobo"))),
     // (Preview only: a path on a network share, `\\host\…`, stands for one outside Dobo's
     // folders, which the real board never asks for, ownFiles.ts.)
-    fileSrc: (path) => (path.startsWith("\\\\") ? NOT_OURS : path),
+    fileSrc: (path) => (path.startsWith("\\\\") ? NOT_OURS : (wall.fileSrc(path) ?? path)),
     languageNow: () =>
       Promise.resolve({
         choice: String(data.settings.language ?? "system"),

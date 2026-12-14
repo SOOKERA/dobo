@@ -23,6 +23,10 @@ Just below, the board's name says which look it shows; **Use the main look** tak
 
 Each look has its own Light and Dark styles. A folder shows its space's main board's look, and **All** shows the main look. Your styles, themes and mixes are shared by every board. Moving from one board to another, the board's look crossfades as the notes slide. **Undo** of a change made on another board opens that board first, so you see it. Deleting a board takes its look with it, and **Undo** brings both back.
 
+## On the Wall
+
+A board's [Wall](the-wall.md) shows the board's own look, so both sides match. The Style panel opens from the Wall as from the columns (**Style**, **Ctrl+Shift+S**, or a right-click on bare paper › **Change background…**), and what you change shows on both. Paper, cork, kraft and the other textures move with the Wall as you pan it and keep their grain at every zoom; watercolour and your own picture stay still behind it. Pins and tape hold the notes there too. Words, threads and zones' names, drawn on the paper itself, take the paper's ink rather than the mode's: light on blueprint or felt in the light mode, dark on a light board in the dark mode (over your own picture, the mode's).
+
 ## Your own styles
 
 Change anything and the panel says "Changed from Cork board". Give it a name and click **Save as my style**: it joins **Your styles**. **Reset** goes back to where you started. On one of yours, **Update "My desk"** keeps the change in it. Its small menu renames, duplicates or deletes it (**F2** or a double-click renames too).

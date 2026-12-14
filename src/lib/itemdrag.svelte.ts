@@ -14,7 +14,7 @@
 //   its Set (`held`, `settle`).
 // A small paper slip follows the pointer (lift with a tilt, settles when dropped).
 import { store } from "./store.svelte";
-import { liveLine, liveNote } from "./keys";
+import { LIVE, liveLine, liveNote } from "./keys";
 import { spaceForLine } from "./lineNote";
 import { reduced } from "./motion";
 import { FOOT, edgeStep, slipOnLeft, within } from "./hoursDock";
@@ -22,6 +22,8 @@ import { topRoom } from "./boardTop";
 import { heldX, liveDayAt, slipFit, zoneDrop } from "./dayDrop";
 import type { Item, Space } from "./types";
 import { holdHand, under } from "./dragHand";
+import { wallUi } from "./wallUi.svelte";
+import { edgePan } from "./wallPick";
 
 /** A slip landing on its hour (a short animation after the drop). Several can be in flight. */
 export interface Landing {
@@ -353,7 +355,9 @@ class ItemDrag {
     // (A line picked up in the Inbox at the board's top that stays: the board under it.)
     const from = e.target as HTMLElement | null;
     const words = from?.closest?.("[data-drop-of]")?.querySelector<HTMLElement>(".text") ?? null;
-    const board = from?.closest<HTMLElement>("[data-carry-scroll]") ?? from?.closest("[data-board-col]")?.querySelector<HTMLElement>("[data-carry-scroll]") ?? null;
+    // (On a Wall, its stage: near its edges the view pans, as the board would scroll.)
+    const board = from?.closest<HTMLElement>("[data-carry-scroll]") ?? (wallUi.shows ? document.querySelector<HTMLElement>(`[data-wall][data-carry-scroll]${LIVE}`) : null) ?? from?.closest("[data-board-col]")?.querySelector<HTMLElement>("[data-carry-scroll]") ?? null;
+    const onWall = !!board?.hasAttribute("data-wall");
     let scrollTimer: ReturnType<typeof setInterval> | null = null;
     /** The hand shown for the carry (lib/dragHand), let go as it ends. */
     let letHandGo: (() => void) | null = null;
@@ -368,6 +372,15 @@ class ItemDrag {
     let armed = false;
     const edgeScroll = () => {
       if (!board) return;
+      if (onWall) {
+        // (Its camera moves, the line staying under the pointer; looked at again where it is.)
+        const p = edgePan({ x: this.x, y: this.y }, board.getBoundingClientRect());
+        if (!p.x && !p.y) armed = true;
+        if ((!p.x && !p.y) || !armed || !wallUi.hands) return;
+        wallUi.hands.pan(p.x, p.y);
+        this.aim(this.pend?.x ?? this.x, this.pend?.y ?? this.y, null);
+        return;
+      }
       const dy = edgeStep(this.y, board.getBoundingClientRect(), EDGE, { overHour: this.time != null, atDock: this.atDock, dockTop: this.dockTop, overInbox: overInbox(stripsNow(), this.x, this.y) });
       if (!dy) armed = true;
       if (!dy || !armed) return;

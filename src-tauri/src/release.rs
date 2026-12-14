@@ -93,7 +93,7 @@ mod tests {
     /// Notes from a file come back exactly, straight quotes and French spaces included.
     #[test]
     fn reads_the_notes_from_a_file() {
-        let dir = std::env::temp_dir().join(format!("dobo-notes-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-notes-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("notes.txt");
         let notes = "Dobo says \"hello\" twice.\n\nEn français\u{a0}: «\u{a0}bonjour\u{a0}»\u{202f}!";

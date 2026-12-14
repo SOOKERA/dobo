@@ -494,7 +494,7 @@ pub(crate) mod reg {
     #[cfg(test)]
     impl TestKey {
         pub fn new(tag: &str) -> Self {
-            TestKey(format!(r"Software\DoboTests-{tag}-{}-{:?}", crate::db::now_ms(), std::thread::current().id()))
+            TestKey(format!(r"Software\DoboTests-{tag}-{}", crate::db::test_tag()))
         }
     }
 
@@ -760,7 +760,7 @@ mod tests {
     /// with Windows as chosen.
     #[test]
     fn setups_choices_are_saved_with_the_notes() {
-        let dir = std::env::temp_dir().join(format!("dobo-install-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-install-{}", crate::db::test_tag()));
         save_choices(&dir, Some(false), Some("2026-11-21"), None).unwrap();
         let conn = crate::db::open(&dir.join(crate::paths::DB_FILE)).unwrap();
         assert_eq!(crate::db::get_setting(&conn, "terms_accepted"), Some(serde_json::json!("2026-11-21")));
@@ -782,7 +782,7 @@ mod tests {
     /// made in their place.
     #[test]
     fn setups_choices_leave_the_backup_to_the_apps_start() {
-        let dir = std::env::temp_dir().join(format!("dobo-install-old-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-install-old-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join(crate::paths::DB_FILE);
         let cols = |c: &rusqlite::Connection| -> Vec<String> { c.prepare("SELECT name FROM pragma_table_info('notes')").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect() };
@@ -809,13 +809,13 @@ mod tests {
         drop(copy);
         let _ = std::fs::remove_dir_all(&dir);
         // A new install: no backup at the first start.
-        let fresh = std::env::temp_dir().join(format!("dobo-install-new-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let fresh = std::env::temp_dir().join(format!("dobo-install-new-{}", crate::db::test_tag()));
         save_choices(&fresh, Some(false), None, None).unwrap();
         assert!(matches!(crate::recovery::first_look(&fresh, crate::db::now_ms()), crate::recovery::Look::Open(_)));
         assert!(!fresh.join("backups").exists(), "nothing to back up");
         let _ = std::fs::remove_dir_all(&fresh);
         // Only notes put aside: left to the recovery screen.
-        let aside = std::env::temp_dir().join(format!("dobo-install-aside-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let aside = std::env::temp_dir().join(format!("dobo-install-aside-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&aside).unwrap();
         std::fs::write(aside.join("broken-2026-11-20.sqlite"), b"x").unwrap();
         assert!(save_choices(&aside, Some(true), None, None).is_err());
@@ -827,7 +827,7 @@ mod tests {
     /// --lang the setting is left alone, also one saved before.
     #[test]
     fn setups_language_is_saved_with_the_notes() {
-        let dir = std::env::temp_dir().join(format!("dobo-install-lang-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-install-lang-{}", crate::db::test_tag()));
         let args: Vec<String> = ["--install-choices", "--start-with-windows=1", "--terms-accepted=1", "--lang=fr"].map(String::from).to_vec();
         save_choices(&dir, Some(true), None, lang(&args)).unwrap();
         let conn = crate::db::open(&dir.join(crate::paths::DB_FILE)).unwrap();

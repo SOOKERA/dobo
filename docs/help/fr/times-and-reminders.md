@@ -64,6 +64,16 @@ Décocher une tâche dont l’heure est passée (ou annuler **Fait**) attend une
 
 « Ce soir » et « Demain matin » suivent **Paramètres › Ma journée** (de 08:00 à 22:00 au départ). Encore debout après minuit, « Demain matin » est le matin qui vient, dans quelques heures.
 
+## Quand la note suivante est à suivre
+
+Sur le [mur](the-wall.md) d’un tableau, un fil **Ensuite** entre deux notes réveille la seconde dès que toutes les tâches de la première sont faites : elle affiche **À suivre**, et la ligne Ensuite la montre en premier. Pour la retrouver aussi sur la carte du moment, faites un clic droit sur le fil et activez **Me le rappeler quand c’est à suivre**. Une fois la note réveillée, elle y attend après les rappels qui sonnent : **À suivre**, la note, « Après Refonte des matériaux », avec **Ouvrir**, **Plus tard…** et **×**. Elle ne sonne jamais et n’affiche pas de notification Windows.
+
+- **Ouvrir** ouvre son tableau, la note en surbrillance.
+- **Plus tard…** ouvre la carte **Quand** de sa première tâche à faire : une fois que vous cliquez sur **Valider**, cette tâche sonne à son heure comme les autres, et l’entrée s’en va. **Ctrl+Z** retire l’heure et fait revenir l’entrée.
+- **×** la range jusqu’à ce que cette note se réveille de nouveau.
+
+Une fois la note terminée archivée, son fil se cache sur le mur : l’entrée ne peut alors se ranger que depuis la carte du moment ; pour changer ou retirer le fil, restaurez cette note depuis les [Archives](archive.md).
+
 ## Les étapes
 
 Une étape qui a une heure sonne comme n’importe quelle tâche. Cochez la tâche dont elle fait partie, et ses étapes cessent de sonner ; leurs heures sont gardées. Décochez la tâche, et elles sonnent de nouveau, sauf une étape dont l’heure est arrivée pendant que la tâche était faite : elle reste en sourdine jusqu’à ce que vous lui donniez une nouvelle heure. Une tâche qui se répète et revient à sa prochaine date ramène ses étapes à zéro : décochées, leurs heures avancées avec elle, elles sonnent comme neuves. Voir [Les étapes](steps.md).

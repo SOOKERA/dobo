@@ -21,8 +21,9 @@ describe("words (app audit, fixer G)", () => {
     const named = keys.filter((k) => /\bor hide\b/i.test(k));
     expect(named.length).toBeGreaterThanOrEqual(3);
     for (const k of named) {
-      expect(k, k).toMatch(/^open or hide/i);
-      expect(tIn("fr", k), k).toMatch(/^ouvrir ou masquer/i);
+      // (Named inside a sentence too: the start's toast for a shortcut moved, W5 extra audit L3.)
+      expect(k, k).toMatch(/\bopen or hide\b/i);
+      expect(tIn("fr", k), k).toMatch(/\bouvrir ou masquer\b/i);
     }
   });
 

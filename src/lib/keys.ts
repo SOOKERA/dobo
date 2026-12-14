@@ -25,6 +25,7 @@ import { nextBox, type Box, type Way } from "./spatial";
 import { askMenu, isMenuKey, openedByKey } from "./rightclick.svelte";
 import type { Item } from "./types";
 import { shownOrder } from "./doneHold.svelte";
+import { wallUi } from "./wallUi.svelte";
 
 /** A note's lines in the order they show (tasks, then ideas; steps under each; done tasks last
  * only when the note asks for it, one ticked a moment ago still in its place: lib/doneHold). */
@@ -46,6 +47,10 @@ interface Stop {
   lines: Item[];
 }
 export function stops(): Stop[] {
+  // (On a Wall: its notes, its own and its visitors, in reading order; no Inbox strip (its cards
+  // are walked with Tab, W5).)
+  const onWall = wallUi.shows ? wallUi.hands?.notes?.() : null;
+  if (onWall) return onWall.map((id) => ({ id, inbox: false, lines: linesOf(id) }));
   // (A space without an Inbox yet still shows its strip, "empty": the stop is there too, as 0.)
   const list: Stop[] = [{ id: store.stripNotes[0]?.id ?? STRIP, inbox: true, lines: inboxLines() }];
   for (const n of store.boardNotes) list.push({ id: n.id, inbox: false, lines: linesOf(n.id) });
@@ -68,7 +73,11 @@ function reveal() {
   const f = store.focus;
   if (!f) return;
   const el = document.querySelector(f.item != null ? liveLine(f.item) : isStrip(f.note) ? "[data-inbox-strip]" : liveNote(f.note));
-  el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  // (On a Wall its camera moves: the stage can't be scrolled. A note not drawn there, out of
+  // view: the view goes to it.)
+  if (el && wallUi.hands && el.closest("[data-wall]")) wallUi.hands.reveal(el, "nearest");
+  else if (!el && wallUi.shows && wallUi.hands && !isStrip(f.note)) wallUi.hands.revealNote(f.note);
+  else el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 /** Where the stops sit on screen (null for one that isn't shown). At the board's top that stays

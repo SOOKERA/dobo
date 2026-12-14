@@ -1,5 +1,32 @@
 # Nouveautés
 
+## 1.5.0
+
+Dobo 1.5.0 donne à chaque tableau un second côté, son mur : les mêmes notes, disposées librement avec des images, du texte et des zones, et des fils qui disent ce qui vient ensuite.
+
+### L’essentiel
+
+- **Le mur.** Cliquez sur le côté mur de **Colonnes · Mur**, au-dessus des notes d’un tableau (sur un tableau principal, à droite du bandeau « À trier »), ou faites **Ctrl+Maj+W** : les notes glissent jusqu’à leur place sur une grande feuille où vous vous déplacez et zoomez à votre guise, et **‹ Retour** les ramène. Ce sont les notes du tableau, en direct : cochez, modifiez et glissez des lignes comme sur le tableau. Chaque tableau retient son côté, et l’arbre marque ceux qui s’ouvrent sur leur mur. Voir [Le mur](the-wall.md).
+- **Images, texte et zones.** Collez ou déposez des images sur le mur, ou choisissez-les avec **P** ; depuis un navigateur, copiez l’image, puis faites **Ctrl+V** (Dobo n’en télécharge jamais). Écrivez des titres, des remarques et du texte simple avec **T**, et rassemblez ce qui va ensemble dans une zone nommée avec **Z** : glissez une zone par son nom, et tout ce qu’elle contient la suit. **Mettre dans une note…** fait d’une image l’une de celles d’une note, et la faire glisser hors de la note la remet sur le mur : c’est toujours le même fichier. Voir [Le mur](the-wall.md).
+- **Les outils d’une image.** Sélectionnez une image : une petite barre apparaît au-dessus, avec **Taille réelle**, **Pivoter d’un quart de tour** (ou **Maj** + glisser un coin pour la faire pivoter librement), **Retourner de gauche à droite**, **Rogner** (l’original est toujours conservé), **Niveaux de gris** et **Transparence**, et sous **⋯**, **Ranger la sélection**, **Aligner** et **Réinitialiser l’image**. Quand plusieurs images sont sélectionnées, chaque outil s’applique à toutes, et s’annule d’un seul coup. **Alt** + glisser copie une image. Voir [Le mur](the-wall.md#les-outils-dune-image).
+- **Le crayon sur les images.** Prenez le **Crayon** dans la barre d’outils du mur (ou appuyez sur **D**) et dessinez sur une image : un cercle autour d’un détail, une flèche, un mot pour vous, à l’encre ou dans l’une des neuf couleurs des notes. Chaque trait reste sur son image quand vous la déplacez, la redimensionnez, la faites pivoter, la retournez ou la rognez ; il la suit quand vous la copiez, l’attend dans une note, et s’affiche quand elle flotte par-dessus tout. La **Gomme** (**E**) efface le trait sur lequel vous cliquez, ou tous ceux que vous survolez en glissant, et un seul **Annuler** les ramène. Voir [Le mur](the-wall.md#le-crayon).
+- **Les fils et « À suivre ».** Tracez un fil d’un élément à un autre. Entre deux notes, c’est un **Ensuite** : dès que toutes les tâches de la première sont faites, la suivante se réveille, **À suivre**, avec son onglet dans les colonnes aussi, un **→ Livraison** au pied de la première note, et la première place dans la ligne Ensuite. Activez **Me le rappeler quand c’est à suivre**, et elle attend aussi sur la carte du moment. Voir [Le mur](the-wall.md#à-suivre).
+- **Des notes d’autres tableaux.** **Mettre sur un mur…** dans le menu d’une note, **Mettre sur ce mur** dans la recherche (**Alt+Entrée**) ou **Mettre sa note sur un mur…** dans le calendrier amène une note du même espace sur un mur, en visite : la note elle-même, en direct, son chemin au-dessus de son titre. Voir [Le mur](the-wall.md#les-notes-dautres-tableaux).
+- **Faire flotter par-dessus tout.** **Faire flotter par-dessus tout**, dans le menu d’une image ou d’une zone, la détache dans sa propre petite fenêtre, au-dessus de vos autres applis, sans prendre le clavier à celle où vous êtes : une référence à côté de votre logiciel de dessin ou de 3D. Faites-la glisser pour la déplacer, tirez ses bords pour la redimensionner, estompez-la avec son curseur de transparence, ou activez les **Clics traversants** pour que vos clics passent à l’appli en dessous (**Ctrl+Alt+T**, ou **Images par-dessus tout** dans le menu de la zone de notification, les désactive). Elle suit ce que vous changez sur le mur, et se rouvre là où vous l’avez laissée. Voir [Le mur](the-wall.md#faire-flotter-par-dessus-tout).
+- **Tout au clavier aussi.** **Tab** parcourt le mur dans l’ordre de lecture ; **V H N T Z L D P** choisissent les outils, les flèches décalent, **Ctrl+flèches** changent la taille, **Ctrl+D** duplique le texte et les zones, **Maj+F10** ouvre le menu d’un élément, et **Échap** recule d’un pas à la fois. Les lecteurs d’écran disent ce qu’est chaque élément. Voir [Raccourcis clavier](keyboard-shortcuts.md).
+
+### Aussi
+
+- **Paramètres › Le mur** : ouvrez chaque tableau sur le dernier côté utilisé ou toujours sur ses colonnes, et choisissez si la molette déplace la vue (**Ctrl+molette** zoome) ou zoome.
+- La visite rapide a une étape pour le mur. Voir [Pour commencer](getting-started.md).
+- En mode ancré, le mur d’un tableau recule doucement jusqu’à environ 70 % après sa première ouverture, avec une barre d’outils plus courte. Voir [Ancrée ou flottante](docked-and-floating.md).
+- Un tableau, un style : le panneau Style marche depuis le mur, et les textures de papier bougent avec lui en gardant leur grain à tous les zooms. Voir [Style et thèmes](style-and-themes.md).
+- Supprimer un tableau qui a un mur compte ses images, ses textes, ses zones et ses fils dans la question, et **Annuler** ramène tout. Voir [Tableaux et dossiers](boards-and-folders.md).
+- Les sauvegardes gardent vos murs : la place de chaque note, leurs images et les traits dessinés dessus, leur texte, leurs zones et leurs fils. Voir [Sauvegardes et données](backups-and-data.md).
+- Le bord de l’écran n’ouvre plus Dobo quand vous maintenez un bouton de la souris dans une autre appli (pour faire glisser, régler une valeur, sélectionner) : relâchez, puis revenez au bord. Un fichier ou une image que vous y portez l’ouvrent toujours. Voir [Ancrée ou flottante](docked-and-floating.md).
+- Avec **Garder le panneau ouvert**, le panneau ancré s’écarte de nouveau devant chaque appli qui passe en plein écran, pas seulement la première, puis se cache et passe devant comme il faut. Voir [Ancrée ou flottante](docked-and-floating.md).
+- Des images collées ou des fichiers déposés sur une note se retirent avec **Annuler**, en une seule fois. Voir [Tâches et idées](tasks-and-ideas.md#images-et-fichiers).
+
 ## 1.4.0
 
 Dobo 1.4.0 ajoute un calendrier, pour lire tout ce qui a une heure comme un agenda, jour par jour, et donne au bandeau « À trier » son propre bouton Tableaux.

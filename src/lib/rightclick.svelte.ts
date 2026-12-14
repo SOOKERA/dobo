@@ -109,6 +109,9 @@ export function atPointer(node: HTMLElement, opts: { at: Point | null | undefine
       right: Math.min(window.innerWidth, box.right),
       bottom: Math.min(window.innerHeight, box.bottom),
     };
+    // (On the Wall, clear of a toast showing: there every put says so, and at 380 or 420 px the
+    // toast sat over the menu opened next. W1c extra round, audit L4.)
+    if (roomEl.matches("[data-wall-menus]")) room.bottom = clearOfToast(room, toastTop());
     // (Never taller than the board's room, at the pointer or at its ⋯: past it, it scrolls inside
     // itself, so a long menu, a task's with Repeat open, is never cut off.)
     // (Its scroll is in app.css: Svelte puts the inline overflow back as it was once it is in.)
@@ -136,7 +139,8 @@ export function atPointer(node: HTMLElement, opts: { at: Point | null | undefine
       return;
     }
     if (!host || !h) return;
-    const r = placeMenu(p, node.offsetWidth * z, node.offsetHeight * z, room);
+    // (From a button on the Wall: the point is its top-right corner.)
+    const r = placeMenu(p.end ? { x: p.x - node.offsetWidth * z, y: p.y } : p, node.offsetWidth * z, node.offsetHeight * z, room);
     s.right = s.bottom = "auto";
     s.left = `${((r.left - h.left) / z).toFixed(1)}px`;
     s.top = `${((r.top - h.top) / z).toFixed(1)}px`;
@@ -156,6 +160,20 @@ export function atPointer(node: HTMLElement, opts: { at: Point | null | undefine
     },
     destroy: edges.destroy,
   };
+}
+
+/** The top of the toast showing (Toast.svelte, the window's pixels), or null: none. */
+function toastTop(): number | null {
+  const r = document.querySelector("[data-toast] .toast")?.getBoundingClientRect();
+  return r && r.height > 0 ? r.top : null;
+}
+
+/** A room's bottom kept 8 px clear of a toast's top (`toast`: none, null), never so high that
+ * less than 160 px are left (a toast that high is not in a menu's way at the room's foot). */
+export function clearOfToast(room: { top: number; bottom: number }, toast: number | null): number {
+  if (toast == null) return room.bottom;
+  const want = toast - 8;
+  return want < room.bottom && want - room.top >= 160 ? want : room.bottom;
 }
 
 /** Something scrolling inside itself (`[data-capped]` in app.css): which of its edges have more

@@ -332,7 +332,7 @@ mod token_tests {
 
     #[test]
     fn links_carry_the_secret_and_others_are_refused() {
-        let dir = std::env::temp_dir().join(format!("dobo-token-{}", crate::db::now_ms()));
+        let dir = std::env::temp_dir().join(format!("dobo-token-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         init_token(&dir);
         let t = TOKEN.get().unwrap().clone();

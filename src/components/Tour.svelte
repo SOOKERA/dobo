@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // The quick tour (nine steps, under a minute): a soft veil over the panel with a lit window on
+  // The quick tour (ten steps, under a minute): a soft veil over the panel with a lit window on
   // the real thing each step is about, and a bubble beside it with one sentence. The window and
   // the bubble glide from one place to the next (and back the same way); each step's words slide
   // the way you go. Small live demos instead of long text: the quick dump bar types a thought;
@@ -23,6 +23,7 @@
   import { easeHeight, glide, reduced, rise, stepIn, stepOut, veil, type Box4 } from "../lib/motion";
   import { around, i18n, keysText, t, type Key } from "../lib/i18n.svelte";
   import { topRoom } from "../lib/boardTop";
+  import { wallKeyOf } from "../lib/wallView";
 
   const WORDS: Record<StepId, { title: Key; text: Key }> = {
     dump: { title: "Dump it, from anywhere", text: "Press {keys} in any app, type, Enter: it’s kept, and you’re back to work." },
@@ -32,6 +33,7 @@
     calendar: { title: "See it on the calendar", text: "Everything with a time, day by day: click this button or press {keys}. The word “Next” opens it too." },
     ruler: { title: "Or drag it onto the hours", text: "Carry a task just under the Inbox: today’s hours open there." },
     step: { title: "Or make it a step", text: "Drop it onto a bigger task: it becomes one of its steps." },
+    wall: { title: "Lay it all out on a wall", text: "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}." },
     style: { title: "Make it yours", text: "Click Style or press {keys} to change the board’s look: background, colours, notes." },
     more: { title: "Help is always here", text: "The tour again, keyboard shortcuts, the Archive, what’s new, reporting a problem, Help & settings: one click away." },
   };
@@ -41,10 +43,17 @@
     brush: "Click the brush or press {keys} to change the board’s look: background, colours, notes.",
     menu: "Style is in here: it changes the board’s look. Or press {keys}.",
   };
+  /** The Wall's step where there is no switch to point at (All, a folder): where it is. */
+  const WALL_ELSEWHERE: Key = "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}.";
+  /** A board showing has a Columns · Wall switch (the main board's in the Inbox's head, a board's
+   * in its path bar); All and a folder have none. */
+  let wallHere = $derived(store.loaded && wallKeyOf(store.view, store.openPlace) != null);
   /** The keys a step's words name. */
-  const STEP_KEYS: Partial<Record<StepId, () => string>> = { dump: () => store.shortcuts.dump, calendar: () => "Ctrl+Shift+A", style: () => "Ctrl+Shift+S" };
+  const STEP_KEYS: Partial<Record<StepId, () => string>> = { dump: () => store.shortcuts.dump, calendar: () => "Ctrl+Shift+A", wall: () => "Ctrl+Shift+W", style: () => "Ctrl+Shift+S" };
   const MARK = "⁣";
-  let words = $derived(tour.step === "style" ? { ...WORDS.style, text: STYLE_WORDS[styleButton.shown] } : WORDS[tour.step]);
+  let words = $derived(
+    tour.step === "style" ? { ...WORDS.style, text: STYLE_WORDS[styleButton.shown] } : tour.step === "wall" && !wallHere ? { ...WORDS.wall, text: WALL_ELSEWHERE } : WORDS[tour.step],
+  );
   let parts = $derived(around(t(words.text, { keys: MARK }), MARK));
   let hasKeys = $derived(words.text.includes("{keys}"));
   /** The punctuation right after the keys ("." or ", "…): it stays with the keycap, on its line. */
@@ -212,6 +221,9 @@
     }
     // The header's calendar button (never tucked into the ⋯ menu).
     if (step === "calendar") return one(document.querySelector("[data-calendar-btn]"), 4, 12);
+    // The board's Columns · Wall switch: the main board's at the right of the Inbox's head, a
+    // board's after its path (never one of the copies measured unseen). None in All or a folder.
+    if (step === "wall") return one(document.querySelector("[data-tour=wall] .switch"), 4, 12);
     if (step === "ruler") {
       const line = onBoard(rectOf(sampleLineEl()), sampleLineEl());
       const ruler = rectOf(document.querySelector(".shell .ruler"));
@@ -881,8 +893,9 @@
           <div class="body" in:sIn out:sOut>
             <h2 class="title" id="tour-title">{t(words.title)}</h2>
             <p class="text" id="tour-text">
-              <!-- (Style's words follow the header as it narrows: the old ones fade, the new come.) -->
-              {#key tour.step === "style" ? styleButton.shown : ""}
+              <!-- (Style's words follow the header as it narrows, the Wall's whether a board shows its
+                   switch: the old ones fade, the new come.) -->
+              {#key tour.step === "style" ? styleButton.shown : tour.step === "wall" ? wallHere : ""}
                 <span class="say" in:sayIn out:sayOut>{parts[0]}{#if hasKeys}<span class="glue"><kbd>{keysText(STEP_KEYS[tour.step]?.() ?? "")}</kbd>{glue}</span>{parts[1].slice(glue.length)}{/if}</span>
               {/key}
             </p>

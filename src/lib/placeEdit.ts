@@ -200,6 +200,25 @@ export function boardChoices(places: readonly Place[], spaces: readonly Space[],
   return out;
 }
 
+/** What "Put on a wall…" offers for a note at home on `at` (its space, its board; null: the main
+ * board): the walls of its space alone (a wall never takes the other space's notes), as "Move to
+ * board…" lists them, never its own board's (it is at home there). The walls it is on already
+ * (`on`: their keys, `placeKey` or `mainKey`) are marked where it is. Folders with no wall left to
+ * offer in them aren't shown. */
+export function wallChoices(places: readonly Place[], shown: ReadonlySet<number>, at: { space: Space; board: number | null }, on: ReadonlySet<string>, filter = ""): PickRow[] {
+  const rows = boardChoices(places, [at.space], shown, at, filter)
+    .filter((r) => !(r.pick && r.current))
+    .map((r) => (r.pick ? { ...r, current: on.has(r.key) } : r));
+  return rows.filter((r, i) => {
+    if (r.pick || r.kind !== "folder") return true;
+    for (const x of rows.slice(i + 1)) {
+      if (x.depth <= r.depth) return false;
+      if (x.pick) return true;
+    }
+    return false;
+  });
+}
+
 /** What "Move to…" offers for a board or folder: the top level, then the folders of its space in
  * the tree's order (never itself nor one inside it). Its folder now is marked. Filtered: only the
  * folders whose path has the words, flat, each with its path. */
@@ -250,13 +269,37 @@ export function firstPick(rows: readonly PickRow[]): number {
 
 // ---- Deleting ----
 
+/** What a board's wall holds besides notes: what goes with the board when it is deleted. */
+export interface WallThings {
+  pictures: number;
+  words: number;
+  zones: number;
+  threads: number;
+}
+
+/** A board's wall things in words, only the kinds it has: "7 pictures, 2 words" (empty: none).
+ * Each number is held to its noun (U+00A0): a line never breaks between them (W1c fix round,
+ * audit L4: « 4 / fils ? » at 380 px). */
+export function wallThingsText(w: WallThings | null | undefined): string {
+  if (!w) return "";
+  const parts = [w.pictures ? t("{n} pictures", { n: w.pictures }) : "", w.words ? t("{n} words", { n: w.words }) : "", w.zones ? t("{n} zones", { n: w.zones }) : "", w.threads ? t("{n} threads", { n: w.threads }) : ""];
+  return parts
+    .filter(Boolean)
+    .map((p) => p.replace(/^(\d+) /, "$1\u00a0"))
+    .join(", ");
+}
+
 /** What Delete asks before it deletes a board or folder, in plain words; null when it holds
  * nothing (it's deleted without asking). `notes`: the notes on a board (archived ones not
- * counted: they go to the main board too, quietly). */
-export function deleteAsk(places: readonly Place[], p: Place, notes: number): string | null {
+ * counted: they go to the main board too, quietly). `wall`: what a board's wall holds besides
+ * notes, which goes with it ("and its wall: 7 pictures, 2 words"): a board with only those asks
+ * too. */
+export function deleteAsk(places: readonly Place[], p: Place, notes: number, wall: WallThings | null = null): string | null {
   if (p.kind === "board") {
-    if (!notes) return null;
-    return `${t("Delete the board “{name}”?", { name: p.name })} ${t("Its {n} notes go to {board}.", { n: notes, board: mainBoardName(p.space) })}`;
+    const things = wallThingsText(wall);
+    if (!notes && !things) return null;
+    const ask = things ? t("Delete the board “{name}” and its wall: {things}?", { name: p.name, things }) : t("Delete the board “{name}”?", { name: p.name });
+    return notes ? `${ask} ${t("Its {n} notes go to {board}.", { n: notes, board: mainBoardName(p.space) })}` : ask;
   }
   const inner = places.filter((x) => x.parent_id === p.id && (x.kind === "board" || x.kind === "folder"));
   const b = inner.filter((x) => x.kind === "board").length;

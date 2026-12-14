@@ -1149,7 +1149,7 @@ mod tests {
     }
 
     fn swap_dir() -> (PathBuf, PathBuf, PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("dobo-swap-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-swap-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let (exe, new, old) = (dir.join("Dobo.exe"), dir.join("Dobo.new.exe"), dir.join("Dobo.old.exe"));
         std::fs::write(&exe, b"running").unwrap();
@@ -1280,7 +1280,7 @@ mod tests {
     /// Sealed notes read back for this user; anything else reads as nothing.
     #[test]
     fn sealed_notes_read_back() {
-        let dir = std::env::temp_dir().join(format!("dobo-seal-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-seal-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("note.bin");
         write_sealed(&f, r#"{"version":"1.0.1","started":true}"#);
@@ -1303,6 +1303,16 @@ mod tests {
         let post = &hooks[start..start + hooks[start..].find("!macroend").unwrap()];
         for name in ["new.exe", "update.json", "new.*.part", "old.exe", "bad.exe"] {
             assert!(post.contains(&format!(r#"Delete "$INSTDIR\${{MAINBINARYNAME}}.{name}""#)), "{name}");
+        }
+        // And before the files are copied, right after Dobo is closed (template 1.1.6), so a Dobo
+        // started while Setup works can't swap it in either.
+        let nsi = include_str!("../installer/installer.nsi");
+        let section = &nsi[nsi.find("Section Install").expect("install section")..];
+        let closed = section.find(r#"!insertmacro AppCheckRunning "$INSTDIR\${MAINBINARYNAME}.exe""#).expect("AppCheckRunning");
+        let copy = section.find("; Copy main executable").expect("copy");
+        for name in ["new.exe", "update.json", "new.*.part"] {
+            let at = section.find(&format!(r#"Delete "$INSTDIR\${{MAINBINARYNAME}}.{name}""#)).expect(name);
+            assert!(closed < at && at < copy, "{name}");
         }
         // The download's part name: Dobo.new.<pid>-<ms>.part, which the pattern above matches.
         let part = PathBuf::from("Dobo.new.exe").with_extension("12-34.part");

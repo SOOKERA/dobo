@@ -1,6 +1,6 @@
 # Raccourcis clavier
 
-Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici les touches de départ. Les trois marquées « modifiable » se changent dans **Paramètres › Clavier** (**Changer**, puis appuyez sur les nouvelles touches ; **Réinitialiser** revient au départ). Un nouveau raccourci demande Ctrl, Alt ou Win (Maj seule, seulement avec une touche qui n’écrit rien, comme F1 à F24), et ne peut pas être Maj+F10, la touche de menu de Windows.
+Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici les touches de départ. Les trois marquées « modifiable » se changent dans **Paramètres › Clavier** (**Changer**, puis appuyez sur les nouvelles touches ; **Réinitialiser** revient au départ). Un nouveau raccourci demande Ctrl, Alt ou Win (Maj seule, seulement avec une touche qui n’écrit rien, comme F1 à F24), et ne peut être ni Maj+F10, la touche de menu de Windows, ni une touche que Dobo utilise dans sa fenêtre, comme Ctrl+Z, ou Ctrl+Maj+W et Ctrl+D pour le mur : les Paramètres le disent (« Dobo utilise déjà Ctrl+D pour le mur. »). Un raccourci enregistré plus tôt sur une telle touche passe sur une autre au démarrage suivant, et un message dit laquelle.
 
 ## Depuis n’importe où
 
@@ -8,6 +8,7 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 |---|---|
 | Ctrl+Maj+Espace | Ouvrir ou masquer Dobo (modifiable) |
 | Ctrl+Maj+D | Dépôt rapide dans « À trier » (modifiable) |
+| Ctrl+Alt+T | Désactiver les clics traversants de chaque image ou zone qui flotte par-dessus tout (seulement tant que l’une d’elles laisse passer les clics) |
 
 ## Dans Dobo
 
@@ -21,13 +22,14 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 | Ctrl+F · / | Rechercher (Ctrl+F est modifiable ; dans les Paramètres, il cherche parmi les réglages ; / ne fait rien dans Trier, les Archives, la visionneuse et Nouvelle note, que Ctrl+F ferme d’abord) |
 | Ctrl+Maj+B | L’arbre des tableaux et dossiers (une seconde fois : le fermer) |
 | Ctrl+Maj+A | Le calendrier (une seconde fois : le fermer) |
+| Ctrl+Maj+W | Le mur du tableau (une seconde fois : retour à ses colonnes ; sur le calendrier, le fermer ; sur une autre vue, la fermer et, depuis les colonnes, retourner aussi le tableau ; dans Tout ou un dossier, un court conseil). Marche même pendant que vous écrivez |
 | Ctrl+Maj+S | Style (une seconde fois : le fermer) |
 | Ctrl+Maj+P · Ctrl+, | Paramètres (une seconde fois : les fermer) |
 | F1 | Le menu ? : la visite, les touches, les Archives, les nouveautés, l’aide (une seconde fois : Paramètres › Aide) |
 | Ctrl+Z · Ctrl+Y (ou Ctrl+Maj+Z) | Annuler · rétablir |
-| Ctrl + · Ctrl − · Ctrl 0 | Taille des notes : plus grande, plus petite, retour à Normale |
-| Échap | Fermer ce qui est ouvert, retour direct au tableau ; si rien n’est ouvert, masquer le panneau ancré |
-| Alt+Gauche · Retour arrière · bouton Précédent | Revenir d’un niveau, aussi d’un tableau à son dossier (sur une ligne sélectionnée du tableau, Retour arrière la fait plutôt passer de tâche à idée et inversement) |
+| Ctrl + · Ctrl − · Ctrl 0 | Taille des notes : plus grande, plus petite, retour à Normale (sur un mur : son zoom, Ctrl 0 pour 100 %) |
+| Échap | Fermer ce qui est ouvert, retour direct au tableau ; si rien n’est ouvert, masquer le panneau ancré (sur un mur, Échap revient d’abord aux colonnes) |
+| Alt+Gauche · Retour arrière · bouton Précédent | Revenir d’un niveau, aussi d’un tableau à son dossier, et d’un mur à ses colonnes (sur une ligne sélectionnée du tableau, Retour arrière la fait plutôt passer de tâche à idée et inversement) |
 | Alt+Droite · bouton Suivant | Retourner là où vous étiez |
 
 ## Sur le tableau
@@ -95,6 +97,34 @@ Voir [Tableaux et dossiers](boards-and-folders.md).
 
 Les flèches et les touches d’une ligne marchent quand le clavier est dans le calendrier ; Pg préc / Pg suiv, T et 1 · 2 · 3 marchent tant que vous n’écrivez pas. Voir [Calendrier](calendar.md).
 
+## Le mur
+
+| Touches | Effet |
+|---|---|
+| V · H | Sélectionner · Déplacer la vue (H une seconde fois : revenir à Sélectionner) |
+| N · T · Z | Une nouvelle note · un nouveau texte · une zone (autour de ce qui est sélectionné, sinon dans un espace libre), dans la vue |
+| L | L’outil Fil (une seconde fois : le reposer) |
+| D · E | Le crayon, pour dessiner sur les images · sa gomme (D une seconde fois : le reposer ; E une seconde fois : reprendre le crayon) |
+| P | Ajouter des images… |
+| Flèches | Décaler la sélection (Maj : dix fois plus loin ; une flèche maintenue continue de la décaler, et tout s’annule d’un seul coup) ; si rien n’est sélectionné, déplacer la vue (Maj : d’un tiers d’écran) |
+| Ctrl+flèches | Changer la taille du seul élément sélectionné : la largeur d’une note ou d’un texte, la largeur et la hauteur d’une zone, la taille d’une image (ses proportions gardées) ; avec Maj, cinq fois plus. S’annule d’un seul coup une fois les touches relâchées |
+| Flèches · Ctrl+flèches (pendant un cadrage) | Déplacer le cadre · le redimensionner, tel que vous voyez l’image ; Entrée valide le cadrage, Échap ou Ctrl+Z laisse l’image comme avant |
+| Tab · Maj+Tab | D’un élément à l’autre, dans l’ordre de lecture, les fils de chacun juste après lui ; après le dernier, la barre d’outils (Maj+Tab depuis la barre : retour au dernier élément) |
+| Tab (une image sélectionnée) | Entrer dans sa barre : Gauche et Droite la parcourent, Tab après son dernier outil passe à l’élément suivant, Échap ou Maj+Tab revient sur l’image |
+| Début · Fin | Le premier élément · le dernier élément |
+| Pg préc · Pg suiv | Déplacer la vue de presque un écran vers le haut ou le bas (pas quand le clavier est dans une note) |
+| Entrée | Sur une note : entrer dans sa première ligne (de loin, elle rapproche d’abord la vue, à 100 %) ; sur une image : l’ouvrir ; sur un texte, une zone ou un fil : y écrire |
+| F2 | Renommer la note ou la zone, modifier le texte ou le mot d’un fil |
+| Suppr · Retour arrière | Retirer du mur les images, textes, zones, fils et notes en visite sélectionnés, puis passer à l’élément suivant. Jamais une note du tableau lui-même : « Une note se supprime depuis son menu » |
+| Ctrl+A · Ctrl+D | Tout sélectionner · dupliquer les textes et zones sélectionnés (maintenue enfoncée : une seule copie) |
+| Maj+F10 · touche Menu | Le menu de l’élément où se trouve le clavier |
+| + / − · Ctrl + / Ctrl − · Ctrl 0 · Maj+1 | Zoom avant, zoom arrière, 100 %, tout afficher |
+| Espace + glisser | Déplacer la vue |
+| Échap | Fermer un menu ; puis quitter la ligne, pour revenir sur sa note ; puis lâcher l’élément choisi pour un fil, puis l’outil en main, puis la sélection ; puis revenir aux colonnes (maintenue enfoncée, elle s’arrête avant) |
+| Retour arrière (rien de sélectionné) · Alt+Gauche · bouton Précédent | Revenir aux colonnes |
+
+Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’écrire ; avec une ligne sélectionnée dans une note, les touches de la ligne marchent comme sur le tableau (Haut et Bas continuent jusque dans la note suivante, Échap ramène sur la note). **Paramètres › Clavier** les liste sous **Sur le mur**. Voir [Le mur](the-wall.md).
+
 ## Ailleurs
 
 | Touches | Effet |
@@ -120,7 +150,7 @@ Les flèches et les touches d’une ligne marchent quand le clavier est dans le 
 | Geste | Effet |
 |---|---|
 | Clic sur l’icône de la zone de notification | Ouvrir ou masquer Dobo |
-| Clic droit sur l’icône | Ouvrir Dobo, + Déposer, Quitter Dobo |
+| Clic droit sur l’icône | Ouvrir Dobo, + Déposer, Quitter Dobo ; tant qu’une image ou une zone flotte par-dessus tout, aussi Images par-dessus tout (Désactiver les clics traversants, Tout fermer) |
 | Pousser le pointeur contre le bord de l’écran | Ouvrir le panneau ancré (si activé dans Paramètres › Fenêtre) |
 | Clic en dehors du panneau ancré | Le masquer (sauf s’il est gardé ouvert) |
 | Cliquer sur le bandeau « À trier » | L’ouvrir ou le replier ; son épingle le garde ouvert |
@@ -145,7 +175,7 @@ Les flèches et les touches d’une ligne marchent quand le clavier est dans le 
 | Glisser le bord droit d’une note | L’élargir, ou la remettre normale |
 | Glisser le bord intérieur du panneau ancré | Changer sa largeur |
 | Glisser le haut de n’importe quelle vue (flottante) | Déplacer la fenêtre |
-| Ctrl + molette | Taille des notes |
+| Ctrl + molette | Taille des notes (sur un mur : zoomer autour du pointeur) |
 | Clic droit sur une note ou une ligne (ou appui long, au doigt ou au stylet) | Son menu, là où vous cliquez : le même que son **⋯** (celui d’une idée : Copier le texte, En faire une tâche, En faire une nouvelle note, Supprimer) |
 | Clic droit sur un endroit vide du tableau | Nouvelle note (à cet endroit), Nouvelle note d’après un modèle…, Changer le fond…, Notes archivées…, Faire la visite |
 | Clic droit sur une couleur dans le menu d’une note | Changer cette couleur |
@@ -155,3 +185,17 @@ Les flèches et les touches d’une ligne marchent quand le clavier est dans le 
 | Déposer une image ou un fichier sur une note | L’y garder |
 | Déposer un fichier .ztheme sur le tableau | Importer un style |
 | Boutons latéraux de la souris (précédent / suivant) | Revenir d’un niveau / retourner là où vous étiez |
+| Molette, ou deux doigts sur un pavé tactile, sur un mur | Déplacer la vue (Maj : de côté), ou zoomer si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome** ; un pincement zoome |
+| Glisser sur un endroit vide d’un mur | Sélectionner ce que touche le cadre (Maj : ajouter à la sélection) |
+| Glisser une note d’un mur par sa barre de titre | La déplacer (avec ce qui est sélectionné) ; Alt : sans alignement |
+| Glisser une zone par son nom ou son bord | La déplacer avec ce qu’elle contient (Alt : la zone seule) |
+| Glisser un coin d’une image sur un mur | La redimensionner en gardant ses proportions (Alt : librement) ; avec Maj, la faire pivoter (Alt en plus : sans arrêts) |
+| Alt + glisser une image sur un mur | La copier (le même fichier), l’image restant à sa place |
+| Glisser sur une image d’un mur avec le crayon (D) | Y tracer un trait, qui s’annule d’un seul coup ; Échap pendant le tracé ne laisse rien |
+| Cliquer ou glisser sur des traits avec la gomme (E) | Les effacer, ce qui s’annule d’un seul coup |
+| Glisser une image ou une zone qui flotte par-dessus tout | La déplacer ; par ses bords et ses coins, la redimensionner en gardant sa forme |
+| Glisser depuis un point sur le côté d’un élément jusqu’à un autre | Tracer un fil (entre deux notes : Ensuite, une flèche) |
+| Clic droit ou double-clic sur un fil | Son menu |
+| Glisser une image du mur sur une note | La mettre dans cette note |
+| Glisser l’image d’une note hors d’elle, sur le mur | L’en sortir, sur le mur |
+| Déposer ou coller des images sur un mur | Les mettre sur le mur, là où vous les déposez ou sous le pointeur |

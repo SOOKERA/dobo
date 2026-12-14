@@ -110,7 +110,7 @@ mod imp {
         struct Base(String);
         impl Base {
             fn new(tag: &str) -> Self {
-                Base(format!(r"Software\DoboTests-rename-{tag}-{}-{:?}", crate::db::now_ms(), std::thread::current().id()))
+                Base(format!(r"Software\DoboTests-rename-{tag}-{}", crate::db::test_tag()))
             }
         }
         impl Drop for Base {

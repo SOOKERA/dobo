@@ -16,8 +16,7 @@
   import { tree } from "../../lib/tree.svelte";
   import { look } from "../../lib/look.svelte";
   import { mainKey, placeKey } from "../../lib/placeNav";
-  import { placeUi, type MenuFor } from "../../lib/placeUi.svelte";
-  import { deleteAsk } from "../../lib/placeEdit";
+  import { askBeforeDelete, placeUi, type MenuFor } from "../../lib/placeUi.svelte";
   import { atPointer, type Point } from "../../lib/rightclick.svelte";
   import { pushLayer } from "../../lib/layers";
   import { takeFocus } from "../../lib/modal";
@@ -37,7 +36,7 @@
 
   let el = $state<HTMLElement>();
   /** Delete's question, while it asks (from the Delete key: from the start). */
-  let asking = $state<string | null>(untrack(() => (ask && what.kind === "place" ? deleteAsk(store.places, what.place, what.place.kind === "board" ? store.notesOn(what.place.id).length : 0) : null)));
+  let asking = $state<string | null>(untrack(() => (ask && what.kind === "place" ? askBeforeDelete(what.place) : null)));
   const askId = `place-ask-${Math.random().toString(36).slice(2, 8)}`;
 
   /** Closes this one (never another opened since). */
@@ -93,7 +92,7 @@
   async function remove() {
     if (what.kind !== "place") return;
     const p = what.place;
-    const ask = deleteAsk(store.places, p, p.kind === "board" ? store.notesOn(p.id).length : 0);
+    const ask = askBeforeDelete(p);
     if (!ask) {
       close();
       await store.deletePlace(p);

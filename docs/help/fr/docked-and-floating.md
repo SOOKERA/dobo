@@ -12,7 +12,7 @@ Dobo se range au bord de l’écran et glisse d’une touche, ou reste sorti en 
 
 ### L’ouvrir à la souris
 
-**Ouvrir aussi quand la souris touche le bord droit** (ou gauche) : poussez le pointeur contre le bord un instant, ailleurs que dans ses coins du haut et du bas, laissés aux boutons de vos fenêtres, aux notifications et à la barre des tâches. Avec **D’abord un coup d’œil aux titres**, les titres de vos notes sortent comme des fiches : cliquez sur l’une d’elles pour ouvrir le panneau sur cette note, ou restez au bord pour tout ouvrir. **Attendre avant d’ouvrir** règle combien de temps : **Un instant** (par défaut), **½ seconde** ou **1 seconde**, pour qu’une souris qui passe ne l’ouvre pas. Il ne s’ouvre jamais pendant que vous faites glisser une fenêtre contre ce bord pour que Windows l’y ancre, ni par-dessus ce qui tourne en plein écran sur cet écran (un jeu, une vidéo, une présentation, un navigateur en F11). Un fichier ou une image glissés jusqu’au bord ouvrent toujours Dobo, pour que vous puissiez les déposer sur une note.
+**Ouvrir aussi quand la souris touche le bord droit** (ou gauche) : poussez le pointeur contre le bord un instant, ailleurs que dans ses coins du haut et du bas, laissés aux boutons de vos fenêtres, aux notifications et à la barre des tâches. Avec **D’abord un coup d’œil aux titres**, les titres de vos notes sortent comme des fiches : cliquez sur l’une d’elles pour ouvrir le panneau sur cette note, ou restez au bord pour tout ouvrir. **Attendre avant d’ouvrir** règle combien de temps : **Un instant** (par défaut), **½ seconde** ou **1 seconde**, pour qu’une souris qui passe ne l’ouvre pas. Il ne s’ouvre jamais tant qu’une action est en cours dans une autre appli : un bouton de la souris maintenu (pour faire glisser, régler une valeur en glissant, sélectionner, redimensionner), un menu ouvert, ou une fenêtre que vous faites glisser contre ce bord pour que Windows l’y ancre. Relâchez, écartez-vous du bord, puis revenez. Il ne s’ouvre pas non plus par-dessus ce qui tourne en plein écran sur cet écran (un jeu, une vidéo, une présentation, un navigateur en F11). Un fichier ou une image glissés jusqu’au bord ouvrent toujours Dobo, pour que vous puissiez les déposer sur une note.
 
 ## Une fenêtre flottante
 
@@ -28,3 +28,7 @@ Dobo se range au bord de l’écran et glisse d’une touche, ou reste sorti en 
 ## Une fenêtre étroite
 
 Dans une fenêtre étroite, l’en-tête passe sur deux lignes, puis range les boutons qui ne tiennent pas (**Bilan du jour**, **Paramètres**, **Toujours au premier plan**…) dans son menu **⋯**.
+
+## Le mur, en mode ancré
+
+Le [mur](the-wall.md) d’un tableau marche aussi en mode ancré. La première fois que vous y ouvrez le mur d’un tableau, il garde l’allure des colonnes, puis recule doucement jusqu’à environ 70 %, pour en montrer davantage. Dans une fenêtre étroite, la barre d’outils du mur est plus courte : **Sélectionner** | **Nouvelle note**, **Texte**, **Fil**, **Crayon**, **Ajouter des images…** | le pourcentage du zoom, qui ouvre un petit menu : **Revenir à 100 %** et **Tout afficher**. **Z** fait toujours une zone, et **Espace + glisser** déplace la vue. Sur un mur, **Échap** ramène d’abord aux colonnes ; c’est seulement là qu’il masque le panneau ancré.

@@ -3,14 +3,17 @@
 <script lang="ts">
   // Move to…, a small picker: a note's "Move to board…" (each main board, then the boards with
   // their folders as headings; in All, both spaces; another space's board takes the note there),
-  // or a board's or folder's "Move to…" (the top level, then the folders it can go into). A field
+  // or a board's or folder's "Move to…" (the top level, then the folders it can go into), or a
+  // note's "Put on a wall…" (the walls of its space, never its own board's: the Wall W1c). A field
   // narrows it to what matches, each with its path. Where it is now is marked. ↑ / ↓ move, Enter
   // picks, Esc or a click away closes it (placeEdit.ts `boardChoices`, `folderChoices`).
   import { tick } from "svelte";
   import Icon from "../Icon.svelte";
   import { store } from "../../lib/store.svelte";
   import { placeUi, type PickFor } from "../../lib/placeUi.svelte";
-  import { boardChoices, firstPick, folderChoices, nextPick, type PickRow } from "../../lib/placeEdit";
+  import { boardChoices, firstPick, folderChoices, nextPick, wallChoices, type PickRow } from "../../lib/placeEdit";
+  import { putOnWall } from "../../lib/wallTrip.svelte";
+  import { wall } from "../../lib/wall.svelte";
   import { atPointer, type Point } from "../../lib/rightclick.svelte";
   import { pushLayer } from "../../lib/layers";
   import { composing } from "../../lib/compose";
@@ -27,11 +30,23 @@
   let listEl = $state<HTMLElement>();
 
   let note = $derived("note" in what ? store.notes.find((n) => n.id === what.note) : undefined);
+  /** A note to put on a wall ("Put on a wall…"). */
+  let onWall = $derived("wall" in what ? store.notes.find((n) => n.id === what.wall) : undefined);
   let place = $derived("place" in what ? store.places.find((p) => p.id === what.place) : undefined);
   let spaces = $derived<Space[]>(note ? (store.view === "all" ? ["work", "personal"] : [note.space]) : []);
   let rows = $derived<PickRow[]>(
-    note ? boardChoices(store.places, spaces, store.shown, { space: note.space, board: store.noteBoard(note) }, filter) : place ? folderChoices(store.places, store.shown, place.id, filter) : [],
+    note
+      ? boardChoices(store.places, spaces, store.shown, { space: note.space, board: store.noteBoard(note) }, filter)
+      : place
+        ? folderChoices(store.places, store.shown, place.id, filter)
+        : onWall
+          ? wallChoices(store.places, store.shown, { space: onWall.space, board: store.noteBoard(onWall) }, wallsOf(onWall.id), filter)
+          : [],
   );
+  /** The walls a note is on (their keys). */
+  function wallsOf(id: number): Set<string> {
+    return new Set(wall.items.filter((r) => r.kind === "note" && r.note_id === id).map((r) => r.board));
+  }
   let active = $state(-1);
   // A new list (the words changed): the first it can go to.
   $effect.pre(() => {
@@ -39,7 +54,7 @@
   });
   // (Gone meanwhile, an undo say: nothing to move.)
   $effect(() => {
-    if (!note && !place) close();
+    if (!note && !place && !onWall) close();
   });
 
   /** Closes this one (never another opened since). */
@@ -56,6 +71,8 @@
     } else if (place) {
       // (Where it went shows, lit there a moment, and is said, with Undo.)
       await placeUi.movePlace(place, r.id);
+    } else if (onWall) {
+      await putOnWall(r.key, onWall.id);
     }
   }
 
@@ -87,7 +104,10 @@
       e.preventDefault();
     }
   }
-  const title = $derived(note ? t("Move to a board") : t("Move to a folder"));
+  const title = $derived(note ? t("Move to a board") : onWall ? t("Put on a wall") : t("Move to a folder"));
+  const finding = $derived(note || onWall ? t("Find a board") : t("Find a folder"));
+  /** A row marked where it is: the note's board, the folder it is in, or a wall it is on. */
+  const hereWords = $derived(onWall ? t("On this wall already") : t("Where it is now"));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -101,8 +121,8 @@
       type="text"
       spellcheck="false"
       autocomplete="off"
-      placeholder={note ? t("Find a board") : t("Find a folder")}
-      aria-label={note ? t("Find a board") : t("Find a folder")}
+      placeholder={finding}
+      aria-label={finding}
       role="combobox"
       aria-expanded="true"
       aria-controls="place-picks"
@@ -125,7 +145,7 @@
           tabindex="-1"
           aria-selected={i === active}
           aria-disabled={!r.pick || undefined}
-          aria-label={[r.name, r.path, r.why, r.current ? t("Where it is now") : ""].filter(Boolean).join(", ")}
+          aria-label={[r.name, r.path, r.why, r.current ? hereWords : ""].filter(Boolean).join(", ")}
           style:--d={r.depth}
           onpointermove={() => r.pick && (active = i)}
           onclick={() => pick(r)}
@@ -135,7 +155,7 @@
             <span class="name">{r.name}</span>
             {#if r.why}<span class="path">{r.why}</span>{:else if filter && r.path}<span class="path">{r.path}</span>{/if}
           </span>
-          {#if r.current}<span class="here" aria-label={t("Where it is now")} data-tip={t("Where it is now")}><Icon name="check" size={14} stroke={2.2} /></span>{/if}
+          {#if r.current}<span class="here" aria-label={hereWords} data-tip={hereWords}><Icon name="check" size={14} stroke={2.2} /></span>{/if}
         </div>
       {:else}
         <div class="head" style:--d={r.depth} role="presentation">

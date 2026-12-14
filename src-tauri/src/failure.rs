@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn a_note_stays_small_and_on_one_line() {
-        let dir = std::env::temp_dir().join(format!("dobo-failure-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-failure-{}", crate::db::test_tag()));
         let p = write_note(&dir, "crash.log", "first\nsecond").unwrap();
         let text = std::fs::read_to_string(&p).unwrap();
         assert_eq!(text.lines().count(), 1);

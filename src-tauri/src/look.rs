@@ -414,7 +414,7 @@ pub async fn import_look(app: AppHandle, path: Option<String>) -> Result<Option<
 
 // ---- Your picture ----
 
-const PICTURE_EXT: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
+pub const PICTURE_EXT: [&str; 6] = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
 /// Picks a picture for the board and keeps a copy next to the notes (the original stays where
 /// it is). Pictures no style uses any more are cleared away.
@@ -611,7 +611,7 @@ mod tests {
     use super::*;
 
     fn conn() -> Connection {
-        let dir = std::env::temp_dir().join(format!("dobo-look-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-look-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         db::open(&dir.join("t.sqlite")).unwrap()
     }
@@ -674,7 +674,7 @@ mod tests {
 
     #[test]
     fn saved_styles_and_themes_survive_a_restart() {
-        let dir = std::env::temp_dir().join(format!("dobo-restart-{}", db::now_ms()));
+        let dir = std::env::temp_dir().join(format!("dobo-restart-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("t.sqlite");
         let style = serde_json::json!([{ "id": "s1", "name": "My cork", "look": { "bg": "cork", "colour": "Honey", "held": "auto" }, "at": 1 }]);
@@ -733,7 +733,7 @@ mod tests {
 
     #[test]
     fn the_look_of_a_board_that_is_gone_goes_at_start_only() {
-        let dir = std::env::temp_dir().join(format!("dobo-board-looks-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-board-looks-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("t.sqlite");
         let pic = |p: &str| serde_json::json!({ "light": { "bg": "picture", "picture": p } });
@@ -818,7 +818,7 @@ mod tests {
 
     #[test]
     fn your_last_picture_elsewhere_finds_its_copy_or_is_forgotten_unlooked_at() {
-        let dir = std::env::temp_dir().join(format!("dobo-lastpic-away-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-lastpic-away-{}", crate::db::test_tag()));
         let backgrounds = dir.join("backgrounds");
         std::fs::create_dir_all(&backgrounds).unwrap();
         std::fs::write(backgrounds.join("9.jpg"), b"jpg").unwrap();
@@ -849,7 +849,7 @@ mod tests {
 
     #[test]
     fn your_last_picture_is_forgotten_only_when_its_file_is_gone() {
-        let dir = std::env::temp_dir().join(format!("dobo-lastpic-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-lastpic-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let c = db::open(&dir.join("t.sqlite")).unwrap();
         let file = dir.join("1.jpg");
@@ -893,7 +893,7 @@ mod tests {
     /// clean-up never deletes it once the drive is back.
     #[test]
     fn your_last_picture_is_kept_while_its_folder_cant_be_reached() {
-        let dir = std::env::temp_dir().join(format!("dobo-lastpic-reach-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-lastpic-reach-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let c = db::open(&dir.join("t.sqlite")).unwrap();
         let check = |backgrounds: &std::path::Path| {
@@ -999,7 +999,7 @@ mod tests {
 
     #[test]
     fn only_ztheme_files_are_read() {
-        let dir = std::env::temp_dir().join(format!("dobo-z-{}", db::now_ms()));
+        let dir = std::env::temp_dir().join(format!("dobo-z-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let good = dir.join("Lea's look.ztheme");
         std::fs::write(&good, GOOD).unwrap();

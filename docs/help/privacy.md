@@ -25,7 +25,7 @@ That's all. Nothing else goes online: not your notes, not your searches, not you
 
 - **Windows Sticky Notes, when you ask.** On the first start, Dobo looks at whether Windows Sticky Notes has notes, to offer to bring them in: it reads Sticky Notes' own database on this PC, from a copy, and only counts them. They come in only when you click **Import**, on the welcome or later in **Settings › Start › Bring in the notes from Windows Sticky Notes**; notes already on the board aren't added twice. Nothing leaves your PC, and your Sticky Notes are never changed.
 - **The window in front, when the quick dump bar opens.** Each time you open the bar (**Ctrl+Shift+D**, or **+ Dump** in the tray menu), Dobo reads the title of the window in front. When that window is a web browser, it also reads the page's address from the address bar, through Windows UI Automation (Windows' accessibility feature). This stays on your PC: it's only used to offer the link in the bar. Only a link you keep is fetched, for its title and picture (see above). **Leave it out** drops it.
-- **Files you drop or paste** onto the board.
+- **Files you drop or paste** onto the board, or pictures onto a [wall](the-wall.md). A wall's pictures come only from your PC: a file you drop or pick, or a picture you copied and paste. Dobo never downloads a picture from a web address, not even one dragged from a browser: Dobo takes it only when the browser hands over the file itself, and otherwise asks you to copy it there and paste it.
 
 ## Files on another computer
 

@@ -10,7 +10,8 @@ import { tree } from "./tree.svelte";
 import { foldersAbove, placeKey } from "./placeNav";
 import { createProblem, problemText, renameProblem, type PlaceProblem } from "./places";
 import { t } from "./i18n.svelte";
-import { newPlaceParent } from "./placeEdit";
+import { deleteAsk, newPlaceParent } from "./placeEdit";
+import { wall } from "./wall.svelte";
 import type { Point } from "./contextmenu";
 import type { Place, PlaceKind, Space } from "./types";
 
@@ -31,7 +32,9 @@ export interface Draft {
  * path over the board (its Rename names it in the tree; no F2 there). */
 export type MenuFor = { kind: "place"; place: Place; at: NameAt; path?: boolean } | { kind: "main"; space: Space } | { kind: "empty"; space: Space; parent: number | null; at: NameAt };
 
-export type PickFor = { note: number } | { place: number };
+/** What the picker is for: a note's "Move to board…", a board's or folder's "Move to…", or a
+ * note's "Put on a wall…" (the walls of its space). */
+export type PickFor = { note: number } | { place: number } | { wall: number };
 
 /** A note carried over the tree or the path: what it's over, and whether it shows as a small
  * paper (outside the board, where its card would be cut off). */
@@ -226,6 +229,12 @@ class PlaceUi {
 }
 
 export const placeUi = new PlaceUi();
+
+/** What Delete asks before a board or folder goes (placeEdit.ts `deleteAsk`): a board's notes,
+ * and what its wall holds besides them, which goes with it. */
+export function askBeforeDelete(p: Place): string | null {
+  return p.kind === "board" ? deleteAsk(store.places, p, store.notesOn(p.id).length, wall.looseOn(placeKey(p.id))) : deleteAsk(store.places, p, 0);
+}
 
 /** Whether a new one's name field can still show where it was opened: its folder is there (a
  * folder of its space, shown), in the tree of the view showing or in that folder's open view. */

@@ -308,8 +308,8 @@ export const settings = {
   "changes its words (right-click: its menu)": "change ses mots (clic droit : son menu)",
   "Click a day’s number in the Month": "Cliquer sur le numéro d’un jour dans le Mois",
   "opens that day in the Agenda": "ouvre ce jour dans l’Agenda",
-  "Nine short steps, under a minute: dump, sort, give a time, see it on the calendar, pick a style.":
-    "Neuf petits écrans, moins d’une minute : déposer, trier, donner une heure, la retrouver dans le calendrier, choisir un style.",
+  "Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.":
+    "Dix petits écrans, moins d’une minute : déposer, trier, donner une heure, la retrouver dans le calendrier ou sur un mur, choisir un style.",
   "Click the word Next": "Cliquer sur le mot Ensuite",
   "opens the Calendar": "ouvre le calendrier",
   "Drag a line onto a day of the Calendar": "Glisser une ligne sur un jour du calendrier",

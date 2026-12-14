@@ -15,7 +15,7 @@ Inside every folder, its boards come first, then its folders. Each space has its
 The **Boards** button, left of **All · Work · Personal**, or **Boards ›** at the start of the Inbox strip (or **Ctrl+Shift+B**), opens the tree at the board's left. Both do the same, and **Boards ›** stays highlighted while the tree is open. It slides in and pushes the board aside; in a narrow window it opens over the board instead, and closes once you've picked something or made a new board. Dobo remembers whether it was open.
 
 - At the very top, **Calendar** opens the Calendar (your tasks with a time, day by day; see [Calendar](calendar.md)). It stays highlighted while the Calendar is open, and picking a board closes the Calendar and opens that board. While the Calendar is open, **Ctrl+Shift+B** opens the tree with the keyboard on it.
-- Each space's main board is next, then its boards, then its folders. A faint line follows each level, and each board shows how many notes it holds.
+- Each space's main board is next, then its boards, then its folders. A faint line follows each level, and each board shows how many notes it holds. A board that opens on its Wall has a small wall mark, in a chip before its count ("Opens on its wall"); with **Settings › The Wall › Opens on** set to **Always Columns**, there are none (see [The Wall](the-wall.md)).
 - Click a board to open it, or a folder to see what's inside. A folder's arrow folds or unfolds it.
 - In **All**, the tree shows Work's boards, then Personal's. The top of **All** shows both main boards together, as before.
 - To close it: the **‹** at its top (**Hide the boards**), either **Boards** button again, or **Ctrl+Shift+B**.
@@ -33,7 +33,7 @@ Each space remembers the board it had open while Dobo runs, also when you hide t
 - **New board** and **New folder**: at the foot of the tree, in a folder's menu (**New board here**, **New folder here**), in the main board's menu, or on the dashed card at the end of a folder's cards. Type the name and press **Enter** (**Esc** leaves it). Two boards or folders in the same place can't share a name, and none at the top of a space takes its main board's name.
 - **Rename**: double-click it, select it in the tree and press **F2**, or choose **Rename** in its menu.
 - **Its menu**: right-click it (or select it in the tree and press **Shift+F10**). A board's: **Open**, **Customise this board…**, **Rename**, **Move to…**, **Delete…**. A folder's: **New board here**, **New folder here**, **Rename**, **Move to…**, **Delete…** (and **Open** on its card in a folder). The parts of the path over the notes have the same menu (except **All**, in All; the board you're in has no **Open**).
-- **Delete…** (or **Delete** with it selected in the tree) asks first when something is in it, and nothing is ever lost: a deleted board's notes go to the main board, archived ones too, and a deleted folder's boards and folders move up one level. **Undo** (**Ctrl+Z**) puts everything back as it was.
+- **Delete…** (or **Delete** with it selected in the tree) asks first when something is in it, and nothing is ever lost: a deleted board's notes go to the main board, archived ones too, and a deleted folder's boards and folders move up one level. A board's [Wall](the-wall.md) goes with it: its pictures, words, zones and threads, which the question counts ("Delete the board “Website” and its wall: 7 pictures, 2 words?"); its notes find free places on the main board's Wall. **Undo** (**Ctrl+Z**) puts everything back as it was, its Wall too.
 
 ## A look for each board
 
@@ -67,6 +67,7 @@ A **#note** on its own looks on the open board first, then in the rest of the sp
 
 ## Elsewhere in Dobo
 
+- **[The Wall](the-wall.md)**: every board has one, the main boards too. A note can also visit the Wall of another board of its space: **Put on a wall…** in its menu.
 - **[Search](search.md)** finds boards and folders by name too, and shows where each note is.
 - **Tidy** groups the notes by board, the open board's first (see [Inbox and quick dump](inbox-and-dump.md)).
 - **The [Archive](archive.md)** shows the board each note came from, and **Restore** puts it back there.

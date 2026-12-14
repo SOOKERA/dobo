@@ -78,7 +78,7 @@ describe("Settings lays out only the sections that show (S12)", () => {
 
   it("every section gives its own height, and each has a guess of its own", () => {
     const keys = [...src("Settings").matchAll(/<section data-key="([^"]+)"([^>]*)>/g)];
-    expect(keys.length).toBe(15);
+    expect(keys.length).toBe(16);
     for (const [, key, rest] of keys) {
       expect(rest, key).toContain(`style:--room={roomOf("${key}")}`);
       expect(guessRoom(key, 420), key).not.toBe(guessRoom("Not a section", 420));
@@ -115,20 +115,20 @@ describe("a section's height while it isn't drawn (lib/settingsRoom.ts)", () => 
   beforeEach(() => forgetRooms());
 
   it("guesses from its usual heights, in proportion between widths, within the table's ends", () => {
-    expect(guessRoom("Keyboard", 420)).toBe(2764);
-    expect(guessRoom("Keyboard", 1000)).toBe(1687);
+    expect(guessRoom("Keyboard", 420)).toBe(3737);
+    expect(guessRoom("Keyboard", 1000)).toBe(2223);
     // (A floating window as narrow as it goes, 380, and narrower: the narrowest column.)
-    expect(guessRoom("Keyboard", 380)).toBe(2796);
-    expect(guessRoom("Keyboard", 300)).toBe(2796);
-    expect(guessRoom("Keyboard", 1440)).toBe(1687);
+    expect(guessRoom("Keyboard", 380)).toBe(3840);
+    expect(guessRoom("Keyboard", 300)).toBe(3840);
+    expect(guessRoom("Keyboard", 1440)).toBe(2223);
     const mid = guessRoom("Keyboard", 490);
-    expect(mid).toBeLessThan(2764);
-    expect(mid).toBeGreaterThan(1760);
+    expect(mid).toBeLessThan(3737);
+    expect(mid).toBeGreaterThan(2384);
     expect(guessRoom("Work hours", 700)).toBe(107);
   });
 
   it("French has its own heights, a little taller (covers M1: a guess too short left End short)", () => {
-    expect(guessRoom("Keyboard", 420, "fr")).toBe(2828);
+    expect(guessRoom("Keyboard", 420, "fr")).toBe(3835);
     expect(guessRoom("About", 380, "fr")).toBeGreaterThan(guessRoom("About", 380, "en"));
     for (const w of [380, 420, 560, 760, 1000]) {
       for (const k of ["Appearance", "Updates", "Window", "Keyboard", "Help", "About"]) expect(guessRoom(k, w, "fr"), `${k} ${w}`).toBeGreaterThanOrEqual(guessRoom(k, w, "en"));
@@ -136,18 +136,18 @@ describe("a section's height while it isn't drawn (lib/settingsRoom.ts)", () => 
   });
 
   it("keeps the height last seen at this width and in this language, else the guess", () => {
-    expect(room("Help", 420, "en")).toBe(1649);
+    expect(room("Help", 420, "en")).toBe(1887);
     sawRoom("Help", 420, "en", 1700.4);
     expect(room("Help", 420, "en")).toBe(1700);
     // (Another width, another language: their own.)
     expect(room("Help", 421, "en")).toBe(guessRoom("Help", 421));
-    expect(room("Help", 420, "fr")).toBe(1664);
+    expect(room("Help", 420, "fr")).toBe(1902);
   });
 
   it("a section set aside (no height) isn't a height", () => {
     sawRoom("Help", 420, "en", 0);
     sawRoom("Help", 420, "en", Number.NaN);
-    expect(room("Help", 420, "en")).toBe(1649);
+    expect(room("Help", 420, "en")).toBe(1887);
   });
 });
 

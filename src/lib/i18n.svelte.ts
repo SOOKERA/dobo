@@ -142,6 +142,7 @@ const FR_KEYS: Record<string, string> = {
   Comma: ",",
   "Mouse back": "Bouton Précédent",
   Wheel: "Molette",
+  Drag: "Glisser",
   "Mouse forward": "Bouton Suivant",
 };
 

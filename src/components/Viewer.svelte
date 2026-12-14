@@ -2,14 +2,22 @@
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
   // The picture viewer, over the whole panel (Pictures board): arrows, thumbnails, copy, open
-  // with the system viewer, remove. Left/Right browse, Esc closes.
+  // with the system viewer, remove. Left/Right browse, Esc closes. Opened from a wall (W2b): that
+  // wall's pictures in reading order, its strip from their smallest copies, and remove takes a
+  // picture off the wall (viewer.svelte.ts).
   import Icon from "./Icon.svelte";
   import ViewHeader from "./ViewHeader.svelte";
   import { fadeQuick, reduced, veil } from "../lib/motion";
   import { NOT_OURS } from "../lib/ownFiles";
   import { store } from "../lib/store.svelte";
   import { thumbs } from "../lib/thumbs.svelte";
-  import { viewer } from "../lib/viewer.svelte";
+  import { followWall, viewer, wallPictures } from "../lib/viewer.svelte";
+  import { wall } from "../lib/wall.svelte";
+  import { ladder } from "../lib/thumbs.svelte";
+  import { tileName } from "../lib/wallPics";
+  import { askSmall } from "../lib/wallPicShow";
+  import { mainBoardName } from "../lib/places";
+  import { untrack } from "svelte";
   import { pushLayer } from "../lib/layers";
   import { isTopModal, modal, takeFocus } from "../lib/modal";
   import { quietOut } from "../lib/shield";
@@ -17,9 +25,60 @@
   import { noteTitle } from "../lib/names";
   import { toastAbove } from "../lib/toastroom.svelte";
 
-  let pic = $derived(viewer.pictures[viewer.index]);
-  let note = $derived(pic ? store.notes.find((n) => n.id === pic.note_id) : undefined);
-  let name = $derived(pic ? (pic.path.startsWith("data:") ? t("Picture") : pic.path.split(/[\\/]/).pop()) : "");
+  /** A wall's pictures still on it (null: a note's or a line's). */
+  let onWall = $derived(viewer.wall ? wallPictures(viewer.wall.ids, wall.byId) : null);
+  let list = $derived(onWall ? onWall.pics : viewer.pictures);
+  let pic = $derived(list[viewer.index]);
+  let note = $derived(pic && !onWall ? store.notes.find((n) => n.id === pic.note_id) : undefined);
+  /** The wall's board, as its path bar names it. */
+  let boardName = $derived.by(() => {
+    const key = viewer.wall?.board;
+    if (!key) return "";
+    const main = /^main:(work|personal)$/.exec(key);
+    if (main) return mainBoardName(main[1] as "work" | "personal");
+    return store.places.find((p) => String(p.id) === key)?.name ?? t("Wall");
+  });
+  // (A wall's list changed (a picture removed, put in a note, brought back by Undo): the same
+  // picture stays shown where it still is; none left, the viewer closes.)
+  let shownId: string | null = null;
+  /** The picture removed last here (its Undo brings it back shown). */
+  let removedHere: string | null = null;
+  $effect(() => {
+    const w = onWall;
+    if (!w) return;
+    untrack(() => {
+      const i = followWall(w.ids, shownId, viewer.index, removedHere);
+      if (removedHere && w.ids[i] === removedHere) removedHere = null;
+      if (i < 0) close();
+      else viewer.index = i;
+    });
+  });
+  $effect(() => {
+    if (onWall) shownId = onWall.ids[viewer.index] ?? null;
+  });
+  /** A wall picture's place in the strip: its smallest copy (made if it isn't yet, those nearest
+   * the one shown first); the picture itself only when it is that small and still; else a quiet
+   * stand-in (wallPics `smallCopy`, W2b fix round, audit M4: never an original decoded in a
+   * thumb). By file: its address, or "none". */
+  let rungs = $state<Record<string, string>>({});
+  $effect(() => {
+    const w = onWall;
+    if (!w || !viewer.open) return;
+    const kit = { api: store.backend, src: (f: string) => store.src(f), ladder };
+    const stops = w.pics.map((p, k) => {
+      const row = wall.byId.get(w.ids[k]);
+      if (!row) return () => {};
+      return askSmall(kit, { ...row, path: p.path }, () => Math.abs(k - viewer.index), (url) => (rungs[p.path] = url));
+    });
+    return () => stops.forEach((s) => s());
+  });
+  /** A wall picture's name: its file's own, as it came in (never Dobo's copy's). */
+  let wallName = $derived.by(() => {
+    const row = onWall ? wall.byId.get(onWall.ids[viewer.index]) : undefined;
+    const n = row ? tileName(row) : null;
+    return n && "file" in n ? n.file : n ? t("Pasted picture") : t("Picture");
+  });
+  let name = $derived(pic ? (onWall ? wallName : pic.path.startsWith("data:") ? t("Picture") : pic.path.split(/[\\/:]/).pop()) : "");
   let msg = $state<Words>("");
   // A picture outside Dobo's own folders (a backup from elsewhere naming a network share): never
   // asked for (ownFiles.ts), so it can't be copied, nor opened in Photos (Windows would reach
@@ -35,7 +94,7 @@
   let stripEl = $state<HTMLElement>();
 
   function go(d: number) {
-    const n = viewer.pictures.length;
+    const n = list.length;
     viewer.index = (viewer.index + d + n) % n;
     confirm = false;
   }
@@ -94,6 +153,17 @@
 
   async function remove() {
     const p = pic;
+    // (A wall's: taken off the wall, ONE step; the list follows the wall.)
+    if (onWall) {
+      const id = onWall.ids[viewer.index];
+      confirm = false;
+      // (Refused: said by the writes' guard; nothing more here.)
+      const ok = id ? await wall.remove([id]).catch(() => false) : false;
+      if (!ok) return;
+      removedHere = id;
+      store.showToast(() => t("Removed from the wall"), { label: () => t("Undo"), run: () => void store.undo() });
+      return;
+    }
     viewer.pictures = viewer.pictures.filter((x) => x.id !== p.id);
     await store.deletePicture(p);
     confirm = false;
@@ -105,7 +175,7 @@
 {#if pic}
   <div class="viewer" role="dialog" aria-label={t("Picture viewer")} tabindex="-1" bind:this={viewerEl} transition:veil|global={{ duration: 240 }} use:quietOut use:modal={{ initial: "self" }}>
     <div class="bar" data-drag-area={store.win.mode === "floating" || undefined}>
-      <ViewHeader crumbs={[{ label: note ? noteTitle(note) : t("Note"), go: close }, { label: name ?? t("Picture") }]} sub={t("{a} of {b}", { a: viewer.index + 1, b: viewer.pictures.length }) + (msg ? ` · ${words(msg)}` : "")} big={17} keepFirst onBack={close} onClose={close}>
+      <ViewHeader crumbs={[{ label: onWall ? boardName : note ? noteTitle(note) : t("Note"), go: close }, { label: name ?? t("Picture") }]} sub={t("{a} of {b}", { a: viewer.index + 1, b: list.length }) + (msg ? ` · ${words(msg)}` : "")} big={17} keepFirst onBack={close} onClose={close}>
         <button class="tool" aria-label={t("Copy picture")} aria-disabled={off || undefined} data-tip={off ? offTip : t("Copy picture")} onclick={copy}><Icon name="copy" /></button>
         {#if !pic.path.startsWith("data:")}
           <button class="tool" aria-label={t("Open with the system viewer")} aria-disabled={off || undefined} data-tip={off ? offTip : t("Open in Photos")} onclick={() => !off && store.backend.openPath(pic.path)}><Icon name="external" /></button>
@@ -113,7 +183,7 @@
         {#if confirm}
           <button class="tool danger" use:takeFocus in:fadeQuick={{ duration: 180 }} onclick={remove}>{t("Remove")}</button>
         {:else}
-          <button class="tool" in:fadeQuick={{ duration: 180 }} aria-label={t("Remove from the note")} data-tip={t("Remove from the note")} onclick={() => (confirm = true)}><Icon name="trash" /></button>
+          <button class="tool" in:fadeQuick={{ duration: 180 }} aria-label={onWall ? t("Remove from the wall") : t("Remove from the note")} data-tip={onWall ? t("Remove from the wall") : t("Remove from the note")} onclick={() => (confirm = true)}><Icon name="trash" /></button>
         {/if}
       </ViewHeader>
     </div>
@@ -126,19 +196,19 @@
           <img src={store.src(p.path)} alt="" draggable="false" onerror={() => thumbs.failed(p, p.path)} />
         {/if}
       {/key}
-      {#if viewer.pictures.length > 1}
+      {#if list.length > 1}
         <button class="nav prev" aria-label={t("Previous picture")} data-tip={t("Previous picture")} data-tip-keys="Left" onclick={() => go(-1)}><Icon name="chev-left" stroke={2.2} /></button>
         <button class="nav next" aria-label={t("Next picture")} data-tip={t("Next picture")} data-tip-keys="Right" onclick={() => go(1)}><Icon name="chev-right" stroke={2.2} /></button>
       {/if}
     </div>
     <div class="strip" bind:this={stripEl} use:toastAbove>
-      {#each viewer.pictures as p, k (p.id)}
-        {@const src = store.thumbSrc(p)}
+      {#each list as p, k (p.id)}
+        {@const src = onWall ? (rungs[p.path] === "none" ? "" : (rungs[p.path] ?? "")) : store.thumbSrc(p)}
         <button class="thumb" class:on={k === viewer.index} aria-label={t("Picture {n}", { n: k + 1 })} onclick={() => (viewer.index = k)}>
-          {#if src === NOT_OURS}
+          {#if src === NOT_OURS || !src}
             <span class="pic-ph"><Icon name="image" size={16} stroke={1.7} /></span>
           {:else}
-            <img {src} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => thumbs.failed(p)} />
+            <img {src} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (onWall ? (rungs[p.path] = "none") : thumbs.failed(p))} />
           {/if}
         </button>
       {/each}
@@ -208,6 +278,9 @@
     flex: 1;
     min-height: 0;
     display: grid;
+    /* (One track the stage's own size: a picture taller than the stage (a wall's original, a
+       photo) is kept inside it by its max-height, never sized by it and run past the strip.) */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     padding: 0 64px;
   }

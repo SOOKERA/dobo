@@ -15,7 +15,7 @@ Dans chaque dossier, ses tableaux viennent d’abord, puis ses dossiers. Chaque 
 Le bouton **Tableaux**, à gauche de **Tout · Travail · Perso**, ou **Tableaux ›** au début du bandeau « À trier » (ou **Ctrl+Maj+B**), ouvre l’arbre à gauche du tableau. Les deux font la même chose, et **Tableaux ›** reste mis en avant tant que l’arbre est ouvert. Il glisse et pousse le tableau de côté ; dans une fenêtre étroite, il s’ouvre par-dessus et se referme dès que vous avez choisi ou créé un tableau. Dobo se souvient s’il était ouvert.
 
 - Tout en haut, **Calendrier** ouvre le calendrier (vos tâches à heure fixe, jour par jour ; voir [Calendrier](calendar.md)). Il reste mis en avant tant que le calendrier est ouvert, et choisir un tableau referme le calendrier et ouvre ce tableau. Quand le calendrier est ouvert, **Ctrl+Maj+B** ouvre l’arbre avec le clavier sur **Calendrier**.
-- Vient ensuite le tableau principal de chaque espace, puis ses tableaux, puis ses dossiers. Un trait discret suit chaque niveau, et chaque tableau indique combien de notes il contient.
+- Vient ensuite le tableau principal de chaque espace, puis ses tableaux, puis ses dossiers. Un trait discret suit chaque niveau, et chaque tableau indique combien de notes il contient. Un tableau qui s’ouvre sur son mur porte une petite marque de mur, dans une pastille devant ce nombre (« S’ouvre sur son mur ») ; quand **Paramètres › Le mur › S’ouvre sur** est réglé sur **Toujours les colonnes**, il n’y en a aucune (voir [Le mur](the-wall.md)).
 - Cliquez sur un tableau pour l’ouvrir, ou sur un dossier pour voir ce qu’il contient. La flèche d’un dossier le replie ou le déplie.
 - Dans **Tout**, l’arbre montre les tableaux de Travail, puis ceux de Perso. Le haut de **Tout** réunit les deux tableaux principaux, comme avant.
 - Pour le fermer : le **‹** en haut de l’arbre (**Masquer les tableaux**), de nouveau l’un des boutons **Tableaux**, ou **Ctrl+Maj+B**.
@@ -33,7 +33,7 @@ Chaque espace garde en mémoire le tableau ouvert tant que Dobo tourne, même qu
 - **Nouveau tableau** et **Nouveau dossier** : au pied de l’arbre, dans le menu d’un dossier (**Nouveau tableau ici**, **Nouveau dossier ici**), dans le menu du tableau principal, ou sur la carte en pointillés au bout des cartes d’un dossier. Tapez le nom et appuyez sur **Entrée** (**Échap** pour renoncer). Deux tableaux ou dossiers au même endroit ne peuvent pas porter le même nom, et aucun, en haut d’un espace, ne prend le nom de son tableau principal.
 - **Renommer** : double-cliquez dessus, sélectionnez-le dans l’arbre et appuyez sur **F2**, ou choisissez **Renommer** dans son menu.
 - **Son menu** : clic droit dessus (ou, sélectionné dans l’arbre, **Maj+F10**). Celui d’un tableau : **Ouvrir**, **Personnaliser ce tableau…**, **Renommer**, **Déplacer vers…**, **Supprimer…**. Celui d’un dossier : **Nouveau tableau ici**, **Nouveau dossier ici**, **Renommer**, **Déplacer vers…**, **Supprimer…** (et **Ouvrir** sur sa carte, dans un dossier). Les parties du chemin au-dessus des notes ont le même menu (sauf **Tout**, dans Tout ; le tableau où vous êtes n’a pas **Ouvrir**).
-- **Supprimer…** (ou **Suppr**, sélectionné dans l’arbre) demande d’abord quand il contient quelque chose, et rien n’est jamais perdu : les notes d’un tableau supprimé passent sur le tableau principal, les notes archivées aussi, et les tableaux et dossiers d’un dossier supprimé remontent d’un niveau. **Annuler** (**Ctrl+Z**) remet tout comme avant.
+- **Supprimer…** (ou **Suppr**, sélectionné dans l’arbre) demande d’abord quand il contient quelque chose, et rien n’est jamais perdu : les notes d’un tableau supprimé passent sur le tableau principal, les notes archivées aussi, et les tableaux et dossiers d’un dossier supprimé remontent d’un niveau. Le [mur](the-wall.md) d’un tableau part avec lui : ses images, son texte, ses zones et ses fils, que la question compte (« Supprimer le tableau “Site web” et son mur : 7 images, 2 textes ? ») ; ses notes trouvent des places libres sur le mur du tableau principal. **Annuler** (**Ctrl+Z**) remet tout comme avant, son mur aussi.
 
 ## Un style pour chaque tableau
 
@@ -67,6 +67,7 @@ Une **#note** seule cherche d’abord sur le tableau ouvert, puis dans le reste 
 
 ## Ailleurs dans Dobo
 
+- **[Le mur](the-wall.md)** : chaque tableau en a un, les tableaux principaux aussi. Une note peut aussi passer sur le mur d’un autre tableau de son espace : **Mettre sur un mur…** dans son menu.
 - **[Rechercher](search.md)** trouve aussi les tableaux et les dossiers par leur nom, et montre où se trouve chaque note.
 - **Faire le tri** regroupe les notes par tableau, celles du tableau ouvert d’abord (voir [À trier et dépôt rapide](inbox-and-dump.md)).
 - **Les [Archives](archive.md)** indiquent de quel tableau vient chaque note, et **Restaurer** l’y remet.

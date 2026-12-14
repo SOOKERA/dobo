@@ -4,11 +4,13 @@
 //! taskbar, a paper edge on a dark one, as a paper note looks on each), at the size Windows shows
 //! tray icons at (16 px at 100 %, 20 at 125 %, 24 at 150 %, 32 at 200 %: each size is its own
 //! drawing on the pixel grid). It changes live when the taskbar's theme or the display scale
-//! changes.
+//! changes. While a picture or a zone floats on top, its menu has "Floating pictures"
+//! (`float_menu`): the way back from click-through that is always there.
 
 use std::sync::Mutex;
 use tauri::AppHandle;
 use tauri::image::Image;
+use tauri::menu::{MenuItem, Submenu};
 
 /// (size, for a light taskbar, for a dark taskbar)
 const ICONS: [(u32, &[u8], &[u8]); 4] = [
@@ -54,6 +56,35 @@ pub fn refresh(app: &AppHandle) {
     if let Ok(img) = Image::from_bytes(pick(now.1, now.0)) {
         let _ = tray.set_icon(Some(img));
     }
+}
+
+/// The tray menu's ids for the floats' two items (lib.rs answers them).
+pub const FLOATS_OFF: &str = "floats-off";
+pub const FLOATS_CLOSE: &str = "floats-close";
+
+/// The words of "Floating pictures": its name, click-through off (with Ctrl+Alt+T when Dobo holds
+/// those keys; another app has them: the menu alone), close them all.
+pub fn float_words(taken: bool) -> [String; 3] {
+    let keys = crate::i18n::keys(crate::float::RELEASE_KEYS);
+    [
+        tr!("Floating pictures", "Images par-dessus tout"),
+        if taken {
+            tr!("Turn click-through off", "Désactiver les clics traversants")
+        } else {
+            tr!("Turn click-through off  ({})", "Désactiver les clics traversants  ({})", keys)
+        },
+        tr!("Close them all", "Tout fermer"),
+    ]
+}
+
+/// "Floating pictures" while a float is open (None: none is). Click-through off can be chosen
+/// whenever a float lets clicks through, keys or not: a float stuck that way is always undone here.
+pub fn float_menu(app: &AppHandle) -> tauri::Result<Option<Submenu<tauri::Wry>>> {
+    let Some(now) = crate::float::tray_view(app) else { return Ok(None) };
+    let [title, off, close] = float_words(now.taken);
+    let off = MenuItem::with_id(app, FLOATS_OFF, off, now.through, None::<&str>)?;
+    let close = MenuItem::with_id(app, FLOATS_CLOSE, close, true, None::<&str>)?;
+    Submenu::with_items(app, title, true, &[&off, &close]).map(Some)
 }
 
 #[cfg(windows)]
@@ -209,6 +240,15 @@ mod tests {
             assert!(edge(pick(px, true)) < 80, "ink edge at {px} px");
             assert!(edge(pick(px, false)) > 200, "paper edge at {px} px");
         }
+    }
+
+    #[test]
+    fn the_floats_menu_says_its_keys_only_when_dobo_holds_them() {
+        let [title, off, close] = float_words(false);
+        assert!(!title.is_empty() && !close.is_empty());
+        assert!(off.contains("Ctrl+Alt+T"), "{off}");
+        let [_, off, _] = float_words(true);
+        assert!(!off.contains("Ctrl+Alt+T"), "{off}");
     }
 
     #[cfg(windows)]

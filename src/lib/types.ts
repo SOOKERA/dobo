@@ -172,6 +172,148 @@ export interface Everything {
   done_log?: Done[];
   /** Boards and folders (older previews' saved boards have none). */
   places?: Place[];
+  /** The walls' rows and threads, live rows only (wall.rs; older previews' saved boards have
+   * none). */
+  wall_items?: WallItem[];
+  wall_links?: WallLink[];
+  /** false: the walls couldn't be read (the two lists are empty): the rows the page has are kept
+   * and nothing the threads decide is pruned. Absent (older previews): read. */
+  walls_read?: boolean;
+  /** false: the boards and folders couldn't be read (`places` is empty): nothing they decide is
+   * pruned (the Wall's sides and cameras, the Calendar's filters). Absent (older previews): read. */
+  places_read?: boolean;
+}
+
+// ---- The Wall (src-tauri/src/wall.rs; the contract in design notes, kept word for word) ----
+
+/** Where a thing sits on its wall, in world px; x, y = its top-left corner. h = 0: its content decides
+ * (notes, words). */
+export interface WallSpot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+}
+
+/** "ink": a pencil stroke on a picture (W9). Ink rows are kept apart from the other rows in the
+ * wall store (`wall.inks`, by picture), never in its `items`. */
+export type WallKind = "note" | "picture" | "words" | "zone" | "ink";
+
+/** The part of a picture shown, as fractions of the picture itself (0 to 1; upright, Exif applied,
+ * before its flips and its rotation): x, y its top-left corner. */
+export interface WallCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A picture row's `style` (W7's tools; lib/wallStyle.ts reads it safely). Each key absent: as it
+ * came in. Its rotation is the row's own column, never here. */
+export interface PictureStyle {
+  /** Turned left to right, upside down. */
+  flip_x?: boolean;
+  flip_y?: boolean;
+  /** Cropped: the part shown (the file is never changed; absent: all of it). */
+  crop?: WallCrop;
+  /** In greys (CSS `grayscale` on the picture alone). */
+  grey?: boolean;
+  /** How much shows, 0.1 to 1 (see-through). */
+  opacity?: number;
+  /** Pasted (no file name of its own: W2b). */
+  pasted?: boolean;
+}
+
+/** An ink row's `style` (W9): one pencil stroke, its own row, on one picture. Its points are in
+ * the picture's own frame (`WallCrop`'s: fractions of the whole picture, before its crop, flips
+ * and rotation), so it moves, scales, flips and crops with it. */
+export interface InkStyle {
+  /** The picture it is drawn on (that row's id). */
+  on: string;
+  /** x0, y0, x1, y1, … (at most `INK_POINTS_MAX` points: wallStyle.ts). */
+  points: number[];
+  /** One of the notes' colour keys, or "ink". */
+  colour: string;
+  /** Its width, as a part of the picture's whole width as drawn (absent: `INK_SIZE`, wallStyle.ts). */
+  size?: number;
+}
+
+/** A row of `wall_items` as Rust sends it: every column but the four stamps. */
+export interface WallItem extends WallSpot {
+  id: string;
+  /** `placeKey(id)` or `mainKey(space)`. */
+  board: string;
+  kind: WallKind;
+  note_id: number | null;
+  path: string | null;
+  sha256: string | null;
+  px_w: number | null;
+  px_h: number | null;
+  text: string | null;
+  z: number;
+  /** The `style` column, parsed (`{}` when empty or unreadable). */
+  style: Record<string, unknown>;
+  created_at: number;
+  /** Set: tombstoned. Everything never carries these; a write's answer can. */
+  deleted_at: number | null;
+  /** Pictures only: the ladder sizes already made (of 256, 512, 1024, 2048), found when the notes are
+   * read, never stored. */
+  ladder?: number[];
+}
+
+export type WallLinkKind = "then" | "line";
+
+/** A row of `wall_links` as Rust sends it: every column but the two stamps. */
+export interface WallLink {
+  id: string;
+  board: string;
+  from_item: string;
+  to_item: string;
+  kind: WallLinkKind;
+  label: string;
+  remind: boolean;
+  /** The `bend` column, parsed. */
+  bend: Record<string, unknown>;
+  created_at: number;
+  deleted_at: number | null;
+}
+
+/** One change to a wall row. A group that is absent is not touched and not stamped. */
+export interface WallPatch {
+  /** Absent: create (then `board`, `kind` and `spot` are required, and `note_id` for a note; a
+   * copy needs no `kind`). */
+  id?: string;
+  board?: string;
+  /** Never "picture": pictures come in by the picture commands, or as a copy (`copy_of`). "ink": a
+   * stroke, its `body.style` an `InkStyle` on a live picture of the same wall (its spot unused: 0s). */
+  kind?: Exclude<WallKind, "picture">;
+  /** On create: a copy of that live picture row (Alt + drag, W7): the same file (never copied),
+   * its name, size and, without a `body`, its style; at `spot`, on `board`. Its live strokes (W9)
+   * are copied onto it, answered after the rows sent. */
+  copy_of?: string;
+  note_id?: number;
+  spot?: WallSpot;
+  z?: number;
+  body?: { text: string | null; style: Record<string, unknown> };
+  /** true: tombstone; false: bring back. */
+  gone?: boolean;
+}
+
+/** One change to a thread. On create, `board`, `from_item`, `to_item` and `body` are required. */
+export interface LinkPatch {
+  id?: string;
+  board?: string;
+  from_item?: string;
+  to_item?: string;
+  body?: { kind: WallLinkKind; label: string; remind: boolean; bend: Record<string, unknown> };
+  gone?: boolean;
+}
+
+/** What `wall_write` answers: the rows it touched, whole, in the order sent. */
+export interface WallSaved {
+  items: WallItem[];
+  links: WallLink[];
 }
 
 export interface WindowInfo {

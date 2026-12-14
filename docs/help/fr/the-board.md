@@ -9,8 +9,8 @@ De haut en bas :
 - **L’en-tête** : **Tableaux** (l’arbre de vos tableaux et dossiers), **Tout · Travail · Perso**, le soleil/la lune (clair ou sombre), **Style**, **Nouvelle note**, **Faire le tri** (avec le nombre de lignes en attente), **Calendrier** (vos tâches à heure fixe, jour par jour ; **‹ Retour** ou **Échap** ramène le tableau ; voir [Calendrier](calendar.md)), **Rechercher**, **Bilan du jour**, **Paramètres**, et les boutons de la fenêtre. Le menu **⋯** contient **Archives** et **Faire la visite**, et, dans une fenêtre étroite, les boutons qui ne tiennent pas.
 - **La ligne de saisie**, où vous écrivez, avec une ligne d’aide dessous (et l’horloge).
 - **La ligne Ensuite** : vos prochaines tâches à heure fixe. Cliquez sur le mot **Ensuite** pour ouvrir le calendrier.
-- **Le chemin**, dès que vous avez ouvert un autre tableau que le tableau principal : où vous êtes (**Travail › Clients › Site web**), avec **‹ Retour** (voir [Tableaux et dossiers](boards-and-folders.md)). Il reste en haut pendant que vous faites défiler, avec « À trier » dessous.
-- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il commence par **Tableaux ›**, qui ouvre le même arbre de tableaux et de dossiers que le bouton **Tableaux** de l’en-tête (il reste mis en avant tant que l’arbre est ouvert ; voir [Tableaux et dossiers](boards-and-folders.md)). Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
+- **Le chemin**, dès que vous avez ouvert un autre tableau que le tableau principal : où vous êtes (**Travail › Clients › Site web**), avec **‹ Retour** (voir [Tableaux et dossiers](boards-and-folders.md)), et à sa droite **Colonnes · Mur**, qui retourne le tableau sur son mur (voir [Le mur](the-wall.md)). Il reste en haut pendant que vous faites défiler, avec « À trier » dessous.
+- **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il commence par **Tableaux ›**, qui ouvre le même arbre de tableaux et de dossiers que le bouton **Tableaux** de l’en-tête (il reste mis en avant tant que l’arbre est ouvert ; voir [Tableaux et dossiers](boards-and-folders.md)). Sur le tableau principal d’un espace, son en-tête porte aussi **Colonnes · Mur**, avant **Faire le tri**. Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
 - **Vos notes**, en colonnes. Pendant que vous portez une ligne, une carte en pointillés, **+ Nouvelle note**, attend au bout : déposez-y la ligne pour en faire une nouvelle note au bout, ou sur un coin vide pour la créer juste là (voir [Tâches et idées](tasks-and-ideas.md)).
 - En bas à droite, **Archives (2)** tant que des notes sont archivées (son icône seule, avec le nombre dessus, dans une fenêtre étroite), puis **A A A** (taille des notes) et **?** (aide et visite rapide).
 
@@ -64,9 +64,13 @@ Chaque espace a son tableau principal, qui porte son nom, et peut avoir ses prop
 
 Pour changer selon l’heure, activez **Paramètres › Heures de travail › Passer de Travail à Perso selon l’heure**, et choisissez les jours et les heures (de 09:00 à 19:00 au départ). Les heures peuvent passer minuit, comme de 22:00 à 06:00 : elles finissent le lendemain matin et comptent pour le jour où elles commencent, donc samedi 02:00 fait encore partie de la nuit de vendredi. Les rappels de l’autre espace sonnent toujours : le tableau y passe le temps de ce rappel et propose d’y revenir. Vous pouvez toujours changer à la main.
 
+## L’autre côté : le mur
+
+Chaque tableau, les tableaux principaux compris, a un mur : les mêmes notes, en direct, posées librement sur une surface que vous déplacez et zoomez, avec des images, du texte, des zones et des fils autour. **Colonnes · Mur** (ou **Ctrl+Maj+W**) retourne le tableau, et **‹ Retour** le remet à l’endroit. Arranger le mur ne change jamais vos colonnes. **Tout** n’a pas de mur. Voir [Le mur](the-wall.md).
+
 ## Taille des notes
 
-**Petite**, **Normale** ou **Grande** : les **A A A** au coin du tableau, **Ctrl+molette**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (retour à Normale), ou **Paramètres › Notes › Taille des notes**.
+**Petite**, **Normale** ou **Grande** : les **A A A** au coin du tableau, **Ctrl+molette**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (retour à Normale), ou **Paramètres › Notes › Taille des notes**. Sur un mur, ces touches et la molette zooment le mur à la place, et son zoom prend la place des **A A A**.
 
 ## Annuler
 

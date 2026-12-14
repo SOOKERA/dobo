@@ -35,6 +35,19 @@ export function holdCorner(el: Element | null | undefined): () => void {
   };
 }
 
+/** Holds the corner aside for a card that is over the board though it opened outside it (the Now
+ * card's Later… When card, from the header: it reaches down to the corner at a narrow window, W3b
+ * fix round). The function given back lets it go (once). */
+export function holdCornerOver(): () => void {
+  on = ++held > 0;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    on = --held > 0;
+  };
+}
+
 /** `use:asideCorner` on a menu that exists only while open. */
 export function asideCorner(el: Element) {
   return { destroy: holdCorner(el) };

@@ -2,7 +2,11 @@
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
   // Jump to / search (Find board): notes, tasks and ideas, in all spaces or this one.
-  // Up/Down move, Enter jumps to the note and makes it glow, Esc closes.
+  // Up/Down move, Enter jumps to the note and makes it glow, Esc closes. Over a Wall, a note of its
+  // space that isn't on it yet can be put on it ("Put on this wall": its small button, Alt+Enter):
+  // back at its old spot there, else in the view's middle (the Wall W1c). Words and zone names on
+  // a wall are found too ("On the wall · Chanel VR"): Enter opens that wall, which goes to them,
+  // and they glow (W2a).
   import { composing } from "../lib/compose";
   import { untrack } from "svelte";
   import Icon from "./Icon.svelte";
@@ -22,6 +26,10 @@
   import { holdsWords, placeKey } from "../lib/placeNav";
   import PathText from "./places/PathText.svelte";
   import { scopeBrief } from "../lib/scopeFit";
+  import { wall } from "../lib/wall.svelte";
+  import { wallUi } from "../lib/wallUi.svelte";
+  import { putOnWall, showThing, wallName } from "../lib/wallTrip.svelte";
+  import { wallHits, wordsStyle } from "../lib/wallLoose";
 
   let { onClose }: { onClose: () => void } = $props();
 
@@ -34,7 +42,7 @@
 
   interface Hit {
     key: string;
-    kind: "note" | "task" | "idea" | "board" | "folder";
+    kind: "note" | "task" | "idea" | "board" | "folder" | "words" | "zone";
     text: string;
     /** Where it is (a path, quiet: its folders give way first), then the rest after a "·". */
     path: string[];
@@ -45,9 +53,18 @@
     /** A note's (its own, or the note a line is in); a board's or folder's own id. */
     noteId: number;
     done: boolean;
+    /** A note that can be put on the Wall showing (one of its space, not on it yet). */
+    put?: boolean;
+    /** Words or a zone on a wall: its row, and its wall's board key. Words' kind, drawn as on
+     * their wall: a heading in the serif, an aside in the italic. */
+    row?: string;
+    look?: "heading" | "aside";
+    wall?: string;
   }
 
   const names = { work: "Work", personal: "Personal" } as const;
+  /** The Wall under Search (its board's key), if one shows. */
+  const wallHere = untrack(() => (wallUi.shows ? wallUi.on : null));
 
   /** A note's counts, as the Archive's cards say them: only what it has ("3 to do", "2 ideas"),
    * "Empty" when it has neither. */
@@ -90,7 +107,7 @@
         const tasks = its.filter((i) => i.kind === "task");
         const open = tasks.filter((i) => i.done_at == null).length;
         const ideas = its.filter((i) => i.kind === "idea").length;
-        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), path: notePath(n), boarded: notePath(n).length > 1, where: noteCounts(open, ideas, tasks.length), dot: dotOf(n), noteId: n.id, done: false };
+        return { key: `n${n.id}`, kind: "note", text: noteTitle(n), path: notePath(n), boarded: notePath(n).length > 1, where: noteCounts(open, ideas, tasks.length), dot: dotOf(n), noteId: n.id, done: false, put: !!wallHere && wall.mayPut(wallHere, n) };
       });
     const lines = (kind: "task" | "idea") =>
       store.items
@@ -99,7 +116,7 @@
         .filter((x): x is { i: Item; n: Note } => inScope(x.n))
         .sort((a, b) => Number(a.i.done_at != null) - Number(b.i.done_at != null))
         .slice(0, 8)
-        .map(({ i, n }) => {
+        .map(({ i, n }): Hit => {
           // (Its note's board when it isn't its space's main board; its space when another, as
           // before boards.)
           const path = notePath(n);
@@ -116,11 +133,29 @@
             done: i.done_at != null,
           };
         });
+    // Words and zone names on a wall (its board there, in scope), headings and zones first.
+    const marks: Hit[] = wallHits(wall.items, w, normalize, (r) => {
+      const space = wall.spaceOf(r.board);
+      return !!space && (scope === "all" || store.view === "all" || space === store.view);
+    }).map(({ row, text }) => ({
+      key: `w${row.id}`,
+      kind: row.kind === "zone" ? "zone" : "words",
+      text,
+      path: [],
+      where: t("On the wall · {board}", { board: wallName(row.board) }),
+      dot: "",
+      noteId: 0,
+      done: false,
+      row: row.id,
+      wall: row.board,
+      look: row.kind !== "words" ? undefined : ({ heading: "heading", note: "aside", plain: undefined } as const)[wordsStyle(row.style).kind],
+    }));
     return [
       { label: t("Boards").toLocaleUpperCase(), hits: places },
       { label: t("Jump to note").toLocaleUpperCase(), hits: notes },
       { label: t("Tasks").toLocaleUpperCase(), hits: lines("task") },
       { label: t("Ideas").toLocaleUpperCase(), hits: lines("idea") },
+      { label: t("On the wall").toLocaleUpperCase(), hits: marks },
     ].filter((g) => g.hits.length);
   });
   let flat = $derived(groups.flatMap((g) => g.hits));
@@ -180,6 +215,12 @@
     if (!h) return;
     jumped = true;
     onClose();
+    // (Words or a zone on a wall: that wall opens, goes to it, and it glows.)
+    if (h.row && h.wall) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      showThing(h.wall, h.row);
+      return;
+    }
     // (A board or a folder: it opens, in its space.)
     if (h.kind === "board" || h.kind === "folder") {
       void store.goToPlace(h.noteId);
@@ -196,6 +237,15 @@
     if (line != null && n?.folded && !store.inboxIds.has(n.id)) void store.setFolded(n, false);
     store.focus = { note: h.noteId, item: line };
     (document.activeElement as HTMLElement | null)?.blur();
+  }
+
+  /** "Put on this wall": the note on the Wall under Search, which closes; there it glows. */
+  function put(h: Hit | undefined) {
+    if (!h?.put || !wallHere) return;
+    jumped = true;
+    onClose();
+    (document.activeElement as HTMLElement | null)?.blur();
+    void putOnWall(wallHere, h.noteId);
   }
 
   // For screen readers: how many were found, once typing pauses.
@@ -218,7 +268,8 @@
       sel = Math.max(0, sel - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      jump(flat[sel]);
+      if (e.altKey) put(flat[sel]);
+      else jump(flat[sel]);
     }
   }
 
@@ -294,7 +345,9 @@
       {#each g.hits as h (h.key)}
         {@const k = flat.indexOf(h)}
         {@const [a, b, c] = parts(h.text)}
-        <!-- (Options of the search field: Up / Down move through them, the keyboard stays in the field.) -->
+        <!-- (Options of the search field: Up / Down move through them, the keyboard stays in the field.
+             Over a Wall, a note it can take has "Put on this wall" beside it, on the line selected.) -->
+        <div class="row">
         <button
           class="hit {h.kind}"
           id="hit-{h.key}"
@@ -304,11 +357,15 @@
           in:fadeQuick={{ duration: 140 }}
           class:sel={k === sel}
           class:done={h.done}
+          class:heading={h.look === "heading"}
+          class:aside={h.look === "aside"}
           onclick={() => jump(h)}
           onpointermove={() => (sel = k)}
         >
           {#if h.kind === "board" || h.kind === "folder"}
             <span class="pico" aria-hidden="true"><Icon name={h.kind} size={16} stroke={h.kind === "folder" ? 1.7 : 1.6} /></span>
+          {:else if h.kind === "words" || h.kind === "zone"}
+            <span class="pico" aria-hidden="true"><Icon name={h.kind} size={15} stroke={1.7} /></span>
           {:else if h.kind === "note"}
             <span class="ndot" style:background={h.dot}></span>
           {:else if h.kind === "task"}
@@ -324,12 +381,18 @@
           </span>
           {#if k === sel}<span class="enter" in:fadeQuick={{ duration: 120 }}>{keysText("Enter")}</span>{/if}
         </button>
+        {#if h.put && k === sel}
+          <button class="put" tabindex="-1" aria-label={t("Put on this wall")} data-tip={t("Put on this wall")} data-tip-keys="Alt+Enter" onclick={() => put(h)} onpointermove={() => (sel = k)} in:fadeQuick={{ duration: 120 }}
+            ><Icon name="wall" size={14} /><span class="put-words">{t("Put on this wall")}</span></button
+          >
+        {/if}
+        </div>
       {/each}
     {/each}
   </div>
 
   <div class="foot">
-    <span>{t("Up / Down to move")}</span>
+    <span>{flat[sel]?.put ? t("Alt+Enter puts it on this wall") : t("Up / Down to move")}</span>
     <span>{flat[sel]?.kind === "board" || flat[sel]?.kind === "folder" ? t("Enter opens it") : t("Enter jumps to it and makes it glow")}</span>
     <span>{t("Esc closes")}</span>
     <span class="push">{t("Open with")} <b>{keysText(store.shortcuts.search)}</b> {t("or")} <b>/</b> {t("on the board")}</span>
@@ -483,6 +546,42 @@
   .hit {
     position: relative;
   }
+  /* (A hit and, over a Wall, its "Put on this wall" beside it: never positioned, so the hits still
+     place the selection from the list's top.) */
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+  }
+  .row .hit {
+    flex: 1;
+    min-width: 0;
+  }
+  .put {
+    position: relative;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    margin-right: var(--s1);
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--card);
+    color: var(--soft);
+    font-size: var(--t-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .put:hover {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--ink) 16%, var(--line));
+  }
   .hit.note {
     min-height: 44px;
   }
@@ -521,6 +620,19 @@
     font-weight: 600;
   }
   .idea .text {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 16px;
+  }
+  /* (A zone's name and a heading in the serif, an aside in the italic, as on their wall. Audit
+     L5.) */
+  .zone .text,
+  .heading .text {
+    font-family: var(--serif);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .aside .text {
     font-family: var(--serif);
     font-style: italic;
     font-size: 16px;
@@ -626,6 +738,15 @@
   @container shell (max-width: 640px) {
     .foot span:not(.push) {
       display: none;
+    }
+    /* (Narrow: "Put on this wall" is its icon, its words in its tip.) */
+    .put-words {
+      display: none;
+    }
+    .put {
+      width: 30px;
+      padding: 0;
+      justify-content: center;
     }
     /* (Narrow, a note on a board, or a line in one, says where it is: not its counts, not its note.) */
     .where.boarded .wdiv,

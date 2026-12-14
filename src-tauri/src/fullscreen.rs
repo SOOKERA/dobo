@@ -102,7 +102,9 @@ pub fn watch(app: &AppHandle) {
             match step(aside, visible, pinned, docked, full) {
                 Step::Hide => {
                     st.fs_hidden.store(true, Ordering::SeqCst);
-                    let _ = win.hide();
+                    // (Not tao's `hide` alone: shown back quietly last time, tao thinks it hidden
+                    // already. 1.5.0 audit C1.)
+                    window::hide_main(&win);
                 }
                 Step::Show => {
                     st.fs_hidden.store(false, Ordering::SeqCst);

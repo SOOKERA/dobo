@@ -133,6 +133,21 @@ describe("the Calendar's state", () => {
     spy.mockRestore();
   });
 
+  it("when the boards can't be read at the start, every filter is kept", async () => {
+    const { store } = s;
+    const filters = [{ id: "f1", name: "Acme", boards: [placeKey(board("Website")), "main:work"], folders: [] }];
+    await store.setSetting("calendar_filters", filters);
+    const all = await s.api.loadAll();
+    vi.spyOn(s.api, "loadAll").mockResolvedValue({ ...all, places: [], places_read: false });
+    await store.reload({ tidy: true });
+    expect(store.placesRead).toBe(false);
+    await store.pruneCalendarFilters();
+    expect(store.settings.calendar_filters).toEqual(filters);
+    vi.restoreAllMocks();
+    await store.reload();
+    expect(store.placesRead).toBe(true);
+  });
+
   it("a folder deleted: the filters that ticked it tick what it held, in the same Undo step", async () => {
     const { store } = s;
     await store.setView("work");

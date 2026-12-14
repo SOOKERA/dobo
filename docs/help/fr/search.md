@@ -12,6 +12,8 @@ Trouvez une note, une tâche ou une idée en quelques lettres, et allez-y direct
 
 Les notes archivées ne sont pas cherchées : ouvrez les [Archives](archive.md) pour les voir.
 
+La recherche trouve aussi le texte et les zones de vos [murs](the-wall.md), sous **Sur le mur**, chacun disant sur quel mur il se trouve (« Sur le mur · Site web ») : **Entrée** ouvre ce mur et vous y emmène. Ouverte sur un mur, elle vous permet d’y amener une note de son espace : la note sélectionnée a **Mettre sur ce mur** à côté d’elle (ou appuyez sur **Alt+Entrée**).
+
 ## Chercher dans les paramètres
 
 Dans les **Paramètres**, **Ctrl+F** cherche plutôt parmi les réglages. Les mots en français et en anglais marchent (« sombre », « dark », « sauvegarde », « backup »). **Échap** efface la recherche, puis ferme les Paramètres.

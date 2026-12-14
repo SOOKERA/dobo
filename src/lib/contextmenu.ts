@@ -120,6 +120,9 @@ export function menuTargetOf(target: EventTarget | null): MenuTarget {
 export interface Point {
   x: number;
   y: number;
+  /** A menu opened from a button on the Wall (wallMenus.ts `menuAnchor`): the point is its top-right
+   * corner, not its top-left. */
+  end?: boolean;
 }
 export interface Room {
   left: number;

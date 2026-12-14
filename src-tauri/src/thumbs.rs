@@ -18,6 +18,12 @@
 //! - **Never needed:** backups leave them out (they copy the pictures folder's files, not its
 //!   folders), a restore makes them again little by little, and the clean-up at start removes
 //!   those of pictures no longer used (`unused`).
+//! - **The Wall's ladder:** a picture on a wall is shown at any zoom, so it has copies of a few
+//!   sizes (`LADDER`, its long side), `pictures/thumbs/<the picture's file name>.L<long>.webp`,
+//!   each made only below the picture's own long side (above it, the picture itself is that rung).
+//!   A moving picture gets still ones (its first frame): the Wall never plays a picture on its own.
+//!   Made one at a time with the board's thumbs (`make_rungs`), listed once when the notes are read
+//!   (`listing`), cleaned up with them (`unused`).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -42,6 +48,42 @@ pub struct Thumb {
     pub path: String,
     pub w: u32,
     pub h: u32,
+}
+
+/// The Wall's ladder: the long sides its copies of a picture are made at.
+pub const LADDER: [u32; 4] = [256, 512, 1024, 2048];
+
+/// A rung's file name: the picture's name, then the rung's long side.
+pub fn rung_name(picture: &str, long: u32) -> String {
+    format!("{picture}.L{long}.webp")
+}
+
+/// A rung's file name read back: the picture's name and the rung's long side (one of `LADDER`).
+pub fn parse_rung(name: &str) -> Option<(&str, u32)> {
+    let rest = name.strip_suffix(".webp")?;
+    let (picture, size) = rest.rsplit_once('.')?;
+    let long: u32 = size.strip_prefix('L')?.parse().ok()?;
+    (!picture.is_empty() && LADDER.contains(&long) && size == format!("L{long}")).then_some((picture, long))
+}
+
+/// A rung's size for a picture of `w` × `h` (upright): its long side `long`, the same shape. None
+/// when the picture isn't bigger than that (it is that rung itself).
+pub fn rung_size(w: u32, h: u32, long: u32) -> Option<(u32, u32)> {
+    let side = w.max(h);
+    if w == 0 || h == 0 || long >= side {
+        return None;
+    }
+    let scale = f64::from(long) / f64::from(side);
+    let fit = |s: u32| ((f64::from(s) * scale).round() as u32).clamp(1, long);
+    Some((fit(w), fit(h)))
+}
+
+/// A rung's size for a picture of `w` × `h` (upright) as `make_rungs` makes it: `rung_size`, and
+/// for a picture that moves (`moving`) and has no rung below its own size, its smallest rung at
+/// its own size, a still of its first frame: a GIF sticker or a small loader shows still on the
+/// Wall (W2b fix round, audit M2), never nothing until it is hovered.
+pub fn still_size(w: u32, h: u32, long: u32, moving: bool) -> Option<(u32, u32)> {
+    rung_size(w, h, long).or_else(|| (moving && long == LADDER[0] && w > 0 && h > 0).then_some((w, h)))
 }
 
 /// The thumb's size for a picture of `w` × `h` (as shown, turned): just enough to cover
@@ -85,16 +127,38 @@ fn key(path: &str) -> Option<String> {
 
 /// The thumbs in `dir`, by their picture's name (`key`).
 pub fn existing(dir: &Path) -> std::collections::HashMap<String, Thumb> {
-    let Ok(entries) = std::fs::read_dir(dir) else { return Default::default() };
-    let mut out = std::collections::HashMap::new();
+    listing(dir).thumbs
+}
+
+/// What the thumbs folder holds, from one listing of it: the board's thumbs and the Wall's rungs,
+/// by their picture's name (`key`).
+#[derive(Default)]
+pub struct Listing {
+    pub thumbs: std::collections::HashMap<String, Thumb>,
+    /// The long sides made so far, smallest first.
+    pub ladders: std::collections::HashMap<String, Vec<u32>>,
+}
+
+/// The thumbs folder `dir` read once (`Listing`).
+pub fn listing(dir: &Path) -> Listing {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Listing::default() };
+    let mut out = Listing::default();
     for e in entries.flatten() {
         let name = e.file_name();
         let Some(name) = name.to_str() else { continue };
         if let Some((picture, w, h)) = parse(name)
             && let Some(k) = key(picture)
         {
-            out.insert(k, Thumb { path: dir.join(name).to_string_lossy().into_owned(), w, h });
+            out.thumbs.insert(k, Thumb { path: dir.join(name).to_string_lossy().into_owned(), w, h });
+        } else if let Some((picture, long)) = parse_rung(name)
+            && let Some(k) = key(picture)
+        {
+            out.ladders.entry(k).or_default().push(long);
         }
+    }
+    for l in out.ladders.values_mut() {
+        l.sort_unstable();
+        l.dedup();
     }
     out
 }
@@ -151,15 +215,38 @@ pub fn is_own_picture(path: &str, folder: &Path) -> bool {
 
 /// Each picture of the pictures folder (`pictures`) given its thumb, when it has one.
 pub fn attach(list: &mut [crate::db::Picture], pictures: &Path) {
-    let made = existing(&pictures.join(DIR));
-    if made.is_empty() {
+    attach_from(&listing(&pictures.join(DIR)), list, pictures);
+}
+
+fn attach_from(made: &Listing, list: &mut [crate::db::Picture], pictures: &Path) {
+    if made.thumbs.is_empty() {
         return;
     }
     for p in list.iter_mut() {
         if directly_in(&p.path, pictures) {
-            p.thumb = key(&p.path).and_then(|k| made.get(&k).cloned());
+            p.thumb = key(&p.path).and_then(|k| made.thumbs.get(&k).cloned());
         }
     }
+}
+
+/// The notes' pictures given their thumbs and the Wall's pictures their ladders (the sizes made so
+/// far; none for a file outside the pictures folder), from one listing of the thumbs folder.
+pub fn attach_all(list: &mut [crate::db::Picture], wall: &mut [crate::wall::WallItem], pictures: &Path) {
+    let made = listing(&pictures.join(DIR));
+    attach_from(&made, list, pictures);
+    for it in wall.iter_mut().filter(|it| it.kind == "picture") {
+        it.ladder = Some(match it.path.as_deref() {
+            Some(p) if directly_in(p, pictures) => key(p).and_then(|k| made.ladders.get(&k).cloned()).unwrap_or_default(),
+            _ => vec![],
+        });
+    }
+}
+
+/// The rungs made so far of one picture (`path`, a file of `pictures`), looked for by name: for a
+/// single picture just put on a wall, not a listing of the whole folder.
+pub fn ladder_of(path: &str, pictures: &Path) -> Vec<u32> {
+    let Some(name) = directly_in(path, pictures).then(|| own_name(path)).flatten() else { return vec![] };
+    LADDER.into_iter().filter(|n| pictures.join(DIR).join(rung_name(name, *n)).is_file()).collect()
 }
 
 /// The thumb of `picture` (a file of the pictures folder), made now unless it was already: None
@@ -305,6 +392,16 @@ fn animated(path: &Path, format: Option<image::ImageFormat>) -> bool {
     }
 }
 
+/// Whether the picture at `path` moves (a GIF of more than one frame, an animated WebP, an APNG),
+/// read from its own file, whatever its name says. The Wall shows a moving picture still (its
+/// still rung) and plays it only while it is hovered or selected (lib.rs `wall_moving`).
+/// Unreadable: not moving (it shows as a plain tile anyway).
+pub fn moves(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else { return false };
+    let Ok(reader) = image::ImageReader::new(std::io::BufReader::new(file)).with_guessed_format() else { return false };
+    animated(path, reader.format())
+}
+
 /// A thumb made in memory.
 struct Made {
     webp: Vec<u8>,
@@ -322,38 +419,153 @@ fn shrink<R: std::io::BufRead + std::io::Seek>(reader: image::ImageReader<R>) ->
     if u64::from(w) * u64::from(h) > MAX_PIXELS {
         return Err(Unread { said: "too big to make smaller".into(), lasting: true });
     }
-    let sideways = matches!(turn, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
-    let (sw, sh) = if sideways { (h, w) } else { (w, h) };
+    let (sw, sh) = if sideways(turn) { (h, w) } else { (w, h) };
     let Some((tw, th)) = size_for(sw, sh) else { return Ok(None) };
     // (An animation: its first frame.)
     let mut img = image::DynamicImage::from_decoder(decoder)?;
     img.apply_orientation(turn);
-    let (w, h) = (img.width(), img.height());
-    let alpha = img.color().has_alpha();
-    let (pixels, kind) = if alpha {
-        let rgba = img.into_rgba8().into_raw();
-        if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
-            // Transparency it never uses: written without (smaller).
-            (rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect(), fast_image_resize::PixelType::U8x3)
-        } else {
-            (rgba, fast_image_resize::PixelType::U8x4)
-        }
-    } else {
-        (img.into_rgb8().into_raw(), fast_image_resize::PixelType::U8x3)
-    };
-    let small = resize(pixels, w, h, tw, th, kind).map_err(Unread::now)?;
-    let webp = encode(&small, tw, th, kind == fast_image_resize::PixelType::U8x4).map_err(Unread::now)?;
-    let webp = match icc {
-        Some(icc) if is_rgb_profile(&icc) => with_icc(&webp, &icc, tw, th).map_err(Unread::now)?,
-        _ => webp,
-    };
-    Ok(Some(Made { webp, w: tw, h: th }))
+    let px = Pixels::of(img);
+    Ok(Some(px.made(tw, th, icc.as_deref())?))
 }
 
+/// Whether a picture turned this way stands the other way round (its width and height swap).
+fn sideways(turn: image::metadata::Orientation) -> bool {
+    use image::metadata::Orientation;
+    matches!(turn, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH)
+}
+
+/// A picture's pixels, ready to be made smaller (as many times as needed: the Wall's rungs).
+struct Pixels {
+    data: Vec<u8>,
+    w: u32,
+    h: u32,
+    kind: fast_image_resize::PixelType,
+}
+
+impl Pixels {
+    fn of(img: image::DynamicImage) -> Pixels {
+        let (w, h) = (img.width(), img.height());
+        let (data, kind) = if img.color().has_alpha() {
+            let rgba = img.into_rgba8().into_raw();
+            if rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255) {
+                // Transparency it never uses: written without (smaller).
+                (rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect(), fast_image_resize::PixelType::U8x3)
+            } else {
+                (rgba, fast_image_resize::PixelType::U8x4)
+            }
+        } else {
+            (img.into_rgb8().into_raw(), fast_image_resize::PixelType::U8x3)
+        };
+        Pixels { data, w, h, kind }
+    }
+
+    /// Made `tw` × `th` and written as WebP, with the colour profile `icc` when it is an RGB one.
+    fn made(&self, tw: u32, th: u32, icc: Option<&[u8]>) -> Result<Made, Unread> {
+        let small = resize(&self.data, self.w, self.h, tw, th, self.kind).map_err(Unread::now)?;
+        let webp = encode(&small, tw, th, self.kind == fast_image_resize::PixelType::U8x4).map_err(Unread::now)?;
+        let webp = match icc {
+            Some(icc) if is_rgb_profile(icc) => with_icc(&webp, icc, tw, th).map_err(Unread::now)?,
+            _ => webp,
+        };
+        Ok(Made { webp, w: tw, h: th })
+    }
+}
+
+/// A picture's size as it is shown, upright (its Exif turn applied, as the browser and `shrink`
+/// do), read from its header alone: never decoded. None: not a picture this can read.
+pub fn upright_size<R: std::io::BufRead + std::io::Seek>(reader: R) -> Option<(u32, u32)> {
+    use image::ImageDecoder;
+    let mut d = image::ImageReader::new(reader).with_guessed_format().ok()?.into_decoder().ok()?;
+    let turn = d.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let (w, h) = d.dimensions();
+    (w > 0 && h > 0).then_some(if sideways(turn) { (h, w) } else { (w, h) })
+}
+
+/// The Wall's rungs of `picture` (a file of the pictures folder) of the long sides `longs` (of
+/// `LADDER`), made now unless they were already, from one reading of it: each one's file, or None
+/// when it can't be made (at or above the picture's own long side, a picture of more than
+/// `MAX_PIXELS`, or one that can't be read: what a reading found that the picture itself is, is
+/// remembered beside the thumbs, as `make` does). An error: the picture can't be opened just now,
+/// or a rung can't be written; it is tried again next time. A moving picture gets still rungs
+/// (its first frame), and its smallest one even at its own size (`still_size`).
+pub fn make_rungs(picture: &Path, longs: &[u32]) -> Result<Vec<Option<String>>, String> {
+    let name = picture.file_name().and_then(|n| n.to_str()).ok_or("no file name")?;
+    let dir = picture.parent().ok_or("no folder")?.join(DIR);
+    let file = |n: u32| dir.join(rung_name(name, n));
+    let mut out: Vec<Option<String>> = longs.iter().map(|&n| Some(file(n)).filter(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned())).collect();
+    let mut todo: Vec<usize> = (0..longs.len()).filter(|&i| out[i].is_none() && LADDER.contains(&longs[i])).collect();
+    if todo.is_empty() || matches!(remembered(&dir, name), Some(Err(_))) {
+        return Ok(out);
+    }
+    let open = || -> Result<image::ImageReader<std::io::BufReader<std::fs::File>>, Unread> {
+        let f = std::fs::File::open(picture).map_err(Unread::now)?;
+        image::ImageReader::new(std::io::BufReader::new(f)).with_guessed_format().map_err(Unread::now)
+    };
+    let failed = |e: Unread| -> Result<Vec<Option<String>>, String> {
+        if e.lasting {
+            remember(&dir, name, Some(&e.said));
+            Ok(longs.iter().map(|&n| Some(file(n)).filter(|f| f.is_file()).map(|f| f.to_string_lossy().into_owned())).collect())
+        } else {
+            Err(e.said)
+        }
+    };
+    let mut moving = false;
+    let decoded = (|| -> Result<Option<Upright>, Unread> {
+        use image::ImageDecoder;
+        // Its size from its header first, as `read`: a picture that says it is huge is never decoded.
+        let (w, h) = open()?.into_dimensions()?;
+        if u64::from(w) * u64::from(h) > MAX_PIXELS {
+            return Err(Unread { said: "too big to make smaller".into(), lasting: true });
+        }
+        let reader = open()?;
+        let format = reader.format();
+        let mut decoder = reader.into_decoder()?;
+        let turn = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+        let icc = decoder.icc_profile().ok().flatten();
+        let (w, h) = decoder.dimensions();
+        let (sw, sh) = if sideways(turn) { (h, w) } else { (w, h) };
+        // (Whether it moves, read only when it matters: a smallest rung asked at or above its size.)
+        moving = todo.iter().any(|&i| longs[i] == LADDER[0] && rung_size(sw, sh, LADDER[0]).is_none()) && animated(picture, format);
+        todo.retain(|&i| still_size(sw, sh, longs[i], moving).is_some());
+        if todo.is_empty() {
+            return Ok(None);
+        }
+        // (A moving picture: its first frame, a still.)
+        let mut img = image::DynamicImage::from_decoder(decoder)?;
+        img.apply_orientation(turn);
+        Ok(Some((Pixels::of(img), icc)))
+    })();
+    let (px, icc) = match decoded {
+        Ok(Some(d)) => d,
+        Ok(None) => return Ok(out),
+        Err(e) => return failed(e),
+    };
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for i in todo {
+        let Some((tw, th)) = still_size(px.w, px.h, longs[i], moving) else { continue };
+        let made = match px.made(tw, th, icc.as_deref()) {
+            Ok(m) => m,
+            Err(e) => return failed(e),
+        };
+        let to = file(longs[i]);
+        // Written beside under a name of its own, then renamed: a rung is whole or not there.
+        let part = dir.join(format!("{}.part", rung_name(name, longs[i])));
+        std::fs::write(&part, &made.webp).and_then(|_| std::fs::rename(&part, &to)).map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            e.to_string()
+        })?;
+        out[i] = Some(to.to_string_lossy().into_owned());
+    }
+    Ok(out)
+}
+
+/// A picture decoded upright, with its colour profile.
+type Upright = (Pixels, Option<Vec<u8>>);
+
 /// Lanczos3 (the sharpest of the usual filters), colours weighted by their transparency.
-fn resize(pixels: Vec<u8>, w: u32, h: u32, tw: u32, th: u32, kind: fast_image_resize::PixelType) -> Result<Vec<u8>, String> {
-    use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer, images::Image};
-    let src = Image::from_vec_u8(w, h, pixels, kind).map_err(|e| e.to_string())?;
+fn resize(pixels: &[u8], w: u32, h: u32, tw: u32, th: u32, kind: fast_image_resize::PixelType) -> Result<Vec<u8>, String> {
+    use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer, images::Image, images::ImageRef};
+    let src = ImageRef::new(w, h, pixels, kind).map_err(|e| e.to_string())?;
     let mut dst = Image::new(tw, th, kind);
     let opts = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Lanczos3));
     Resizer::new().resize(&src, &mut dst, &opts).map_err(|e| e.to_string())?;
@@ -482,7 +694,7 @@ fn with_icc(webp: &[u8], icc: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> 
     Ok(out)
 }
 
-/// Thumbs in `dir` (the thumbs folder) no longer needed: of a picture nothing uses (`used`: the
+/// Thumbs (and the Wall's rungs) in `dir` (the thumbs folder) no longer needed: of a picture nothing uses (`used`: the
 /// `key`s of every picture file the notes and looks use) that is gone, or older than `before`
 /// (the picture itself is removed then: lib.rs `purge_unused_pictures`); and pieces of a thumb
 /// left half-written; and what a reading remembered of such a picture (`remember`). A thumb of a
@@ -503,7 +715,8 @@ pub fn unused(dir: &Path, used: &std::collections::HashSet<String>, before: std:
             }
             // (What a reading remembered, `remember`: as a thumb of that picture.)
             let marked = name.strip_suffix(NONE).or_else(|| name.strip_suffix(FAILED)).filter(|p| !p.is_empty());
-            let Some(picture) = marked.or_else(|| parse(&name).map(|(p, _, _)| p)) else { return false };
+            // (The Wall's rungs: as a thumb of that picture.)
+            let Some(picture) = marked.or_else(|| parse(&name).map(|(p, _, _)| p)).or_else(|| parse_rung(&name).map(|(p, _)| p)) else { return false };
             let Some(k) = key(picture) else { return false };
             !used.contains(&k) && (old || pictures.is_some_and(|p| !p.join(picture).exists()))
         })
@@ -803,11 +1016,53 @@ mod tests {
         std::fs::write(&moving, gif(&[Rgba([200, 20, 20, 255]), Rgba([20, 200, 20, 255])])).unwrap();
         assert!(make(&moving).unwrap().is_none());
         assert!(existing(&dir.join(DIR)).is_empty(), "no thumb");
+        // (The Wall reads the same from the file, whatever its name says: `moves`.)
+        assert!(moves(&moving));
+        let named_png = dir.join("3-0.png");
+        std::fs::copy(&moving, &named_png).unwrap();
+        assert!(moves(&named_png), "a GIF named .png still moves");
+        assert!(!moves(&dir.join("gone.gif")), "unreadable: not moving");
         // One frame: a still picture like any other, made smaller.
         let still = dir.join("2-0.gif");
         std::fs::write(&still, gif(&[Rgba([200, 20, 20, 255])])).unwrap();
+        assert!(!moves(&still));
         let img = read(&make(&still).unwrap().unwrap().path);
         assert!(near(rgb_at(&img, 50, 50), [200, 20, 20]), "{:?}", rgb_at(&img, 50, 50));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// W2b fix round (audit M2): a moving picture with no rung below its own size (a GIF sticker,
+    /// a small loader) gets its smallest rung all the same, a still of its first frame at its own
+    /// size, so the Wall shows it still; a still one of that size gets none (it is its own rung).
+    #[test]
+    fn a_small_moving_picture_gets_a_still_smallest_rung_at_its_own_size() {
+        let dir = temp_dir("small-gif");
+        let gif = |frames: &[Rgba<u8>]| {
+            let mut out = Vec::new();
+            {
+                let mut enc = image::codecs::gif::GifEncoder::new_with_speed(&mut out, 30);
+                enc.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+                for c in frames {
+                    enc.encode_frame(image::Frame::new(RgbaImage::from_pixel(120, 120, *c))).unwrap();
+                }
+            }
+            out
+        };
+        let moving = dir.join("1-0.gif");
+        std::fs::write(&moving, gif(&[Rgba([200, 20, 20, 255]), Rgba([20, 200, 20, 255])])).unwrap();
+        let path = |name: &str, n: u32| dir.join(DIR).join(rung_name(name, n)).to_string_lossy().into_owned();
+        assert_eq!(make_rungs(&moving, &[256, 512]).unwrap(), vec![Some(path("1-0.gif", 256)), None], "only the smallest, at its own size");
+        let img = read(&path("1-0.gif", 256));
+        assert_eq!(img.dimensions(), (120, 120));
+        assert!(near(rgb_at(&img, 60, 60), [200, 20, 20]), "its first frame: {:?}", rgb_at(&img, 60, 60));
+        // A still one of the same size: none (the picture itself is that rung).
+        let still = dir.join("2-0.gif");
+        std::fs::write(&still, gif(&[Rgba([20, 20, 200, 255])])).unwrap();
+        assert_eq!(make_rungs(&still, &[256]).unwrap(), vec![None]);
+        assert_eq!(still_size(120, 120, 256, true), Some((120, 120)));
+        assert_eq!(still_size(120, 120, 512, true), None);
+        assert_eq!(still_size(120, 120, 256, false), None);
+        assert_eq!(still_size(1200, 600, 256, true), Some((256, 128)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -927,6 +1182,159 @@ mod tests {
         assert!(is_own_picture(&pics.join("5-0.jpg").to_string_lossy(), &pics));
         assert!(!is_own_picture(&pics.join("6-0.jpg").to_string_lossy(), &pics), "a folder");
         assert!(!is_own_picture(&pics.join("7-0.jpg").to_string_lossy(), &pics), "nothing");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rungs_name_says_its_picture_and_long_side() {
+        assert_eq!(rung_name("1716400000000-3.jpg", 256), "1716400000000-3.jpg.L256.webp");
+        assert_eq!(parse_rung("1716400000000-3.jpg.L256.webp"), Some(("1716400000000-3.jpg", 256)));
+        assert_eq!(parse_rung("1-0.webp.L2048.webp"), Some(("1-0.webp", 2048)));
+        for bad in ["1-0.jpg.L300.webp", "1-0.jpg.L0256.webp", "1-0.jpg.L.webp", ".L256.webp", "1-0.jpg.L256.webp.part", "1-0.jpg.1200x900.webp", "1-0.jpg"] {
+            assert_eq!(parse_rung(bad), None, "{bad}");
+        }
+        // Never taken for a board thumb, nor a thumb for a rung.
+        assert_eq!(parse("1-0.jpg.L256.webp"), None);
+        // Its size: the long side asked, the same shape; none at or above the picture's own.
+        assert_eq!(rung_size(4000, 3000, 1024), Some((1024, 768)));
+        assert_eq!(rung_size(3000, 4000, 256), Some((192, 256)));
+        assert_eq!(rung_size(20000, 10, 256), Some((256, 1)), "never thinner than a pixel");
+        assert_eq!(rung_size(1024, 500, 1024), None);
+        assert_eq!(rung_size(800, 600, 1024), None);
+        assert_eq!(rung_size(0, 600, 256), None);
+    }
+
+    #[test]
+    fn a_wall_picture_gets_its_rungs_below_its_own_size_once() {
+        let dir = temp_dir("rungs");
+        let pic = dir.join("1-0.jpg");
+        // Stored lying (1600 × 1200), Exif 6: shown standing up, 1200 × 1600.
+        std::fs::write(&pic, jpeg(&quarters(1600, 1200), Some(6), None)).unwrap();
+        let made = make_rungs(&pic, &[256, 1024, 2048]).unwrap();
+        let path = |n: u32| dir.join(DIR).join(rung_name("1-0.jpg", n)).to_string_lossy().into_owned();
+        assert_eq!(made, vec![Some(path(256)), Some(path(1024)), None], "2048: the picture itself is that rung");
+        let img = read(&path(1024));
+        assert_eq!(img.dimensions(), (768, 1024), "upright");
+        // Turned clockwise: the top left (red) is now top right.
+        assert!(near(rgb_at(&img, 760, 8), [220, 30, 30]), "{:?}", rgb_at(&img, 760, 8));
+        assert_eq!(read(&path(256)).dimensions(), (192, 256));
+        // Asked again: the ones made, nothing written; a size not of the ladder: none.
+        let at = std::fs::metadata(path(256)).unwrap().modified().unwrap();
+        assert_eq!(make_rungs(&pic, &[256, 300]).unwrap(), vec![Some(path(256)), None]);
+        assert_eq!(std::fs::metadata(path(256)).unwrap().modified().unwrap(), at);
+        // A small picture: none at all (it is its own rung).
+        let small = dir.join("2-0.png");
+        std::fs::write(&small, png(&RgbaImage::from_pixel(200, 100, Rgba([1, 2, 3, 255])))).unwrap();
+        assert_eq!(make_rungs(&small, &LADDER).unwrap(), vec![None; 4]);
+        assert!(existing(&dir.join(DIR)).is_empty(), "rungs are never taken for the board's thumbs");
+        // Unreadable: none, remembered (never read again); not there now: an error, tried again.
+        let bad = dir.join("3-0.jpg");
+        std::fs::write(&bad, b"not a picture at all").unwrap();
+        assert_eq!(make_rungs(&bad, &[256]).unwrap(), vec![None]);
+        assert!(dir.join(DIR).join("3-0.jpg.failed").is_file());
+        assert!(make_rungs(&dir.join("4-0.jpg"), &[256]).is_err());
+        assert_eq!(std::fs::read_dir(dir.join(DIR)).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".part")).count(), 0, "no piece left");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A picture that says it is over `MAX_PIXELS` gets no rung (never decoded); a moving GIF gets
+    /// still ones (its first frame).
+    #[test]
+    fn a_huge_picture_gets_no_rung_and_a_moving_one_still_ones() {
+        let dir = temp_dir("rungs-odd");
+        let mut bytes = one_pixel_gif();
+        bytes[6..10].copy_from_slice(&[0xff, 0xff, 0xff, 0xff]);
+        let huge = dir.join("1-0.gif");
+        std::fs::write(&huge, &bytes).unwrap();
+        assert_eq!(make_rungs(&huge, &LADDER).unwrap(), vec![None; 4]);
+        let mut out = Vec::new();
+        {
+            let mut enc = image::codecs::gif::GifEncoder::new_with_speed(&mut out, 30);
+            enc.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+            for c in [Rgba([200, 20, 20, 255]), Rgba([20, 200, 20, 255])] {
+                enc.encode_frame(image::Frame::new(RgbaImage::from_pixel(600, 300, c))).unwrap();
+            }
+        }
+        let moving = dir.join("2-0.gif");
+        std::fs::write(&moving, &out).unwrap();
+        let made = make_rungs(&moving, &[256, 1024]).unwrap();
+        assert_eq!(made[1], None, "1024: above it");
+        let still = made[0].clone().expect("a still rung");
+        let bytes = std::fs::read(&still).unwrap();
+        let dec = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(&bytes)).unwrap();
+        assert!(!dec.has_animation(), "still");
+        let img = read(&still);
+        assert_eq!(img.dimensions(), (256, 128));
+        assert!(near(rgb_at(&img, 20, 20), [200, 20, 20]), "the first frame: {:?}", rgb_at(&img, 20, 20));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// At load, one listing of the thumbs folder gives the notes' pictures their thumbs and the
+    /// walls' pictures their ladders.
+    #[test]
+    fn the_ladders_come_with_one_listing() {
+        let dir = temp_dir("ladders");
+        let pics = dir.join("pictures");
+        std::fs::create_dir_all(pics.join(DIR)).unwrap();
+        for name in [rung_name("1-0.jpg", 1024), rung_name("1-0.jpg", 256), name_for("1-0.jpg", 1200, 900), rung_name("2-0.png", 512), "2-0.png.L512.webp.part".into()] {
+            std::fs::write(pics.join(DIR).join(name), b"x").unwrap();
+        }
+        let wall = |id: &str, kind: &str, path: Option<String>| crate::wall::WallItem {
+            id: id.into(),
+            board: "main:work".into(),
+            kind: kind.into(),
+            note_id: None,
+            path,
+            sha256: None,
+            px_w: None,
+            px_h: None,
+            text: None,
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            rotation: 0.0,
+            z: 0.0,
+            style: serde_json::json!({}),
+            created_at: 0,
+            deleted_at: None,
+            ladder: None,
+        };
+        let mut items = vec![
+            wall("a", "picture", Some(pics.join("1-0.JPG").to_string_lossy().replace('\\', "/"))),
+            wall("b", "picture", Some(pics.join("2-0.png").to_string_lossy().into_owned())),
+            wall("c", "picture", Some(pics.join("3-0.png").to_string_lossy().into_owned())),
+            wall("d", "picture", Some(dir.join("elsewhere").join("1-0.jpg").to_string_lossy().into_owned())),
+            wall("e", "words", None),
+        ];
+        let mut notes = vec![crate::db::Picture { id: 1, note_id: 1, item_id: None, path: pics.join("1-0.jpg").to_string_lossy().into_owned(), sort: 0.0, created_at: 0, thumb: None }];
+        attach_all(&mut notes, &mut items, &pics);
+        assert_eq!(notes[0].thumb.as_ref().map(|t| (t.w, t.h)), Some((1200, 900)));
+        let ladders: Vec<Option<Vec<u32>>> = items.iter().map(|i| i.ladder.clone()).collect();
+        assert_eq!(ladders, [Some(vec![256, 1024]), Some(vec![512]), Some(vec![]), Some(vec![]), None]);
+        assert_eq!(ladder_of(&pics.join("1-0.jpg").to_string_lossy(), &pics), [256, 1024]);
+        assert!(ladder_of(&dir.join("elsewhere").join("1-0.jpg").to_string_lossy(), &pics).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_clean_up_takes_the_rungs_of_pictures_gone_never_of_one_used() {
+        let dir = temp_dir("rungs-cleanup");
+        let thumbs = dir.join("pictures").join(DIR);
+        std::fs::create_dir_all(&thumbs).unwrap();
+        for name in [rung_name("Used.JPG", 256), rung_name("Used.JPG", 1024), rung_name("gone.jpg", 256), "gone.jpg.L512.webp.part".into()] {
+            std::fs::write(thumbs.join(name), b"x").unwrap();
+        }
+        let used: std::collections::HashSet<String> = ["used.jpg".to_string()].into();
+        let names = |v: Vec<PathBuf>| {
+            let mut n: Vec<String> = v.iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            n.sort();
+            n
+        };
+        let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        assert_eq!(names(unused(&thumbs, &used, long_ago)), ["gone.jpg.L256.webp"], "its picture is gone");
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+        assert_eq!(names(unused(&thumbs, &used, later)), ["gone.jpg.L256.webp", "gone.jpg.L512.webp.part"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -398,6 +398,21 @@ export function textureCss(l: Look): string {
   return hex;
 }
 
+/** A textured look's tile, for the Wall's paper (WallPaper.svelte), which moves it with the pan:
+ * its size (px, never scaled with the Wall's zoom) and its picture once made (null meanwhile: the
+ * board's own background shows through, still). Plain, watercolour and a photo have none: they
+ * stay still behind the Wall. */
+export function tileOf(l: Look): { url: string | null; size: number } | null {
+  void tiles.v;
+  if (l.bg === "plain" || l.bg === "watercolour" || l.bg === "picture") return null;
+  const t = tileSvg(l);
+  if (!t) return null;
+  const key = tileKey(l);
+  const made = tileCache.get(key);
+  if (!made) void make(l, key).catch(() => {});
+  return { url: made?.url ?? null, size: t.size };
+}
+
 /** Ready-made for a look (so a crossfade can wait for it). */
 export async function tileReady(l: Look): Promise<void> {
   if (l.bg === "plain" || l.bg === "watercolour" || l.bg === "picture") return;

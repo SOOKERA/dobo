@@ -23,6 +23,10 @@ Juste en dessous, le nom du tableau indique quel style il affiche ; **Reprendr
 
 Le style d’un tableau, comme le style principal, a sa version claire et sa version sombre. Un dossier affiche le style du tableau principal de son espace, et **Tout** le style principal. Vos styles, thèmes et mélanges servent à tous les tableaux. D’un tableau à l’autre, le fond passe en fondu pendant que les notes glissent. **Annuler** un changement fait sur un autre tableau rouvre d’abord ce tableau, pour que vous le voyiez. Supprimer un tableau emporte son style, et **Annuler** les rend tous les deux.
 
+## Sur le mur
+
+Le [mur](the-wall.md) d’un tableau montre le style de ce tableau : ses deux côtés vont ensemble. Le panneau Style s’ouvre depuis le mur comme depuis les colonnes (**Style**, **Ctrl+Maj+S**, ou un clic droit sur un endroit vide › **Changer le fond…**), et ce que vous changez se voit des deux côtés. Le papier, le liège, le kraft et les autres textures suivent le mur quand vous le déplacez et gardent leur grain à tous les zooms ; l’aquarelle et votre propre image restent immobiles derrière. Les punaises et le ruban y tiennent les notes aussi. Le texte, les fils et le nom des zones, tracés sur le fond lui-même, prennent l’encre du fond plutôt que celle du mode : claire sur le cyanotype ou le feutre en mode clair, foncée sur un fond clair en mode sombre (sur votre propre image, celle du mode).
+
 ## Vos propres styles
 
 Changez n’importe quoi et le panneau affiche « Modifié d’après Panneau liège ». Donnez-lui un nom et cliquez sur **Garder ce style** : il rejoint **Vos styles**. **Réinitialiser** revient au point de départ. Sur l’un des vôtres, **Mettre à jour « Mon bureau »** y garde le changement. Son petit menu le renomme, le duplique ou le supprime (**F2** ou un double-clic le renomme aussi).

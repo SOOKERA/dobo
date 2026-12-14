@@ -9,6 +9,7 @@ mod consent;
 mod db;
 mod failure;
 mod files;
+mod float;
 mod fullscreen;
 pub mod install;
 mod look;
@@ -28,6 +29,7 @@ mod terms;
 mod thumbs;
 mod tray;
 pub mod updates;
+mod wall;
 mod whatsnew;
 mod window;
 
@@ -66,7 +68,7 @@ pub struct Keys {
 
 /// Milliseconds on a clock that only goes forward (since Dobo started): never set back by a time
 /// sync or a change of the PC's clock, unlike `db::now_ms`.
-fn steady_ms() -> u64 {
+pub(crate) fn steady_ms() -> u64 {
     static START: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(std::time::Instant::now);
     START.elapsed().as_millis() as u64
 }
@@ -74,7 +76,7 @@ fn steady_ms() -> u64 {
 /// The floating window has stayed still long enough to save where it is: `ms` since its last
 /// move (`last`, on `steady_ms`) at `now`. A last move "after" now (it can't be) is seen as just
 /// now: never a wait of hours, never a save in the middle of a drag.
-fn still_for(last: u64, now: u64, ms: u64) -> bool {
+pub(crate) fn still_for(last: u64, now: u64, ms: u64) -> bool {
     now.saturating_sub(last) >= ms
 }
 
@@ -188,9 +190,10 @@ fn load_all(window: tauri::WebviewWindow, state: State<AppState>) -> R<Everythin
         }
         db::load_all(&conn)?
     };
-    // (Their thumbs found after the notes are let go: a slow drive never holds them.)
+    // (Their thumbs, and the walls' pictures their ladders, found after the notes are let go: a
+    // slow drive never holds them.)
     if let Ok(pictures) = paths::sub("pictures") {
-        thumbs::attach(&mut all.pictures, &pictures);
+        thumbs::attach_all(&mut all.pictures, &mut all.wall_items, &pictures);
     }
     Ok(all)
 }
@@ -435,8 +438,8 @@ fn unused_files(folder: &std::path::Path, used: &std::collections::HashSet<Strin
         .collect()
 }
 
-/// Every picture file the notes and looks use (`file_key`s): note pictures, link previews'
-/// pictures and the board's background pictures. Any read that fails is an error, and so is an
+/// Every picture file the notes and looks use (`file_key`s): note pictures, the walls' pictures
+/// (their live rows: wall.rs), link previews' pictures and the board's background pictures. Any read that fails is an error, and so is an
 /// empty answer while the notes do have pictures: never "nothing is used", which would delete
 /// every picture. With whether the background pictures are known (`false`: a look setting that
 /// can't be read, `look::background_pictures`: the backgrounds folder is then left alone).
@@ -445,10 +448,17 @@ fn used_files(conn: &Connection) -> R<(std::collections::HashSet<String>, bool)>
     if pictures.is_empty() && db::picture_count(conn)? > 0 {
         return Err("the pictures couldn’t be listed".into());
     }
+    let on_walls = wall::live_picture_paths(conn)?;
     let previews = db::preview_images(conn)?;
     let backgrounds = look::background_pictures(conn)?;
     let known = backgrounds.is_some();
-    let used = pictures.into_iter().chain(previews.into_iter().map(|(_, p)| p)).chain(backgrounds.unwrap_or_default()).filter_map(|p| file_key(&p)).collect();
+    let used = pictures
+        .into_iter()
+        .chain(on_walls)
+        .chain(previews.into_iter().map(|(_, p)| p))
+        .chain(backgrounds.unwrap_or_default())
+        .filter_map(|p| file_key(&p))
+        .collect();
     Ok((used, known))
 }
 
@@ -567,15 +577,20 @@ fn language_now(app: AppHandle) -> LanguageNow {
     LanguageNow { choice, system: i18n::system(), hour12: clock::hour12() }
 }
 
-/// The tray's menu and tooltip, in the language and with the shortcuts as they are now.
+/// The tray's menu and tooltip, in the language and with the shortcuts as they are now. While a
+/// picture or a zone floats on top, "Floating pictures" too (tray.rs `float_menu`): click-through
+/// off, close them all.
 fn tray_menu(app: &AppHandle, keys: &Keys) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", tr!("Open {}", "Ouvrir {}", APP_NAME), true, None::<&str>)?;
     let dump = MenuItem::with_id(app, "dump", tr!("+ Dump  ({})", "+ Déposer  ({})", i18n::keys(&keys.dump)), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", tr!("Quit {}", "Quitter {}", APP_NAME), true, None::<&str>)?;
-    Menu::with_items(app, &[&open, &dump, &quit])
+    match tray::float_menu(app)? {
+        Some(floats) => Menu::with_items(app, &[&open, &dump, &floats, &quit]),
+        None => Menu::with_items(app, &[&open, &dump, &quit]),
+    }
 }
 
-fn refresh_tray(app: &AppHandle) {
+pub(crate) fn refresh_tray(app: &AppHandle) {
     let Some(tray) = app.tray_by_id("main") else { return };
     let keys = {
         let st = app.state::<AppState>();
@@ -939,20 +954,259 @@ async fn make_thumb(path: String) -> R<Option<thumbs::Thumb>> {
     if !thumbs::is_own_picture(&path, &pictures) {
         return Err("not one of Dobo’s pictures".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-        let _calm = BelowNormal::now();
-        thumbs::make(std::path::Path::new(&path))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || on_thumbs_thread(|| thumbs::make(std::path::Path::new(&path)))).await.map_err(|e| e.to_string())?
+}
+
+/// `make` run as the thumbs are made: one at a time (the board's thumbs and the walls' rungs
+/// alike), at a lower priority than the windows. On a thread that may wait (`spawn_blocking`).
+fn on_thumbs_thread<T>(make: impl FnOnce() -> T) -> T {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let _calm = BelowNormal::now();
+    make()
 }
 
 #[tauri::command]
 fn delete_picture(state: State<AppState>, id: i64) -> R<()> {
     db::delete_picture(&state.db.lock().unwrap(), id)?;
     Ok(())
+}
+
+// ---- The walls (wall.rs) ----
+
+/// The page's changes to the walls (rows, then threads, in the order sent), all or nothing:
+/// answers the rows touched, whole.
+#[tauri::command(async)]
+fn wall_write(state: State<AppState>, items: Vec<wall::WallPatch>, links: Vec<wall::LinkPatch>) -> R<wall::WallSaved> {
+    wall::write(&state.db.lock().unwrap(), &items, &links)
+}
+
+/// A pasted picture put on a wall (the bytes come as the request body; the wall `board`, the
+/// world point `x`, `y` it is centred on and its kind `ext` as headers). Never a web address:
+/// only what the page was given.
+#[tauri::command(async)]
+fn wall_save_picture(state: State<AppState>, request: tauri::ipc::Request) -> R<wall::WallItem> {
+    let header = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).map(String::from);
+    let board = header("board").ok_or("board missing")?;
+    let at = |k: &str| header(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()).ok_or(format!("{k} missing"));
+    let (x, y) = (at("x")?, at("y")?);
+    let ext = header("ext").unwrap_or_else(|| "png".into());
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("no picture".into()) };
+    if bytes.len() as u64 > PICTURE_MAX {
+        return Err(too_big());
+    }
+    let path = new_picture_path(&ext)?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    // (Its hash and size before the notes are held.)
+    let file = wall::Imported::of_bytes(&path.to_string_lossy(), bytes);
+    put_on_wall(&state, &board, x, y, file, wall::Came::Pasted)
+}
+
+/// A picture file dropped on a wall (a path on this computer, never a web address): copied next to
+/// the notes, as a note's are, and centred on `x`, `y`.
+#[tauri::command(async)]
+fn wall_add_picture_file(state: State<AppState>, path: String, board: String, x: f64, y: f64) -> R<wall::WallItem> {
+    let src = std::path::Path::new(&path);
+    let cant = || tr!("That picture can’t be read.", "Cette image ne peut pas être lue.");
+    let meta = std::fs::metadata(src).map_err(|_| cant())?;
+    if !meta.is_file() {
+        return Err(tr!("That isn’t a picture file.", "Ce n’est pas un fichier image."));
+    }
+    if meta.len() > PICTURE_MAX {
+        return Err(too_big());
+    }
+    // (Read once: copied from these bytes, hashed and measured before the notes are held.)
+    let bytes = std::fs::read(src).map_err(|_| cant())?;
+    if bytes.len() as u64 > PICTURE_MAX {
+        return Err(too_big());
+    }
+    let dest = new_picture_path(src.extension().and_then(|e| e.to_str()).unwrap_or("png"))?;
+    std::fs::write(&dest, &bytes).map_err(|e| e.to_string())?;
+    let file = wall::Imported::of_bytes(&dest.to_string_lossy(), &bytes);
+    // (Its own name kept: its plain tile says it if it can't be shown, never Dobo's copy's.)
+    let name = src.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    put_on_wall(&state, &board, x, y, file, wall::Came::File(name))
+}
+
+/// A picture just copied into the pictures folder put on a wall (its file taken away again when it
+/// can't be), then its first rungs queued.
+fn put_on_wall(state: &State<AppState>, board: &str, x: f64, y: f64, file: wall::Imported, came: wall::Came) -> R<wall::WallItem> {
+    let put = wall::add_picture_as(&state.db.lock().unwrap(), board, x, y, &file, came);
+    let mut item = match put {
+        Ok(item) => item,
+        Err(e) => {
+            let _ = std::fs::remove_file(&file.path);
+            return Err(e);
+        }
+    };
+    // (A new file: no rung made yet.)
+    item.ladder = Some(vec![]);
+    queue_rungs(&file);
+    Ok(item)
+}
+
+/// The rungs a picture just put on a wall is first shown with (256 and 1024, each only below its
+/// own long side), made in the background with the thumbs (`on_thumbs_thread`).
+fn queue_rungs(file: &wall::Imported) {
+    let Ok(pictures) = paths::sub("pictures") else { return };
+    let wanted = rungs_wanted(file, &pictures);
+    if wanted.is_empty() {
+        return;
+    }
+    let path = file.path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(e) = on_thumbs_thread(|| thumbs::make_rungs(std::path::Path::new(&path), &wanted)) {
+            eprintln!("A wall picture's smaller copies weren't made: {e}");
+        }
+    });
+}
+
+/// `queue_rungs`' sizes for `file`: 256 and 1024, each below its own long side; none for a file
+/// that isn't one of Dobo's own pictures (`pictures`): never a file elsewhere, nor a folder of
+/// thumbs made beside it.
+fn rungs_wanted(file: &wall::Imported, pictures: &std::path::Path) -> Vec<u32> {
+    let Some((w, h)) = file.px else { return vec![] };
+    if !thumbs::is_own_picture(&file.path, pictures) {
+        return vec![];
+    }
+    [256, 1024].into_iter().filter(|n| *n < w.max(h)).collect()
+}
+
+/// The file of a note's picture (`path`) taken out onto a wall, read before the notes are held:
+/// only a file of Dobo's own pictures folder (`pictures`) is hashed and measured. A path from a
+/// backup may name another computer, which Dobo never reaches on its own: that one comes as a
+/// plain tile, never read.
+fn unpin_file(path: String, pictures: Option<&std::path::Path>) -> wall::Imported {
+    if pictures.is_some_and(|p| thumbs::directly_in(&path, p)) {
+        wall::Imported::of_file(&path)
+    } else {
+        wall::Imported { path, sha256: None, px: None }
+    }
+}
+
+/// Put in the note: the wall's picture `wall_id` becomes one of the note's (`picture`: that exact
+/// row back, for Undo and Redo), the same file. Answers the note's picture, with its thumb when it
+/// has one.
+#[tauri::command(async)]
+fn wall_pin(state: State<AppState>, wall_id: String, note_id: i64, picture: Option<Picture>) -> R<Picture> {
+    let mut p = wall::pin(&state.db.lock().unwrap(), &wall_id, note_id, picture.as_ref())?;
+    if let Ok(pictures) = paths::sub("pictures") {
+        thumbs::attach(std::slice::from_mut(&mut p), &pictures);
+    }
+    Ok(p)
+}
+
+/// Taken out of the note: the note's picture `picture_id` onto the wall `board`, centred on `x`,
+/// `y`, `w` wide (`wall_id`: that row back at its own spot, for Undo and Redo), the same file.
+#[tauri::command(async)]
+fn wall_unpin(state: State<AppState>, picture_id: i64, board: String, x: f64, y: f64, w: f64, wall_id: Option<String>) -> R<wall::WallSaved> {
+    // A new row: the picture's file hashed and measured before the notes are held for the change.
+    // (Only a file of Dobo's own pictures folder is read: a path from a backup may name another
+    // computer, which Dobo never reaches on its own. Another one comes as a plain tile.)
+    let file = match wall_id {
+        Some(_) => None,
+        None => {
+            let path = db::get_picture(&state.db.lock().unwrap(), picture_id).map_err(|_| tr!("That picture isn’t there any more.", "Cette image n’existe plus."))?.path;
+            Some(unpin_file(path, paths::sub("pictures").ok().as_deref()))
+        }
+    };
+    // (The wall's row, then the strokes it had on the wall before it went into its note: W9.)
+    let mut saved = wall::unpin(&state.db.lock().unwrap(), picture_id, &board, x, y, w, wall_id.as_deref(), file.as_ref())?;
+    if let (Ok(pictures), Some(item)) = (paths::sub("pictures"), saved.items.first_mut())
+        && let Some(path) = item.path.as_deref()
+    {
+        item.ladder = Some(thumbs::ladder_of(path, &pictures));
+    }
+    if let Some(file) = &file {
+        queue_rungs(file);
+    }
+    Ok(saved)
+}
+
+/// Where a wall picture's rung stands (`wall_thumb`).
+#[derive(Debug, PartialEq)]
+enum Rung {
+    /// Made already: its file.
+    Made(String),
+    /// To make (or to find it can't be), on the thumbs thread.
+    ToMake,
+    /// Never: not one of Dobo's own pictures (gone from the pictures folder, or a backup's row
+    /// naming another computer's folder). Never read; the Wall shows its tile (audit W2b-fixes M1).
+    Cannot,
+}
+
+/// `wall_thumb`'s checks: a ladder size, else an error (the front never asks one); a picture not
+/// of Dobo's own (`pictures`) can't have one, for good; a rung made already is answered at once,
+/// without waiting behind the thumbs being made.
+fn rung_in(path: &str, long: u32, pictures: &std::path::Path) -> R<Rung> {
+    if !thumbs::LADDER.contains(&long) {
+        return Err("not a ladder size".into());
+    }
+    if !thumbs::is_own_picture(path, pictures) {
+        return Ok(Rung::Cannot);
+    }
+    if thumbs::ladder_of(path, pictures).contains(&long) {
+        let name = thumbs::own_name(path).ok_or("no file name")?;
+        return Ok(Rung::Made(pictures.join(thumbs::DIR).join(thumbs::rung_name(name, long)).to_string_lossy().into_owned()));
+    }
+    Ok(Rung::ToMake)
+}
+
+/// A wall picture's rung of `long` px (thumbs.rs `LADDER`): its file, made now unless it was
+/// already (waiting its turn with the thumbs). None when it can't be: at or above the picture's
+/// own long side (the picture itself is that rung; but a moving one gets its smallest rung, a
+/// still, at its own size: thumbs.rs `still_size`), too big to read, or unreadable, and for any
+/// file not of Dobo's own (never read). So None is "can't be, for good" (the Wall's tile) and an
+/// error "not just now" (asked again).
+#[tauri::command(async)]
+async fn wall_thumb(path: String, long: u32) -> R<Option<String>> {
+    let pictures = paths::sub("pictures")?;
+    match rung_in(&path, long, &pictures)? {
+        Rung::Made(file) => return Ok(Some(file)),
+        Rung::Cannot => return Ok(None),
+        Rung::ToMake => {}
+    }
+    tauri::async_runtime::spawn_blocking(move || on_thumbs_thread(|| thumbs::make_rungs(std::path::Path::new(&path), &[long])))
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|mut v| v.pop().flatten())
+}
+
+/// `wall_moving`'s answer for a picture of Dobo's own (`pictures`): its file's size when it moves
+/// (the Wall plays it, hovered or selected, only up to 8 MB), None when it is still or can't be
+/// read, and for any other file or one gone (never read: held still, as the Wall shows its tile;
+/// audit W2b-fixes M1).
+fn moving_in(path: &str, pictures: &std::path::Path) -> R<Option<u64>> {
+    if !thumbs::is_own_picture(path, pictures) {
+        return Ok(None);
+    }
+    let p = std::path::Path::new(path);
+    Ok(if thumbs::moves(p) { std::fs::metadata(p).ok().map(|m| m.len()) } else { None })
+}
+
+/// Whether a wall picture moves (a GIF, an animated WebP or PNG): its file's size when it does,
+/// None when it is still. The Wall shows a moving one still until it is hovered or selected.
+/// Read from the file's header (and a GIF's first two frames), off the thumbs' turn, but at their
+/// lower priority (a big GIF's two frames are decoded: never ahead of the windows; audit L13).
+#[tauri::command(async)]
+async fn wall_moving(path: String) -> R<Option<u64>> {
+    let pictures = paths::sub("pictures")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _calm = BelowNormal::now();
+        moving_in(&path, &pictures)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The dock's Picture tool: pictures of this computer picked for a wall (several at once). Only
+/// their paths: each is then copied as a dropped one is (`wall_add_picture_file`). None picked:
+/// none. The picker opens here rather than from the page, so no folder joins the asset scope.
+#[tauri::command(async)]
+fn wall_pick_pictures(app: AppHandle, window: tauri::Window) -> R<Vec<String>> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = app.dialog().file().set_parent(&window).add_filter(tr!("Pictures", "Images"), &look::PICTURE_EXT).blocking_pick_files();
+    Ok(picked.unwrap_or_default().into_iter().filter_map(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned()).collect())
 }
 
 // ---- Peeking titles, a note saved as a picture, backups ----
@@ -1174,6 +1428,14 @@ fn set_shortcut(app: AppHandle, state: State<AppState>, which: String, accel: St
         if let Ok(o) = parse_keys(&old) {
             let _ = gs.register(o);
         }
+        // (A float holds these keys while it lets clicks through: Dobo's own, for now.)
+        if float::holds(&app, &new) {
+            return Err(tr!(
+                "{} turns click-through off while a floating window lets clicks through. Turn click-through off, or try another one.",
+                "{} désactive les clics traversants tant qu’une fenêtre flottante laisse passer les clics. Désactivez-les, ou essayez-en un autre.",
+                i18n::keys(&accel)
+            ));
+        }
         return Err(tr!("Another app already uses {}. Try another one.", "Une autre appli utilise déjà {}. Essayez-en un autre.", i18n::keys(&accel)));
     }
     {
@@ -1183,6 +1445,8 @@ fn set_shortcut(app: AppHandle, state: State<AppState>, which: String, accel: St
     state.taken.lock().unwrap().retain(|w| *w != which);
     db::set_setting(&state.db.lock().unwrap(), &format!("shortcut_{which}"), &serde_json::json!(accel))?;
     refresh_tray(&app);
+    // (Off Ctrl+Alt+T: a float that found them in use takes them now.)
+    float::shortcut_moved(&app, &old);
     Ok(())
 }
 
@@ -1541,6 +1805,7 @@ enum InApp {
     BackForward,
     Boards,
     Calendar,
+    Wall,
 }
 
 fn in_app_what(w: InApp) -> String {
@@ -1553,6 +1818,7 @@ fn in_app_what(w: InApp) -> String {
         InApp::BackForward => tr!("Back and Forward", "Retour et Suivant"),
         InApp::Boards => tr!("the boards and folders", "les tableaux et dossiers"),
         InApp::Calendar => tr!("the calendar", "le calendrier"),
+        InApp::Wall => tr!("the wall", "le mur"),
     }
 }
 
@@ -1577,6 +1843,7 @@ static IN_APP_KEYS: std::sync::LazyLock<Vec<(String, InApp)>> = std::sync::LazyL
                 Some("back") => InApp::BackForward,
                 Some("boards") => InApp::Boards,
                 Some("calendar") => InApp::Calendar,
+                Some("wall") => InApp::Wall,
                 other => panic!("in-app-keys.json: unknown what {other:?}"),
             };
             (k["accel"].as_str().expect("in-app-keys.json: accel").to_string(), what)
@@ -1605,25 +1872,37 @@ fn stored_keys(conn: &Connection) -> Keys {
         }
     }
     // A default it went back to may be the key the other shortcut uses: that one goes back to
-    // its own default too (the two defaults differ), so they never share a key.
+    // its own default too (the two defaults differ), so they never share a key. Its why is
+    // "taken", with `by` the shortcut now on its old key (it was never refused itself).
     let same = |a: &str, b: &str| matches!((parse_keys(a), parse_keys(b)), (Ok(x), Ok(y)) if x == y);
     if !moved.is_empty() && same(&keys.toggle, &keys.dump) {
-        let other = if moved[0]["which"] == "toggle" { ("dump", &mut keys.dump, DEFAULT_DUMP) } else { ("toggle", &mut keys.toggle, DEFAULT_TOGGLE) };
+        let first = moved[0]["which"].as_str().unwrap_or("toggle").to_string();
+        let other = if first == "toggle" { ("dump", &mut keys.dump, DEFAULT_DUMP) } else { ("toggle", &mut keys.toggle, DEFAULT_TOGGLE) };
         let (which, cur, default) = other;
-        moved.push(serde_json::json!({ "which": which, "from": cur.clone(), "to": default, "why": "in_app" }));
+        moved.push(serde_json::json!({ "which": which, "from": cur.clone(), "to": default, "why": "taken", "by": first }));
         *cur = default.to_string();
         let _ = db::set_setting(conn, &format!("shortcut_{which}"), &serde_json::json!(default));
     }
     // The search shortcut (inside the app only) the same way: saved before more keys were Dobo's
     // own (undo, the size keys, Back / Forward, moving a line), it would take them from the app.
     // It goes to Ctrl+F, or, when a global shortcut is on Ctrl+F (which would win: search would
-    // never open with its key), to the next of `SEARCH_KEYS` that neither uses.
-    if let Some(search) = db::get_setting(conn, "shortcut_search").and_then(|v| v.as_str().map(String::from))
-        && let Some(why) = refused(&search)
-    {
-        let to = SEARCH_KEYS.into_iter().find(|k| !same(k, &keys.toggle) && !same(k, &keys.dump)).unwrap_or(DEFAULT_SEARCH);
-        moved.push(serde_json::json!({ "which": "search", "from": search, "to": to, "why": why }));
-        let _ = db::set_setting(conn, "shortcut_search", &serde_json::json!(to));
+    // never open with its key), to the next of `SEARCH_KEYS` that neither uses. A global shortcut
+    // that moved may also have landed on the search shortcut's key (Open or hide off
+    // Ctrl+Shift+W onto Ctrl+Shift+Space, pushing Quick dump onto Ctrl+Shift+D, search's key):
+    // the global would win and search never open, so search moves the same way, said once.
+    // (Pushed by a global, its why is "taken", `by` that global: its key was never refused.)
+    if let Some(search) = db::get_setting(conn, "shortcut_search").and_then(|v| v.as_str().map(String::from)) {
+        let by = (!moved.is_empty()).then(|| if same(&search, &keys.toggle) { Some("toggle") } else if same(&search, &keys.dump) { Some("dump") } else { None }).flatten();
+        let why = refused(&search).or(by.map(|_| "taken"));
+        if let Some(why) = why {
+            let to = SEARCH_KEYS.into_iter().find(|k| !same(k, &keys.toggle) && !same(k, &keys.dump)).unwrap_or(DEFAULT_SEARCH);
+            let mut m = serde_json::json!({ "which": "search", "from": search, "to": to, "why": why });
+            if why == "taken" {
+                m["by"] = serde_json::json!(by);
+            }
+            moved.push(m);
+            let _ = db::set_setting(conn, "shortcut_search", &serde_json::json!(to));
+        }
     }
     if !moved.is_empty() {
         let _ = db::set_setting(conn, "shortcut_moved", &serde_json::Value::Array(moved));
@@ -1682,13 +1961,18 @@ pub fn reload_settings(app: &AppHandle) {
             cur.to_string()
         }
     };
-    let (toggle, dump) = (swap(&toggle, new.toggle), swap(&dump, new.dump));
+    let (toggle_now, dump_now) = (swap(&toggle, new.toggle), swap(&dump, new.dump));
+    let moved: Vec<String> = [(toggle, &toggle_now), (dump, &dump_now)].into_iter().filter(|(was, now)| was != *now).map(|(was, _)| was).collect();
     {
         let mut k = state.keys.lock().unwrap();
-        k.toggle = toggle;
-        k.dump = dump;
+        k.toggle = toggle_now;
+        k.dump = dump_now;
     }
     note_taken_shortcuts(app);
+    // (Off Ctrl+Alt+T: a float that found them in use takes them now.)
+    for was in moved {
+        float::shortcut_moved(app, &was);
+    }
     // The restored language, as when it is set (`set_setting`): notifications, the tray menu (its
     // shortcuts as kept just above) and dialogs follow at once, and Dobo Setup and the uninstaller speak it too.
     i18n::set(&language);
@@ -1774,6 +2058,9 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
     let wait = window::edge_wait(db::get_setting(&conn, "edge_wait").as_ref());
     let keys = stored_keys(&conn);
     let prefs = window::Prefs::read(&conn);
+    // Floats don't open again at start; the places kept for items gone from their walls go.
+    float::prune_at_start(&conn);
+    app.manage(float::Floats::default());
     app.manage(AppState {
         db: Mutex::new(conn),
         moves: AtomicU64::new(0),
@@ -1844,6 +2131,8 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
         .on_menu_event(|app, e| match e.id.as_ref() {
             "open" => window::show(app),
             "dump" => window::show_dump(app),
+            tray::FLOATS_OFF => float::release(app),
+            tray::FLOATS_CLOSE => float::close_all(app),
             "quit" => {
                 window::hide(app);
                 app.exit(0)
@@ -1966,6 +2255,9 @@ pub fn run() {
                         window::toggle(app);
                     } else if dump.as_ref() == Some(shortcut) {
                         window::show_dump(app);
+                    } else if float::is_release(shortcut) {
+                        // Ctrl+Alt+T, held while a float is open: click-through off.
+                        float::release(app);
                     }
                 })
                 .build(),
@@ -1994,6 +2286,11 @@ pub fn run() {
         .on_window_event(|win, event| {
             // (Events while Dobo is still starting, before its state exists: nothing to do yet.)
             if win.app_handle().try_state::<AppState>().is_none() {
+                return;
+            }
+            // A picture or a zone floating on top (float.rs): its own.
+            if let Some(id) = float::id_of(win.label()) {
+                float::window_event(win.app_handle(), id, event);
                 return;
             }
             if win.label() == "dump" {
@@ -2093,6 +2390,14 @@ pub fn run() {
             delete_picture,
             make_thumb,
             release_picture,
+            wall_write,
+            wall_save_picture,
+            wall_add_picture_file,
+            wall_pin,
+            wall_unpin,
+            wall_thumb,
+            wall_moving,
+            wall_pick_pictures,
             set_shortcut,
             shortcuts_taken,
             get_autostart,
@@ -2124,7 +2429,15 @@ pub fn run() {
             update_restart,
             recovery_state,
             recovery_choose,
-            recovery_continue
+            recovery_continue,
+            float::wall_float_open,
+            float::wall_float_feed,
+            float::wall_float_close,
+            float::wall_float_hello,
+            float::wall_float_set,
+            float::wall_floats_open,
+            float::wall_float_drag,
+            float::wall_float_fit
         ])
         .build(tauri::generate_context!());
     let app = match app {
@@ -2180,7 +2493,7 @@ mod tests {
     /// they can be recovered whole; one that can't be read at all: nothing is cleaned up.
     #[test]
     fn the_clean_up_keeps_the_pictures_of_notes_put_aside() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-{}", crate::db::test_tag()));
         let pictures = dir.join("pictures");
         std::fs::create_dir_all(&pictures).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
@@ -2219,7 +2532,7 @@ mod tests {
     /// look uses it any more (you switched to another background, or Undo); others go.
     #[test]
     fn the_clean_up_keeps_your_last_picture() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-bg-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-bg-{}", crate::db::test_tag()));
         let backgrounds = dir.join("backgrounds");
         std::fs::create_dir_all(&backgrounds).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
@@ -2240,7 +2553,7 @@ mod tests {
     /// never takes it, whatever the main look is.
     #[test]
     fn the_clean_up_keeps_a_picture_only_a_board_uses() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-board-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-board-{}", crate::db::test_tag()));
         let backgrounds = dir.join("backgrounds");
         std::fs::create_dir_all(&backgrounds).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
@@ -2268,7 +2581,7 @@ mod tests {
     /// backup D1).
     #[test]
     fn the_clean_up_keeps_the_pictures_kept_from_boards_looks() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-kept-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-kept-{}", crate::db::test_tag()));
         let backgrounds = dir.join("backgrounds");
         std::fs::create_dir_all(&backgrounds).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 3600);
@@ -2294,7 +2607,7 @@ mod tests {
     /// still leaves it.
     #[test]
     fn your_last_picture_on_an_unplugged_drive_survives_the_clean_up() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-unplugged-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-unplugged-{}", crate::db::test_tag()));
         let (away, gone) = (dir.join("drive"), dir.join("drive-unplugged"));
         std::fs::create_dir_all(&away).unwrap();
         let backgrounds = dir.join("data").join("backgrounds");
@@ -2333,7 +2646,7 @@ mod tests {
     /// A damaged last picture is forgotten at start, so it never stops the clean-up for good.
     #[test]
     fn a_damaged_look_setting_keeps_every_background() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-bad-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-bad-{}", crate::db::test_tag()));
         let (backgrounds, pictures) = (dir.join("backgrounds"), dir.join("pictures"));
         std::fs::create_dir_all(&backgrounds).unwrap();
         std::fs::create_dir_all(&pictures).unwrap();
@@ -2433,13 +2746,24 @@ mod tests {
             v["permissions"].as_array().unwrap().iter().filter_map(|p| p.as_str()?.strip_prefix("allow-").map(|c| c.replace('-', "_"))).collect()
         };
         let main = allowed(include_str!("../capabilities/main.json"));
+        // (A float's page's own: never the board's.)
+        let float_only = ["wall_float_hello", "wall_float_set", "wall_float_drag", "wall_float_fit"];
         for c in &handled {
-            assert!(main.contains(c), "the board may call {c}");
+            assert_eq!(main.contains(c), !float_only.contains(&c.as_str()), "the board may call {c}, and only if it is the board's");
         }
         let dump = allowed(include_str!("../capabilities/dump.json"));
         assert_eq!(dump, ["language_now", "dark_mode_now", "dump_item", "save_picture", "fetch_preview", "set_item_link", "hide_dump"]);
+        // A float on top (float.rs): what its page shows and its own window, nothing that writes
+        // the notes; its windows only.
+        let float_cap = include_str!("../capabilities/float.json");
+        let floats = allowed(float_cap);
+        assert_eq!(floats, ["language_now", "dark_mode_now", "own_folders", "wall_thumb", "wall_float_hello", "wall_float_set", "wall_float_close", "wall_float_drag", "wall_float_fit"]);
+        // (It moves and sizes itself through float.rs, never the system's loops.)
+        assert!(!float_cap.contains("core:window:"), "no window permission for a float's page");
+        let v: serde_json::Value = serde_json::from_str(float_cap).unwrap();
+        assert_eq!(v["windows"], serde_json::json!([format!("{}*", float::PREFIX)]));
         // Nothing broad: no core:default (trays, menus, images from any path, devtools).
-        for file in [include_str!("../capabilities/main.json"), include_str!("../capabilities/dump.json")] {
+        for file in [include_str!("../capabilities/main.json"), include_str!("../capabilities/dump.json"), float_cap] {
             assert!(!file.contains("core:default") && !file.contains(":default\""));
             // No system dialog from the page: the plugin's `open` would add what is picked to the
             // asset scope. The pickers are Dobo's own commands (pick_backup_folder, look.rs).
@@ -2527,6 +2851,96 @@ mod tests {
         db::set_setting(&conn, "shortcut_toggle", &serde_json::json!("Ctrl+Alt+A")).unwrap();
         assert_eq!(stored_keys(&conn).toggle, "Ctrl+Alt+A");
         assert!(db::get_setting(&conn, "shortcut_moved").is_none());
+    }
+
+    /// Ctrl+Shift+W turns a board over to its Wall inside the app (W5): a global shortcut or the
+    /// search shortcut saved on it earlier goes back to its default at the next start, said once,
+    /// in the words of what it does inside ("the wall").
+    #[test]
+    fn a_shortcut_on_the_walls_key_moves_at_the_next_start() {
+        assert!(in_app_key("Ctrl+Shift+W"));
+        assert!(in_app_key("Shift+Ctrl+W"));
+        assert!(!in_app_key("Ctrl+W"));
+        assert!(!in_app_key("Ctrl+Alt+W"));
+        assert_eq!(refused("Ctrl+Shift+W"), Some("in_app"));
+        assert!(matches!(IN_APP_KEYS.iter().find(|(k, _)| k == "Ctrl+Shift+W"), Some((_, InApp::Wall))));
+        // Open or hide on it: back to its default; the search shortcut too (to a key no global
+        // shortcut uses).
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_toggle", &serde_json::json!("Shift+Ctrl+W")).unwrap();
+        db::set_setting(&conn, "shortcut_dump", &serde_json::json!("Alt+Q")).unwrap();
+        db::set_setting(&conn, "shortcut_search", &serde_json::json!("Ctrl+Shift+W")).unwrap();
+        let k = stored_keys(&conn);
+        assert_eq!((k.toggle.as_str(), k.dump.as_str()), (DEFAULT_TOGGLE, "Alt+Q"));
+        assert_eq!(db::get_setting(&conn, "shortcut_toggle"), Some(serde_json::json!(DEFAULT_TOGGLE)));
+        assert_eq!(db::get_setting(&conn, "shortcut_dump"), Some(serde_json::json!("Alt+Q")));
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!(DEFAULT_SEARCH)));
+        let moved = db::get_setting(&conn, "shortcut_moved").unwrap();
+        assert_eq!((moved[0]["which"].as_str(), moved[0]["from"].as_str(), moved[0]["to"].as_str(), moved[0]["why"].as_str()), (Some("toggle"), Some("Shift+Ctrl+W"), Some(DEFAULT_TOGGLE), Some("in_app")));
+        assert_eq!((moved[1]["which"].as_str(), moved[1]["from"].as_str(), moved[1]["why"].as_str()), (Some("search"), Some("Ctrl+Shift+W"), Some("in_app")));
+        assert_eq!(moved.as_array().map(Vec::len), Some(2));
+        // Said once: the next start moves nothing more and says nothing new.
+        db::set_setting(&conn, "shortcut_moved", &serde_json::Value::Null).unwrap();
+        let again = stored_keys(&conn);
+        assert_eq!(again.toggle, DEFAULT_TOGGLE);
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!(DEFAULT_SEARCH)));
+        assert!(!db::get_setting(&conn, "shortcut_moved").is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty())));
+        // Quick dump on it, with Open or hide on Quick dump's own default: Quick dump goes back to
+        // its default, and the two never share a key.
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_dump", &serde_json::json!("Ctrl+Shift+W")).unwrap();
+        db::set_setting(&conn, "shortcut_toggle", &serde_json::json!(DEFAULT_DUMP)).unwrap();
+        let k = stored_keys(&conn);
+        assert_eq!((k.toggle.as_str(), k.dump.as_str()), (DEFAULT_TOGGLE, DEFAULT_DUMP));
+        // Another key with W stays as it is, and nothing is said.
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_toggle", &serde_json::json!("Ctrl+Alt+W")).unwrap();
+        db::set_setting(&conn, "shortcut_search", &serde_json::json!("Ctrl+Shift+F")).unwrap();
+        assert_eq!(stored_keys(&conn).toggle, "Ctrl+Alt+W");
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!("Ctrl+Shift+F")));
+        assert!(db::get_setting(&conn, "shortcut_moved").is_none());
+        // Open or hide moved off the Wall's key onto its default, which pushes Quick dump onto its
+        // own default, the search shortcut's key: search moves too (to a key neither uses), said
+        // once, so the three never share a key (W5 fix round, audit L1).
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_toggle", &serde_json::json!("Ctrl+Shift+W")).unwrap();
+        db::set_setting(&conn, "shortcut_dump", &serde_json::json!(DEFAULT_TOGGLE)).unwrap();
+        db::set_setting(&conn, "shortcut_search", &serde_json::json!(DEFAULT_DUMP)).unwrap();
+        let k = stored_keys(&conn);
+        assert_eq!((k.toggle.as_str(), k.dump.as_str()), (DEFAULT_TOGGLE, DEFAULT_DUMP));
+        let search = db::get_setting(&conn, "shortcut_search").and_then(|v| v.as_str().map(String::from)).unwrap();
+        assert_eq!(search, DEFAULT_SEARCH);
+        let moved = db::get_setting(&conn, "shortcut_moved").unwrap();
+        let whiches: Vec<_> = moved.as_array().unwrap().iter().map(|m| m["which"].as_str().unwrap().to_string()).collect();
+        assert_eq!(whiches, ["toggle", "dump", "search"]);
+        // (Each pushed one says by whom: Quick dump by Open or hide's default, search by Quick
+        // dump's. Extra audit L3.)
+        assert_eq!((moved[0]["why"].as_str(), moved[0].get("by")), (Some("in_app"), None));
+        assert_eq!((moved[1]["from"].as_str(), moved[1]["why"].as_str(), moved[1]["by"].as_str()), (Some(DEFAULT_TOGGLE), Some("taken"), Some("toggle")));
+        assert_eq!((moved[2]["from"].as_str(), moved[2]["to"].as_str(), moved[2]["why"].as_str(), moved[2]["by"].as_str()), (Some(DEFAULT_DUMP), Some(DEFAULT_SEARCH), Some("taken"), Some("dump")));
+        // (Said once: the next start moves nothing more.)
+        db::set_setting(&conn, "shortcut_moved", &serde_json::Value::Null).unwrap();
+        let again = stored_keys(&conn);
+        assert_eq!((again.toggle.as_str(), again.dump.as_str()), (DEFAULT_TOGGLE, DEFAULT_DUMP));
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!(DEFAULT_SEARCH)));
+        assert!(!db::get_setting(&conn, "shortcut_moved").is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty())));
+        // Search with nothing moved is left as it is, even on an unusual key.
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_search", &serde_json::json!("Ctrl+Shift+F")).unwrap();
+        stored_keys(&conn);
+        assert_eq!(db::get_setting(&conn, "shortcut_search"), Some(serde_json::json!("Ctrl+Shift+F")));
+        // Ctrl+D copies on the Wall (W5 fix round, audit L7): kept for the app the same way, a
+        // global shortcut saved on it moves at the next start, said once.
+        assert!(in_app_key("Ctrl+D"));
+        assert!(!in_app_key("Ctrl+Shift+D"));
+        assert_eq!(refused("Ctrl+D"), Some("in_app"));
+        assert!(matches!(IN_APP_KEYS.iter().find(|(k, _)| k == "Ctrl+D"), Some((_, InApp::Wall))));
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        db::set_setting(&conn, "shortcut_dump", &serde_json::json!("Ctrl+D")).unwrap();
+        let k = stored_keys(&conn);
+        assert_eq!(k.dump, DEFAULT_DUMP);
+        let moved = db::get_setting(&conn, "shortcut_moved").unwrap();
+        assert_eq!((moved[0]["which"].as_str(), moved[0]["from"].as_str(), moved[0]["why"].as_str()), (Some("dump"), Some("Ctrl+D"), Some("in_app")));
     }
 
     #[test]
@@ -2657,7 +3071,7 @@ mod tests {
 
     #[test]
     fn a_picture_still_in_use_is_never_cleaned_up_however_its_path_is_written() {
-        let dir = std::env::temp_dir().join(format!("dobo-purge-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-purge-{}", crate::db::test_tag()));
         let pics = dir.join("pictures");
         std::fs::create_dir_all(&pics).unwrap();
         let kept = old_file(&pics, "1700000000000-0.png", 3);
@@ -2687,6 +3101,148 @@ mod tests {
         let out = thumbs::unused(&made, &used, day_ago);
         assert_eq!(out, vec![gone_thumb]);
         assert!(!out.contains(&kept_thumb) && !out.contains(&upper_thumb));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A picture on a wall is in use while its row is live; one file both on a wall and in a
+    /// note stays while either still has it (Put in a note, Taken out: the same file).
+    #[test]
+    fn the_clean_up_keeps_the_pictures_on_the_walls() {
+        let dir = std::env::temp_dir().join(format!("dobo-purge-wall-{}", crate::db::test_tag()));
+        let pics = dir.join("pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        let shared = old_file(&pics, "1700000000000-0.png", 3);
+        let only_wall = old_file(&pics, "1700000000000-1.png", 3);
+        let off_wall = old_file(&pics, "1700000000000-2.png", 3);
+        let c = db::open(&dir.join(paths::DB_FILE)).unwrap();
+        let n = db::create_note(&c, "Hub", "work", "soft", "Sage").unwrap();
+        let file = |p: &Path| wall::Imported { path: p.to_string_lossy().into_owned(), sha256: None, px: Some((10, 10)) };
+        let in_note = db::add_picture(&c, n.id, None, &shared.to_string_lossy()).unwrap();
+        let on_wall = wall::add_picture(&c, "main:work", 0.0, 0.0, &file(&shared)).unwrap();
+        wall::add_picture(&c, "main:work", 0.0, 0.0, &file(&only_wall)).unwrap();
+        let gone = wall::add_picture(&c, "main:work", 0.0, 0.0, &file(&off_wall)).unwrap();
+        wall::write(&c, &[wall::WallPatch { id: Some(gone.id), gone: Some(true), ..Default::default() }], &[]).unwrap();
+        let unused = |c: &Connection| {
+            let (used, _) = used_files(c).unwrap();
+            unused_files(&pics, &used, std::time::SystemTime::now() - std::time::Duration::from_secs(24 * 3600))
+        };
+        assert_eq!(unused(&c), vec![off_wall.clone()], "a tombstoned row's file only");
+        // The note's picture goes: still on the wall.
+        db::delete_picture(&c, in_note.id).unwrap();
+        assert!(!unused(&c).contains(&shared));
+        // Back in the note, the wall's row gone: still in the note.
+        db::add_picture(&c, n.id, None, &shared.to_string_lossy()).unwrap();
+        wall::write(&c, &[wall::WallPatch { id: Some(on_wall.id), gone: Some(true), ..Default::default() }], &[]).unwrap();
+        assert!(!unused(&c).contains(&shared));
+        purge_in(&dir, &c).unwrap();
+        assert!(shared.is_file() && only_wall.is_file() && !off_wall.is_file());
+        drop(c);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The walls' commands read only Dobo's own pictures: a picture taken out of a note from
+    /// elsewhere (a backup naming another computer) comes as a plain tile, never read; rungs are
+    /// queued only for Dobo's own, below their own size; `wall_thumb` has none for another file or
+    /// one gone (never an error: that would be "not just now"), refuses a size off the ladder, and
+    /// answers a rung made already at once; `wall_moving` holds another file still.
+    #[test]
+    fn the_walls_commands_read_only_dobos_own_pictures() {
+        let dir = std::env::temp_dir().join(format!("dobo-wall-cmds-{}", crate::db::test_tag()));
+        let pictures = dir.join("pictures");
+        std::fs::create_dir_all(pictures.join(thumbs::DIR)).unwrap();
+        let png = |p: &Path, w: u32, h: u32| {
+            image::RgbImage::from_pixel(w, h, image::Rgb([200, 10, 10])).save(p).unwrap();
+            p.to_string_lossy().into_owned()
+        };
+        let big = png(&pictures.join("1-0.png"), 2000, 1000);
+        let small = png(&pictures.join("2-0.png"), 300, 200);
+        let outside = png(&dir.join("3-0.png"), 2000, 1000);
+        // Taken out of a note.
+        let own = unpin_file(big.clone(), Some(&pictures));
+        assert_eq!((own.px, own.sha256.as_ref().map(String::len)), (Some((2000, 1000)), Some(64)));
+        for path in [r"\\host\share\pictures\1-0.png".to_string(), outside.clone()] {
+            let tile = unpin_file(path.clone(), Some(&pictures));
+            assert_eq!((tile.path, tile.px, tile.sha256), (path, None, None), "never read");
+        }
+        assert_eq!(unpin_file(big.clone(), None).px, None, "no pictures folder: none read");
+        // The first rungs.
+        assert_eq!(rungs_wanted(&own, &pictures), vec![256, 1024]);
+        assert_eq!(rungs_wanted(&wall::Imported::of_file(&small), &pictures), vec![256]);
+        assert_eq!(rungs_wanted(&wall::Imported::of_file(&outside), &pictures), Vec::<u32>::new(), "not Dobo's own");
+        assert_eq!(rungs_wanted(&wall::Imported { path: big.clone(), sha256: None, px: None }, &pictures), Vec::<u32>::new(), "no size");
+        // A rung asked for.
+        // Not Dobo's own, or gone: none for good (the tile), never an error ("not just now").
+        assert_eq!(rung_in(&outside, 256, &pictures), Ok(Rung::Cannot));
+        assert_eq!(rung_in(r"\\host\share\1-0.png", 256, &pictures), Ok(Rung::Cannot));
+        assert_eq!(rung_in(&pictures.join("9-0.png").to_string_lossy(), 256, &pictures), Ok(Rung::Cannot), "gone");
+        assert!(rung_in(&big, 300, &pictures).is_err(), "off the ladder");
+        assert!(rung_in(&outside, 300, &pictures).is_err(), "off the ladder, whatever the file");
+        assert_eq!(rung_in(&big, 512, &pictures), Ok(Rung::ToMake));
+        let made = pictures.join(thumbs::DIR).join(thumbs::rung_name("1-0.png", 512));
+        std::fs::write(&made, b"webp").unwrap();
+        assert_eq!(rung_in(&big, 512, &pictures), Ok(Rung::Made(made.to_string_lossy().into_owned())), "made already: at once");
+        // Whether one moves (W2b): a still one None, a moving one its size, never another file.
+        assert_eq!(moving_in(&big, &pictures), Ok(None));
+        let gif = pictures.join("4-0.gif");
+        {
+            let mut out = Vec::new();
+            {
+                let mut enc = image::codecs::gif::GifEncoder::new(&mut out);
+                for c in [[200, 10, 10, 255], [10, 200, 10, 255]] {
+                    enc.encode_frame(image::Frame::new(image::RgbaImage::from_pixel(8, 8, image::Rgba(c)))).unwrap();
+                }
+            }
+            std::fs::write(&gif, out).unwrap();
+        }
+        let gif = gif.to_string_lossy().into_owned();
+        assert_eq!(moving_in(&gif, &pictures), Ok(Some(std::fs::metadata(&gif).unwrap().len())));
+        // Not Dobo's own or gone: still (None), never read, never an error.
+        let gone = pictures.join("5-0.gif").to_string_lossy().into_owned();
+        assert_eq!(moving_in(&outside, &pictures), Ok(None), "not Dobo's own: never read");
+        assert_eq!(moving_in(r"\\host\share\pictures\4-0.gif", &pictures), Ok(None));
+        assert_eq!(moving_in(&gone, &pictures), Ok(None), "not there");
+        // A moving one removed from the folder: still from then on.
+        let copy = pictures.join("6-0.gif");
+        std::fs::copy(&gif, &copy).unwrap();
+        let copy = copy.to_string_lossy().into_owned();
+        assert!(matches!(moving_in(&copy, &pictures), Ok(Some(_))));
+        std::fs::remove_file(&copy).unwrap();
+        assert_eq!(moving_in(&copy, &pictures), Ok(None), "removed: still");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Notes put aside by Dobo 1.4 have no walls: no wall pictures, never "can't be read" (which
+    /// would stop every clean-up while that file is there). Put aside by this one: their walls'
+    /// pictures are kept. A wall list that can't be read: an error, nothing cleaned up.
+    #[test]
+    fn notes_put_aside_with_or_without_walls() {
+        let dir = std::env::temp_dir().join(format!("dobo-purge-aside-{}", crate::db::test_tag()));
+        let pics = dir.join("pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        let aside_wall = old_file(&pics, "aside-wall.png", 3);
+        let nobodys = old_file(&pics, "nobodys.png", 3);
+        let conn = db::open(&dir.join(paths::DB_FILE)).unwrap();
+        {
+            let old = db::open(&dir.join("broken-2026-11-20.sqlite")).unwrap();
+            old.execute_batch("DROP TABLE wall_items; DROP TABLE wall_links;").unwrap();
+        }
+        {
+            let new = db::open(&dir.join("broken-2026-11-21.sqlite")).unwrap();
+            let file = wall::Imported { path: aside_wall.to_string_lossy().into_owned(), sha256: None, px: None };
+            wall::add_picture(&new, "main:personal", 0.0, 0.0, &file).unwrap();
+        }
+        purge_in(&dir, &conn).unwrap();
+        assert!(aside_wall.is_file(), "kept for the notes put aside");
+        assert!(!nobodys.is_file(), "the rest is cleaned up");
+        // One whose wall can't be read as Dobo makes it: nothing goes while it is there.
+        let other = old_file(&pics, "other.png", 3);
+        {
+            let odd = db::open(&dir.join("broken-2026-11-22.sqlite")).unwrap();
+            odd.execute_batch("DROP TABLE wall_items; CREATE TABLE wall_items (id TEXT PRIMARY KEY);").unwrap();
+        }
+        assert!(purge_in(&dir, &conn).is_err());
+        assert!(other.is_file());
+        drop(conn);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

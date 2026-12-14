@@ -209,16 +209,16 @@ describe("Settings' headings, every one for screen readers once calm (fixes 2, c
   // The browser check (design/app-audit/log/fixes2-covers.md): 22 headings, 31 buttons and 9
   // switches at 420 px in English once calm, after a language switch and a change of width too.
   const tpl = () => settings().slice(settings().indexOf("</script>"), settings().indexOf("<style"));
-  it("fifteen sections, each with its heading, in the page's order", () => {
+  it("sixteen sections, each with its heading, in the page's order", () => {
     const t = tpl();
     const keys = [...t.matchAll(/<section data-key="([^"]+)"/g)].map((m) => m[1]);
-    expect(keys).toEqual(["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"]);
+    expect(keys).toEqual(["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "The Wall", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"]);
     const h3 = [...t.matchAll(/<h3>\{t\("([^"]+)"\)\}<\/h3>/g)].map((m) => m[1]);
     expect(h3).toEqual(keys);
   });
-  it("seven headings within them always, one more with backups listed: 22 in the sample", () => {
+  it("eight headings within them always, one more with backups listed: 24 in the sample", () => {
     const h4 = [...tpl().matchAll(/<h4[^>]*>\{t\("([^"]+)"\)\}<\/h4>/g)].map((m) => m[1]);
-    expect(h4).toEqual(["Tidy the Inbox", "On the board", "In the Calendar", "In the boards’ tree", "Everywhere", "Your backups", "Keys to know", "Gestures"]);
-    expect(15 + h4.length - 1).toBe(22);
+    expect(h4).toEqual(["Tidy the Inbox", "On the board", "In the Calendar", "On the wall", "In the boards’ tree", "Everywhere", "Your backups", "Keys to know", "Gestures"]);
+    expect(16 + h4.length - 1).toBe(24);
   });
 });

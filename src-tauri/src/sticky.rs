@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn importing_again_adds_no_duplicates() {
-        let path = std::env::temp_dir().join(format!("dobo-sticky-{}-{:?}.sqlite", db::now_ms(), std::thread::current().id()));
+        let path = std::env::temp_dir().join(format!("dobo-sticky-{}.sqlite", crate::db::test_tag()));
         let c = db::open(&path).unwrap();
         let first = vec![found("a1", &["Logitech", "Migrate"]), found("b2", &["Book of concord"])];
         // Both came in: one as a note, one as an Inbox line.
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn nothing_to_count_on_a_computer_without_sticky_notes() {
         let c = db::open(std::path::Path::new(":memory:")).unwrap();
-        let none = std::env::temp_dir().join(format!("dobo-sticky-none-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let none = std::env::temp_dir().join(format!("dobo-sticky-none-{}", crate::db::test_tag()));
         let found = read_from(&none, &none.join("copy")).unwrap();
         assert!(found.is_empty());
         assert_eq!(count_new(&c, &found), 0);
@@ -364,7 +364,7 @@ mod tests {
 
     #[test]
     fn reads_a_copy_of_sticky_notes_and_leaves_the_original_as_it_was() {
-        let root = std::env::temp_dir().join(format!("dobo-sticky-read-{}-{:?}", db::now_ms(), std::thread::current().id()));
+        let root = std::env::temp_dir().join(format!("dobo-sticky-read-{}", crate::db::test_tag()));
         let src = root.join("LocalState");
         let tmp = root.join("cache").join("sticky-import");
         fixture(&src);

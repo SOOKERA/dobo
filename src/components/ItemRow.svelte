@@ -27,7 +27,8 @@
   import type { Item } from "../lib/types";
   import { cap, t } from "../lib/i18n.svelte";
   import { rightClick, takeMenu, type Point } from "../lib/rightclick.svelte";
-  import { untrack } from "svelte";
+  import { getContext, untrack } from "svelte";
+  import { WALL_CTX, menuAnchor, type WallCtx } from "../lib/wallMenus.svelte";
   import { Changing, easeOut } from "../lib/changing.svelte";
   import { framed, lineTextId, rowNumber, wordId } from "../lib/wordLabels";
   import { isOff } from "../lib/shield";
@@ -48,6 +49,9 @@
   let editing = $state(false);
   let draft = $state("");
   let menuOpen = $state(false);
+  /** On a Wall: its menu (and its History, its When card) are drawn in the Wall's own layer at
+   * 100 %, never under the world's zoom (lib/wallMenus.svelte.ts). */
+  const onWall = getContext<WallCtx | undefined>(WALL_CTX);
   /** A card opened from its menu, in the menu's place: a repeating task's History, or the When
    * calendar that picks its date and time. */
   let cardOpen = $state<"history" | "calendar" | null>(null);
@@ -220,10 +224,11 @@
   $effect(() => {
     if (rightClick.ask?.kind !== "line" || rightClick.ask.id !== item.id) return;
     untrack(() => {
-      if (!rowEl || isOff(rowEl)) return;
+      // (Nor the copy on a board away under its Wall: the Wall's row takes it.)
+      if (!rowEl || isOff(rowEl) || rowEl.closest("[data-away]")) return;
       const got = takeMenu("line", item.id);
       if (!got) return;
-      menuAt = got.at;
+      menuAt = got.at ?? (onWall ? menuAnchor(menuBtn, 2) : null);
       cardOpen = null;
       menuOpen = true;
     });
@@ -241,6 +246,13 @@
   }
   const setOffered = (v: boolean) => (offered = v);
   const setTraced = (v: boolean) => (traced = v);
+
+  // On a Wall, its menu and cards open are drawn in the Wall's layer, while they are (and as they
+  // go).
+  $effect(() => {
+    if (!onWall || (!menuOpen && cardOpen == null)) return;
+    return onWall.menus.open(`line:${item.id}:${rowN}`, item.note_id, menus, () => ((menuOpen = false), (cardOpen = null)));
+  });
 
   function press(e: PointerEvent) {
     if (editing) return;
@@ -332,28 +344,11 @@
       </span>
     {/if}
     <span class="acts">
-      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip-key="Time, repeat, reminder, steps…" aria-labelledby={framed("Menu for “{name}”", textId)} aria-expanded={menuOpen} onclick={() => (cardOpen ? (cardOpen = null) : ((menuAt = null), (menuOpen = !menuOpen)))}
+      <button class="act" bind:this={menuBtn} data-item-menu={item.id} aria-haspopup="dialog" data-tip-key="Time, repeat, reminder, steps…" aria-labelledby={framed("Menu for “{name}”", textId)} aria-expanded={menuOpen} onclick={() => (cardOpen ? (cardOpen = null) : ((menuAt = onWall ? menuAnchor(menuBtn, 2) : null), (menuOpen = !menuOpen)))}
         ><Icon name="more" size={15} /></button
       >
     </span>
-    {#if menuOpen}
-      <ItemMenu
-        {item}
-        at={menuAt}
-        onClose={() => (menuOpen = false)}
-        onAddStep={() => (addingStep = true)}
-        swap={swapping}
-        {backFrom}
-        onHistory={() => swapTo("history")}
-        onCalendar={() => swapTo("calendar")}
-      />
-    {/if}
-    {#if cardOpen === "history" && item.repeat}
-      <RepeatHistory {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
-    {/if}
-    {#if cardOpen === "calendar"}
-      <WhenCalendar {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
-    {/if}
+    {#if !onWall}{@render menus()}{/if}
   </div>
 
   {#if item.link || item.file || pics.length}
@@ -408,6 +403,29 @@
     </ul>
   {/if}
 </li>
+
+<!-- Its menu, and its History or When card in the menu's place: in its row on the board, in the
+     Wall's own layer on a Wall. -->
+{#snippet menus()}
+  {#if menuOpen}
+    <ItemMenu
+      {item}
+      at={menuAt}
+      onClose={() => (menuOpen = false)}
+      onAddStep={() => (addingStep = true)}
+      swap={swapping}
+      {backFrom}
+      onHistory={() => swapTo("history")}
+      onCalendar={() => swapTo("calendar")}
+    />
+  {/if}
+  {#if cardOpen === "history" && item.repeat}
+    <RepeatHistory {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
+  {/if}
+  {#if cardOpen === "calendar"}
+    <WhenCalendar {item} at={menuAt} swap={swapping} onBack={() => swapTo(null)} onClose={() => (cardOpen = null)} />
+  {/if}
+{/snippet}
 
 <style>
   .wrap {

@@ -502,7 +502,7 @@ mod tests {
     use super::*;
 
     fn temp_db() -> Connection {
-        let dir = std::env::temp_dir().join(format!("dobo-places-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-places-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         db::open(&dir.join("t.sqlite")).unwrap()
     }
@@ -736,7 +736,7 @@ mod tests {
 
     #[test]
     fn notes_files_with_boards_pointing_nowhere_are_tidied_at_the_start() {
-        let dir = std::env::temp_dir().join(format!("dobo-places-tidy-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-places-tidy-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         let (site, trip, n1, n2, n3, n4, inbox, f1, f2, lone) = {
@@ -795,7 +795,7 @@ mod tests {
     /// of such a note keeps its place, and this version never changes those places.
     #[test]
     fn a_newer_dobos_places_are_left_as_they_are() {
-        let dir = std::env::temp_dir().join(format!("dobo-places-newer-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-places-newer-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         let (smart, inner, a, b) = {
@@ -899,7 +899,7 @@ mod tests {
     /// A tree as Dobo makes it, nested, opened again and again: exactly as it was.
     #[test]
     fn a_whole_tree_is_left_as_it_is_at_every_start() {
-        let dir = std::env::temp_dir().join(format!("dobo-places-whole-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-places-whole-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         let notes = {

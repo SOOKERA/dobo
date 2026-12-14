@@ -7,8 +7,13 @@
   // path folds its middle into "…" first (the folder you're in stays longest); the current name
   // shortens last. The path slides with the board: in from the right going deeper, from the left
   // going back up (`dir`). A right-click on a part opens its menu (the board's: Customise this
-  // board…, Rename…).
+  // board…, Rename…). A board's bar ends with its switch, "Columns · Wall" (never a folder's: a
+  // folder shows boards, not notes); on its Wall, Back goes back to the columns.
   import Icon from "../Icon.svelte";
+  import WallSwitch from "../wall/WallSwitch.svelte";
+  import { wallUi } from "../../lib/wallUi.svelte";
+  import { barFit } from "../../lib/wallView";
+  import { placeKey } from "../../lib/placeNav";
   import { store } from "../../lib/store.svelte";
   import { placeUi } from "../../lib/placeUi.svelte";
   import { mainBoardName, pathOf } from "../../lib/places";
@@ -18,6 +23,10 @@
   import type { Place } from "../../lib/types";
 
   let { place, dir = 1 }: { place: Place; dir?: number } = $props();
+
+  let board = $derived(place.kind === "board");
+  /** This board's Wall is the side showing. */
+  let onWall = $derived(board && wallUi.on === placeKey(place.id));
 
   interface Crumb {
     key: string;
@@ -56,6 +65,7 @@
   let widths = $state<number[]>([]);
   let sepW = $state(16);
   let dotsW = $state(14);
+  let whole = $state(0);
   $effect(() => {
     void crumbs;
     const m = measure;
@@ -64,6 +74,8 @@
       widths = [...m.querySelectorAll<HTMLElement>("[data-w]")].map((el) => el.getBoundingClientRect().width);
       sepW = m.querySelector<HTMLElement>(".sep")?.getBoundingClientRect().width ?? 16;
       dotsW = m.querySelector<HTMLElement>(".dots-w")?.getBoundingClientRect().width ?? 14;
+      // (The whole path, unfolded: a board's bar is as wide as that, when there is room.)
+      whole = m.getBoundingClientRect().width - dotsW - GAP;
     };
     read();
     const ro = new ResizeObserver(read);
@@ -74,8 +86,39 @@
   const GAP = 6;
   /** The path's backing: its padding and edge on each side (CSS). */
   const INSET = 2 * 12 + 2;
+  /** The bar's gap between Back, the path and the switch (CSS `--s3`). */
+  const BAR_GAP = 12;
   let hidden = $derived(widths.length === crumbs.length ? foldedCrumbs(widths, room - INSET, sepW + 2 * GAP, dotsW) : []);
+  // (A board's bar, its switch beside the path: the room the path has is the bar's, less Back and
+  // the switch. As it runs out, the name stays whole longest (`barFit`): the path folds, the side
+  // not showing becomes its icon, the path is the name alone, then both sides are icons. The
+  // switch's widths are read on unseen copies, so the one shown never measures itself.)
+  let barW = $state(0);
+  let backW = $state(0);
+  let switches = $state<HTMLElement>();
+  let switchWs = $state<[number, number, number]>([0, 0, 0]);
+  $effect(() => {
+    const m = switches;
+    if (!m) return;
+    const read = () => {
+      const w = [...m.children].map((el) => el.getBoundingClientRect().width);
+      if (w.length === 3) switchWs = [w[0], w[1], w[2]];
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    for (const el of m.children) ro.observe(el);
+    return () => ro.disconnect();
+  });
+  let fits = $derived.by(() => {
+    const n = widths.length;
+    if (!board || n !== crumbs.length || barW <= 0 || !switchWs[0]) return { level: 0 as const, alone: false };
+    return barFit({ bar: barW, back: backW, gaps: 2 * BAR_GAP, inset: INSET, parts: widths, sep: sepW + 2 * GAP, dots: dotsW, switches: switchWs });
+  });
+  /** A board's bar too narrow even for its first part, "…" and its name: its name alone, whole
+   * when it can be (Back still goes up a level; the tree has the rest). */
+  let alone = $derived(fits.alone);
   let shown = $derived.by(() => {
+    if (alone) return [{ ...crumbs[crumbs.length - 1], more: "" }];
     if (!hidden.length) return crumbs.map((c) => ({ ...c, more: "" }));
     const mid = hidden.map((i) => crumbs[i]);
     const dots = { key: "dots", label: "…", go: mid[mid.length - 1].go, more: mid.map((c) => c.label).join(" › ") };
@@ -83,11 +126,11 @@
   });
 </script>
 
-<nav class="bar" aria-label={t("You are here")}>
-  <button class="back" data-tip={t("Back")} data-tip-keys="Alt+Left|Backspace|Mouse back" onclick={() => store.placeBack()}>
+<nav class="bar" aria-label={t("You are here")} bind:clientWidth={barW}>
+  <button class="back" bind:offsetWidth={backW} data-tip={onWall ? t("Back to the columns") : t("Back")} data-tip-keys="Alt+Left|Backspace|Mouse back" onclick={() => (onWall ? wallUi.pick("columns") : store.placeBack())}>
     <Icon name="chev-left" size={15} stroke={2.2} /><span>{t("Back")}</span>
   </button>
-  <div class="where" bind:clientWidth={room}>
+  <div class="where" class:hugs={board} style:flex-basis={board ? (alone ? `${Math.ceil(widths[widths.length - 1] + INSET)}px` : whole > 0 ? `${Math.ceil(whole + INSET)}px` : "auto") : null} bind:clientWidth={room}>
     {#key place.id}
       <div class="path" in:placeIn={{ dir }} out:placeOut={{ dir }}>
         {#each shown as c, i (c.key)}
@@ -121,14 +164,31 @@
       <span class="crumb dots-w">…</span>
     </div>
   </div>
+  {#if board}
+    <span class="side" data-tour="wall"><WallSwitch on={onWall} level={fits.level} board={placeKey(place.id)} /></span>
+    <!-- The switch at its three widths, unseen, to know which fits. -->
+    <div class="switches" aria-hidden="true" inert bind:this={switches}>
+      <WallSwitch on={onWall} level={0} board={placeKey(place.id)} /><WallSwitch on={onWall} level={1} board={placeKey(place.id)} /><WallSwitch on={onWall} level={2} board={placeKey(place.id)} />
+    </div>
+  {/if}
 </nav>
 
 <style>
   .bar {
+    position: relative;
     display: flex;
     align-items: center;
     gap: var(--s3);
     min-height: 34px;
+  }
+  .switches {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    width: max-content;
+    visibility: hidden;
+    pointer-events: none;
   }
   .back {
     flex: none;
@@ -156,6 +216,14 @@
     flex: 1;
     min-width: 0;
     display: grid;
+  }
+  /* (A board's: as wide as its path, the switch right after it.) */
+  .where.hugs {
+    flex-grow: 0;
+  }
+  .side {
+    flex: none;
+    display: flex;
   }
   .where > .path {
     grid-area: 1 / 1;

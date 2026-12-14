@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { digitKey, firesWhileTyping, latinKey, menuKey, sizeKey } from "./keyboard";
 import inApp from "./in-app-keys.json";
+import { isWallKey, wallAct, type WallKeyCtx } from "./wallKeys";
 
 describe("keys on any keyboard", () => {
   it("a letter is what it types when that is Latin (AZERTY's A is a), else its place", () => {
@@ -33,6 +34,7 @@ describe("keys on any keyboard", () => {
 describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", () => {
   type K = { accel: string; what: string; key: string; code: string; ctrl?: boolean; shift?: boolean; alt?: boolean };
   const press = (k: K) => ({ key: k.key, code: k.code, ctrlKey: !!k.ctrl, shiftKey: !!k.shift, altKey: !!k.alt, metaKey: false });
+  const wallCtx: WallKeyCtx = { typing: false, where: "wall", line: false, focus: false, selected: 1, thread: false, picked: false, tool: "select", layers: 0 };
   it("each is a key the page's handlers use, for what it says", () => {
     for (const k of inApp.keys as K[]) {
       const e = press(k);
@@ -45,6 +47,8 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
         : k.what === "back" ? e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")
         : k.what === "boards" ? e.ctrlKey && e.shiftKey && latinKey(e) === "b"
         : k.what === "calendar" ? e.ctrlKey && e.shiftKey && latinKey(e) === "a"
+        // (Ctrl+Shift+W turns a board over; Ctrl+D copies on the Wall: its own keys, W5 fix round L7.)
+        : k.what === "wall" ? (e.ctrlKey && e.shiftKey && isWallKey(e)) || wallAct(e, wallCtx)?.do === "copy"
         : false;
       expect(used, k.accel).toBe(true);
     }
@@ -54,6 +58,20 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
     expect(accels).toContain("Ctrl+Digit6");
     expect(accels).toContain("Ctrl+Digit8");
     expect(accels).toContain("Ctrl+ArrowDown");
+  });
+  it("Ctrl+Shift+W is the Wall's, on AZERTY too (its W is where QWERTY's Z is), and never Redo there", () => {
+    expect((inApp.keys as K[]).find((k) => k.accel === "Ctrl+Shift+W")?.what).toBe("wall");
+    const azertyW = { key: "W", code: "KeyZ", ctrlKey: true, shiftKey: true, altKey: false, metaKey: false };
+    expect(isWallKey(azertyW)).toBe(true);
+    // (AZERTY's Z, where QWERTY's W is, with Ctrl+Shift: Redo, never the Wall.)
+    expect(isWallKey({ key: "Z", code: "KeyW", ctrlKey: true, shiftKey: true, altKey: false, metaKey: false })).toBe(false);
+    expect(isWallKey({ key: "W", code: "KeyW", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false })).toBe(false);
+    expect(isWallKey({ key: "W", code: "KeyW", ctrlKey: true, shiftKey: true, altKey: true, metaKey: false })).toBe(false);
+  });
+  it("Ctrl+D is the Wall's (it copies words and zones there): a global shortcut on it would take it with no word", () => {
+    expect((inApp.keys as K[]).find((k) => k.accel === "Ctrl+D")?.what).toBe("wall");
+    // (AZERTY's D is where QWERTY's is.)
+    expect(wallAct({ key: "d", code: "KeyD", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false }, wallCtx)).toEqual({ do: "copy" });
   });
   it("Ctrl+Shift+A is the Calendar's, on AZERTY too (its A is where QWERTY's Q is)", () => {
     expect((inApp.keys as K[]).find((k) => k.accel === "Ctrl+Shift+A")?.what).toBe("calendar");

@@ -9,13 +9,13 @@ Vos notes vivent sur votre PC, dans un seul dossier, et Dobo les sauvegarde chaq
 - **Installée** (avec Dobo-Setup.exe) : « Installée sur cet ordinateur. Mettre à jour ou réinstaller garde vos notes. » Les notes sont dans votre dossier utilisateur Windows, `%APPDATA%\com.sookera.ztodo`.
 - **Portable** (Dobo.exe tout seul) : « Portable : notes, images et sauvegardes restent dans le dossier data à côté de Dobo.exe. Déplacez ou copiez le dossier entier. » Un Dobo portable utilise plutôt `%APPDATA%\com.sookera.ztodo` quand des notes d’un Dobo installé s’y trouvent déjà et que son dossier `data` n’en a pas encore. Quand son propre dossier n’accepte pas l’écriture (dans Program Files, sur un disque en lecture seule), il demande d’abord : voir [Installer et mettre à jour](install-and-update.md#dobo-portable).
 
-**Dossier des données** montre le dossier lui-même ; **Ouvrir le dossier** l’ouvre dans l’Explorateur. On y trouve vos notes, les images ajoutées, les images des cartes de liens, votre image de fond et, sauf si vous avez choisi un autre dossier, vos sauvegardes. Le dossier `pictures\thumbs` contient des copies plus petites de vos images, que le tableau affiche pour s’ouvrir vite ; Dobo les refait chaque fois qu’elles manquent.
+**Dossier des données** montre le dossier lui-même ; **Ouvrir le dossier** l’ouvre dans l’Explorateur. On y trouve vos notes, les images ajoutées (aux notes et aux [murs](the-wall.md)), les images des cartes de liens, votre image de fond et, sauf si vous avez choisi un autre dossier, vos sauvegardes. Le dossier `pictures\thumbs` contient des copies plus petites de vos images, que le tableau et le mur affichent pour s’ouvrir vite ; Dobo les refait chaque fois qu’elles manquent. Une image retirée d’un mur reste dans le dossier tant qu’**Annuler** peut encore la ramener ; une image encore sur un mur ou dans une note n’est jamais effacée.
 
 ## Les sauvegardes quotidiennes
 
 **Paramètres › Sauvegardes** :
 
-- **Sauvegarder chaque jour** (activé au départ) : une copie de vos notes et images, une fois par jour. Les 14 dernières sont gardées. (Les copies plus petites de `pictures\thumbs` ne sont pas sauvegardées : après une restauration, Dobo les refait, quelques-unes à la fois.)
+- **Sauvegarder chaque jour** (activé au départ) : une copie de vos notes et images, une fois par jour, avec vos murs (la place de chaque note, leurs images et les traits dessinés dessus, leur texte, leurs zones et leurs fils). Les 14 dernières sont gardées. (Les copies plus petites de `pictures\thumbs` ne sont pas sauvegardées : après une restauration, Dobo les refait, quelques-unes à la fois.)
 - **Dossier** : où vont les sauvegardes. Au départ, un dossier `backups` dans le dossier des données, et une ligne discrète le rappelle dessous (comme pour tout dossier sur le même disque ou partage réseau que vos notes) : « Gardées avec vos notes, sur le même disque. Un dossier sur un autre disque les protège si celui-ci lâche. » **Choisir…** en prend un autre (un disque synchronisé ou externe, par exemple) ; **Par défaut** y revient. Désinstaller Dobo ne supprime pas un dossier que vous avez choisi : il est à vous, supprimez-le vous-même si vous le souhaitez.
 - **Sauvegarder** en fait une tout de suite.
 - **Vos sauvegardes** les liste par type, de la plus récente à la plus ancienne, chacune avec sa date et sa taille. Une sauvegarde faite avant une mise à jour qui n’a pas pu aller dans le dossier que vous avez choisi (voir [Installer et mettre à jour](install-and-update.md)) y est aussi, « dans le dossier des données ».
@@ -35,9 +35,11 @@ Un dossier de sauvegardes hors du dossier des données est plus sûr : il reste
 
 Dans **Vos sauvegardes**, cliquez sur **Restaurer…** à côté de l’une d’elles, puis **Restaurer celle-ci** (ou **Garder les miennes** si vous changez d’avis). Avant de restaurer, Dobo sauvegarde vos notes actuelles, rien ne se perd : « Restauré. Vos notes d’avant sont gardées en sauvegarde, elles aussi. »
 
-La sauvegarde ramène ses notes, ses images et ses paramètres, pas ses journées : un bilan du soir déjà fermé reste fermé, et **Faire le tri** ne sonne pas une nouvelle fois aujourd’hui. Elle ne ramène pas non plus les ordinateurs depuis lesquels vous avez autorisé l’ouverture de fichiers (voir [Tâches et idées](tasks-and-ideas.md#images-et-fichiers)), ni son dossier des sauvegardes (une sauvegarde venue d’un autre PC garde celui de ce PC), ni ce qu’elle disait des sauvegardes à son époque.
+La sauvegarde ramène ses notes, ses images, ses murs et ses paramètres, pas ses journées : un bilan du soir déjà fermé reste fermé, et **Faire le tri** ne sonne pas une nouvelle fois aujourd’hui. Elle ne ramène pas non plus les ordinateurs depuis lesquels vous avez autorisé l’ouverture de fichiers (voir [Tâches et idées](tasks-and-ideas.md#images-et-fichiers)), ni son dossier des sauvegardes (une sauvegarde venue d’un autre PC garde celui de ce PC), ni ce qu’elle disait des sauvegardes à son époque.
 
 Si vous écrivez pendant une restauration, ce que vous écrivez va aussi dans la sauvegarde « Avant une restauration ». Si le disque de cette sauvegarde a disparu juste à ce moment, Paramètres › Sauvegardes indique où ces changements sont gardés.
+
+Les murs sont arrivés avec Dobo 1.5. En revenant à un Dobo plus ancien, les murs ne s’affichent pas, et les images qui ne sont que sur un mur (dans aucune note) peuvent être effacées par lui : mettez-les d’abord dans une note, ou cliquez sur **Sauvegarder** avant de revenir en arrière (cette sauvegarde les garde). Les notes déplacées vers un autre tableau sous l’ancien Dobo peuvent encore apparaître en visite sur le mur de leur ancien tableau : **Retirer de ce mur** les en retire.
 
 ## Si vos notes ne s’ouvrent pas
 

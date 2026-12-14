@@ -35,7 +35,8 @@
   // board's hints for "Add a step" and "Make it an idea" aren't shown: a drop on a Calendar line
   // moves it to that day, and Backspace means Back. "Make it an idea" says so in a message, with
   // Undo: the line leaves the Calendar.)
-  let { item, onClose, onAddStep, onHistory, onCalendar, onShow, swap, backFrom = null, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; onCalendar?: () => void; onShow?: () => void; swap?: () => number; backFrom?: "history" | "calendar" | null; at?: Point | null } = $props();
+  // (`onWall`, the Wall W1c: the Calendar's "Put its note on a wall…", under "Show on its board".)
+  let { item, onClose, onAddStep, onHistory, onCalendar, onShow, onWall, swap, backFrom = null, at = null }: { item: Item; onClose: () => void; onAddStep: () => void; onHistory?: () => void; onCalendar?: () => void; onShow?: () => void; onWall?: () => void; swap?: () => number; backFrom?: "history" | "calendar" | null; at?: Point | null } = $props();
   /** How it comes in: from above, or from below when it opens above the pointer. */
   const motion = { y: -4 };
 
@@ -106,6 +107,7 @@
   <!-- (In the Calendar: its board first, where it lives.) -->
   {#if onShow}
     <button class="item show-btn" onclick={onShow}><span>{t("Show on its board")}</span><Icon name="chev-right" size={14} stroke={2.2} /></button>
+    {#if onWall}<button class="item show-btn wall-btn" onclick={onWall}><span>{t("Put its note on a wall…")}</span><Icon name="wall" size={14} /></button>{/if}
     <div class="divider show-div"></div>
   {/if}
   <!-- (Its time, or "No time", opens the When calendar in the menu's place: a calendar beside it,
@@ -506,6 +508,9 @@
      its foot; its arrow as quiet as Repeat's chevron. When's head, under it, as under any divider.) */
   .show-btn {
     margin-top: -4px;
+  }
+  .show-btn.wall-btn {
+    margin-top: 0;
   }
   /* (Its arrow's ink handed down by the button, not `.show-btn:hover svg`: a `:hover` rule's
      parts are looked for in everything the pointer comes into, every icon of a note on entering

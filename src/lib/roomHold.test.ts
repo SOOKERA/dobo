@@ -570,8 +570,10 @@ describe("the wiring", () => {
     expect(tree).toMatch(/\n {2}<div class="list" [^>]*data-held-clip>/);
     expect(tree).toMatch(/\n {2}<div class="foot" data-held-foot>/);
     const app = src("/src/App.svelte");
-    // (Only over the Calendar, where it has a share: never a restyle of the Inbox otherwise.)
-    expect(app).toMatch(/bind:this=\{inboxHost\} style:--board-h=\{store\.calendar\.open \? `\$\{boardH\}px` : null\} data-held-by=\{store\.calendar\.open \|\| undefined\}/);
+    // (Only over the Calendar or a Wall, where it has a share: never a restyle of the Inbox
+    // otherwise.)
+    expect(app).toMatch(/bind:this=\{inboxHost\} style:--board-h=\{inboxCapped \? `\$\{boardH\}px` : null\} data-held-by=\{inboxCapped \|\| undefined\}/);
+    expect(app).toMatch(/let inboxCapped = \$derived\(store\.calendar\.open \|\| wallUi\.shows\);/);
     expect(src("/src/components/InboxStrip.svelte")).toMatch(/max-height: max\(120px, calc\(\(var\(--board-h, 600px\) - var\(--held-by, 0px\)\) \* 0\.55/);
     // (The stand-in drawn as the thumb is, the real one hidden while it shows.)
     // (CSS comes in empty through Vite here: read from the disk.)

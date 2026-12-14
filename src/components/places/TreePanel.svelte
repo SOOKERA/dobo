@@ -22,16 +22,18 @@
   import { look } from "../../lib/look.svelte";
   import { store } from "../../lib/store.svelte";
   import { tree } from "../../lib/tree.svelte";
-  import { placeUi } from "../../lib/placeUi.svelte";
+  import { askBeforeDelete, placeUi } from "../../lib/placeUi.svelte";
   import { pushLayer } from "../../lib/layers";
   import { mainBoardName } from "../../lib/places";
-  import { deleteAsk, depthIn, draftIndex, newPlaceParent, nudge, treeDrop, type TreeDrop } from "../../lib/placeEdit";
+  import { depthIn, draftIndex, newPlaceParent, nudge, treeDrop, type TreeDrop } from "../../lib/placeEdit";
   import { foldersAbove, mainKey, placeKey, treeHeadDrop, treeKey, treeRows, upToCalendar, type TreeRow } from "../../lib/placeNav";
   import { heldBy } from "../../lib/looks";
   import { holdHand } from "../../lib/dragHand";
   import { isMenuKey, openedByKey } from "../../lib/rightclick.svelte";
   import { reduced, GLIDE, fold as foldIn, fadeQuick } from "../../lib/motion";
   import { t } from "../../lib/i18n.svelte";
+  import { wall } from "../../lib/wall.svelte";
+  import { wallMarked } from "../../lib/wallView";
   import type { Space } from "../../lib/types";
 
   let { over = false }: { over?: boolean } = $props();
@@ -227,7 +229,7 @@
       const p = r.place;
       deleting = { key: r.key, at: performance.now() };
       // (Nothing in it: deleted at once, as from the menu; Undo brings it back.)
-      if (!deleteAsk(store.places, p, p.kind === "board" ? store.notesOn(p.id).length : 0)) return void store.deletePlace(p);
+      if (!askBeforeDelete(p)) return void store.deletePlace(p);
       const b = rowEl(r.key)?.querySelector(".name")?.getBoundingClientRect();
       if (b) placeUi.openMenu({ x: b.left, y: b.bottom + 4 }, { kind: "place", place: p, at: "tree" }, true, true);
       return;
@@ -561,6 +563,7 @@
 <aside class="tree" class:over id="boards-tree" aria-label={t("Boards and folders")} data-tree onkeydown={trap} onpointerdown={() => (tree.keyed = false)}>
   <!-- What a board's chip says (the rows with one are described by it). -->
   <span class="visually-hidden" id="{uid}-own">{t("Its own look")}</span>
+  <span class="visually-hidden" id="{uid}-wall">{t("Opens on its wall")}</span>
   <div class="head" style:--drop="{drop}px">
     <span class="title">{t("Boards")}</span>
     <button class="close" aria-label={t("Hide the boards")} data-tip={t("Hide the boards")} data-tip-keys={over ? "Esc|Ctrl+Shift+B" : "Ctrl+Shift+B"} onclick={() => tree.close()}><Icon name="hide-left" size={16} stroke={2} /></button>
@@ -599,6 +602,7 @@
           {@const nk = noteKey(r)}
           {@const editing = r.place != null && renaming === r.place.id}
           {@const own = r.kind !== "folder" && look.hasOwn(r.key) ? look.boardLooks[r.key] : undefined}
+          {@const onWall = wallMarked(r, (k) => wall.opensOn(k))}
           <!-- svelte-ignore a11y_click_events_have_key_events (the tree takes its keys: onKey) -->
           <div
             class="row {r.kind}"
@@ -617,7 +621,7 @@
             aria-posinset={p.pos}
             aria-setsize={p.size}
             aria-current={isOpen ? "page" : undefined}
-            aria-describedby={own ? `${uid}-own` : undefined}
+            aria-describedby={[own ? `${uid}-own` : "", onWall ? `${uid}-wall` : ""].filter(Boolean).join(" ") || undefined}
             aria-selected={r.key === tabKey}
             aria-expanded={r.kind === "folder" && r.hasChildren ? r.expanded : undefined}
             style:--d={r.depth}
@@ -668,6 +672,11 @@
                 <span class="own" aria-hidden="true" data-tip={t("Its own look")} transition:fadeQuick={{ duration: 180 }}>
                   <LookSwatch look={look.dark && own.dark ? own.dark : own.light} w={16} h={11} />
                 </span>
+              {/if}
+              <!-- A board that opens on its Wall: the Wall's mark, before its count (X-tree). (Said as
+                   the row's description, as its own look.) -->
+              {#if onWall}
+                <span class="wall-mark" aria-hidden="true" data-tip={t("Opens on its wall")} transition:fadeQuick={{ duration: 180 }}><Icon name="wall" size={12} stroke={1.7} /></span>
               {/if}
               {#if count != null}<span class="count"><span aria-hidden="true">{count}</span><span class="visually-hidden">, {t("{n} notes", { n: count })}</span></span>{/if}
             {/if}
@@ -923,6 +932,23 @@
     border-radius: inherit;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent);
     pointer-events: none;
+  }
+  /* A board that opens on its Wall: the Wall's mark in a small chip, before its count. */
+  .wall-mark {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin-left: var(--s2);
+    border-radius: 5px;
+    background: var(--chip);
+    color: var(--muted);
+  }
+  .row.open .wall-mark {
+    color: var(--soft);
+    background: color-mix(in srgb, var(--card) 70%, transparent);
   }
   .count {
     position: relative;

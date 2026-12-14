@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "float",
+  "description": "A picture or a zone floating on top (float.rs): only what its page uses (its language and dark mode, the picture's sizes, its own state and close, moving and sizing its own window through float.rs); nothing that writes the notes",
+  "windows": [
+    "wallfloat-*"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-language-now",
+    "allow-dark-mode-now",
+    "allow-own-folders",
+    "allow-wall-thumb",
+    "allow-wall-float-hello",
+    "allow-wall-float-set",
+    "allow-wall-float-close",
+    "allow-wall-float-drag",
+    "allow-wall-float-fit"
+  ]
+}

@@ -253,7 +253,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_file_is_judged_as_windows_names_it() {
-        let dir = std::env::temp_dir().join(format!("dobo-files-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-files-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("setup.exe"), b"MZ").unwrap();
         std::fs::write(dir.join("report.pdf"), b"%PDF").unwrap();

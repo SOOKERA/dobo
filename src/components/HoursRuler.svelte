@@ -11,6 +11,7 @@
   // The card: now, the hours, the timed tasks as dots, and a Tomorrow spot. Drop (or click) on an
   // hour: snapped to the quarter hour, Shift for the exact minute. Holding over Tomorrow opens
   // tomorrow's hours (DragTime / DragAnim).
+  import { wallUi } from "../lib/wallUi.svelte";
   import { untrack } from "svelte";
   import { cubicOut } from "svelte/easing";
   import Icon from "./Icon.svelte";
@@ -29,8 +30,8 @@
 
   // What the ruler is for: the carried task, or the one whose menu asked for it. (Not while the
   // Calendar is open: its days take a carried line there, Calendar K3. "Pick on today's hours"
-  // from a task's menu still opens them.)
-  let carried = $derived(itemDrag.item?.kind === "task" && !store.calendar.open ? itemDrag.item : null);
+  // from a task's menu still opens them. Nor on a Wall: its lines are carried between its cards.)
+  let carried = $derived(itemDrag.item?.kind === "task" && !store.calendar.open && !wallUi.on ? itemDrag.item : null);
   let subject = $derived(carried ?? store.ruler?.item ?? null);
   let clickMode = $derived(!carried && !!store.ruler && store.ruler.mode !== "demo");
   // The strip while a task is carried: folded, or open into the hours (lib/hoursDock.ts).

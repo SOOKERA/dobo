@@ -5,10 +5,11 @@ Ces guides expliquent ce que fait Dobo, avec les noms que vous voyez dans la fen
 - [Pour commencer](getting-started.md) : le premier lancement, ouvrir et masquer Dobo, et la visite rapide.
 - [Le tableau](the-board.md) : les notes en colonnes, nouvelles notes et modèles, les déplacer, les plier, les élargir, couleurs, papier et espaces.
 - [Tableaux et dossiers](boards-and-folders.md) : un tableau à part pour un projet, des dossiers pour les regrouper, l’arbre, déplacer des notes, et @tableau dans la ligne de saisie.
+- [Le mur](the-wall.md) : l’autre côté de chaque tableau, où notes, images, texte et zones se posent librement, et où des fils réveillent la note suivante.
 - [À trier et dépôt rapide](inbox-and-dump.md) : le bandeau À trier, la barre de dépôt rapide depuis n’importe quelle appli, et Trier.
 - [Tâches et idées](tasks-and-ideas.md) : la ligne de saisie, Ajouter dans une note, #note et ses suggestions, images et fichiers.
 - [Étapes](steps.md) : découper une tâche en étapes et voir son anneau se remplir.
-- [Heures et rappels](times-and-reminders.md) : l’heure en toutes lettres, les échéances avec !, les répétitions, et répondre à un rappel.
+- [Heures et rappels](times-and-reminders.md) : l’heure en toutes lettres, les échéances avec !, les répétitions, et répondre à un rappel.
 - [Les heures du jour](the-hours-ruler.md) : glisser une tâche sur les heures d’aujourd’hui ou de demain.
 - [Calendrier](calendar.md) : tout ce qui a une heure, jour par jour, en Agenda, en Semaine ou en Mois ; les tâches en retard, déplacer une tâche à un autre jour, et les tableaux affichés.
 - [Bilan du jour](look-back.md) : un court regard sur votre journée, le soir ou quand vous voulez.

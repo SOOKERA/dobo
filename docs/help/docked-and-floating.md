@@ -12,7 +12,7 @@ Dobo sits at the edge of your screen and slides in with one key, or stays out as
 
 ### Open it with the mouse
 
-**Also open when the mouse reaches the right edge** (or left): push the pointer against the edge for a moment, anywhere but its top and bottom corners, which stay free for your windows' buttons, notifications and the taskbar. With **Peek at the titles first**, your notes' titles slide out like index cards: click one to open the panel on that note, or stay at the edge to open everything. **Wait before opening** sets how long: **A moment** (the default), **½ second** or **1 second**, so a mouse passing by doesn't open it. It never opens while you drag a window to that edge for Windows to snap it, nor over anything running full screen on that screen (a game, a video, a presentation, a browser in F11). A file or a picture dragged to the edge still opens Dobo, so you can drop it on a note.
+**Also open when the mouse reaches the right edge** (or left): push the pointer against the edge for a moment, anywhere but its top and bottom corners, which stay free for your windows' buttons, notifications and the taskbar. With **Peek at the titles first**, your notes' titles slide out like index cards: click one to open the panel on that note, or stay at the edge to open everything. **Wait before opening** sets how long: **A moment** (the default), **½ second** or **1 second**, so a mouse passing by doesn't open it. It never opens while you're in the middle of something in another app: a mouse button held down (dragging, scrubbing a value, selecting, resizing), a menu open, or a window you drag to that edge for Windows to snap it. Let go, move away from the edge and come back. Nor does it open over anything running full screen on that screen (a game, a video, a presentation, a browser in F11). A file or a picture dragged to the edge still opens Dobo, so you can drop it on a note.
 
 ## A floating window
 
@@ -28,3 +28,7 @@ Dobo sits at the edge of your screen and slides in with one key, or stays out as
 ## A narrow window
 
 In a narrow window, the header goes onto two rows, then tucks the buttons that don't fit (**Look back on today**, **Settings**, **Always on top**…) into its **⋯** menu.
+
+## The Wall, docked
+
+A board's [Wall](the-wall.md) works docked too. The first time you open a board's Wall there, it keeps the columns' look, then eases out to about 70%, so more of it fits. In a narrow window the Wall's dock is shorter: **Select** | **New note**, **Words**, **Thread**, **Pencil**, **Add pictures…** | the zoom's percentage, which opens a small menu: **Back to 100%** and **Fit everything in view**. **Z** still makes a zone, and **Space + drag** moves the view. On a Wall, **Esc** first takes you back to the columns; only there does it hide the docked panel.

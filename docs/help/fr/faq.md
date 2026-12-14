@@ -23,6 +23,15 @@ Elle est peut-être sur un autre tableau : cherchez-la (**Ctrl+F**) et appuyez 
 **Puis-je voir mes tâches dans un calendrier ?**
 Oui : cliquez sur le bouton **Calendrier** de l’en-tête, sur le mot **Ensuite** sous la ligne de saisie, ou faites **Ctrl+Maj+A**. Tout ce qui a une heure s’affiche jour par jour, en Agenda, en Semaine ou en Mois, et **‹ Retour** fait revenir le tableau. Voir [Calendrier](calendar.md).
 
+**Une note sur un mur, est-ce une copie ?**
+Non. Le mur d’un tableau montre les notes de ce tableau, et une note d’un autre tableau y vient en visite : c’est toujours la note elle-même. Cochez-la ou modifiez-la sur le mur, elle change partout, et la retirer d’un mur ne la supprime jamais. Voir [Le mur](the-wall.md).
+
+**Pourquoi n’y a-t-il pas de mur dans Tout ?**
+Un mur appartient à un seul tableau, et **Tout** mélange deux espaces. Ouvrez un tableau, ou **Travail** ou **Perso**, puis **Colonnes · Mur** (ou **Ctrl+Maj+W**).
+
+**Comment mettre une image d’une page web sur un mur ?**
+Copiez-la dans votre navigateur (clic droit › **Copier l’image**), puis faites **Ctrl+V** sur le mur. Dobo ne télécharge jamais d’images sur le web.
+
 **Comment ajouter quelque chose à une note existante ?**
 Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez la ligne avec **#** et le nom de la note dans la ligne de saisie (et **@** et le nom de son tableau, pour une note d’un autre tableau).
 

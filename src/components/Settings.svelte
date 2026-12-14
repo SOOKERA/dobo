@@ -30,6 +30,7 @@
   import { LAYOUTS_BUILT } from "../lib/agendaView";
   import { calendarNames, openOn, showDone, showRepeats } from "../lib/calendarSettings";
   import { NAMES_CHOICES, openOnChoices } from "../lib/calendarChoices";
+  import { WALL_OPEN_CHOICES, WALL_WHEEL_CHOICES, wallOpenOn, wallWheel } from "../lib/wallSettings";
   import { crossesMidnight } from "../lib/plan";
   import { shownHHMM } from "../lib/time";
   import { checkNow, restartNow, updates } from "../lib/updates.svelte";
@@ -89,7 +90,7 @@
   let crumbs = $derived<Crumb[]>([{ label: t("Settings"), go: toTop }, { label: q.trim() ? t("Search: {q}", { q: q.trim() }) : t(section) }]);
   // Every section's name, so the path takes one shape per width (« Paramètres › » doesn't go for
   // « Heures de travail » and come back as you scroll on). In the page's order (a test checks it).
-  const SECTIONS: Key[] = ["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"];
+  const SECTIONS: Key[] = ["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "The Wall", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"];
   let steady = $derived(SECTIONS.map((k) => t(k)));
   // Back: out of the search first (one level), else back to the board.
   let left = "";
@@ -652,7 +653,7 @@
       await store.backend.backupRestore(path);
       // Undo steps recorded before point at notes and lines that were just replaced.
       store.history.clear();
-      await store.reload();
+      await store.reload({ tidy: true });
       backupMsg = () => t("Restored. Your notes from before are kept as a backup too.");
       await loadBackups();
     } catch (e) {
@@ -735,6 +736,35 @@
   const OPEN_ON = openOnChoices(LAYOUTS_BUILT);
   let calOpenOn = $derived(openOn(store.settings));
   let calNames = $derived(calendarNames(store.settings));
+
+  // ---- The Wall W6b: its two choices (lib/wallSettings.ts, as the wall store reads them) ----
+  /** Its keys, under Keyboard (wallKeys.ts says each one). */
+  const WALL_KEYS: [string, Key][] = [
+    ["V · H", "the Select tool · the hand, to move the view (again: Select)"],
+    ["N · T · Z", "a new note · words · a zone (round what’s selected)"],
+    ["L · P", "the Thread tool · add pictures from this PC"],
+    ["D · E", "the pencil, to draw on pictures · its eraser"],
+    ["Arrows", "nudge the selection (Shift: 10 px); with nothing selected, move the view"],
+    ["Ctrl+arrows", "change the size of the one thing selected (Shift: 5 times more)"],
+    ["Tab · Shift+Tab", "from thing to thing, in reading order, each one’s threads after it"],
+    ["Enter", "into a note’s first line; open a picture; type in words, a zone’s name or a thread’s word"],
+    ["F2", "rename the note or the zone, change the words or a thread’s word"],
+    ["Delete · Backspace", "take the selected words, zones, pictures, threads and visitors off the wall (never the board’s own notes)"],
+    ["Ctrl+A · Ctrl+D", "select everything · duplicate the selected words and zones"],
+    ["Shift+F10 · Menu key", "the menu of the thing the keyboard is on"],
+    ["+ / − · Ctrl 0 · Shift+1", "zoom in or out · 100% · fit everything in view"],
+    ["Page Up / Down · Home / End", "move the view · the first or last thing"],
+    ["Space+Drag", "move the view"],
+    ["Esc", "a step back each time: a menu, the line, a thing picked for a thread, the tool, the selection, then the columns"],
+  ];
+  /** Its gestures, under Help (the wheel's follows the setting). */
+  const WALL_GESTURES: [Key, Key][] = [
+    ["Drag on a wall’s bare paper", "selects with a box"],
+    ["Drag from a dot beside a thing on a wall", "draws a thread to another"],
+    ["Drop or paste pictures on a wall", "puts them there"],
+  ];
+  let wallOpens = $derived(wallOpenOn(store.settings));
+  let wallWheels = $derived(wallWheel(store.settings));
 
   // ---- Language (Follow Windows · English · Français): each name in its own language ----
   let langChoice = $derived(readChoice(store.settings.language));
@@ -1015,6 +1045,34 @@
     {/if}
   </section>
 
+  <!-- The Wall W6b: how a board opens (the side it was left on, or always its columns) and what
+       the wheel does on a wall (wall.svelte.ts reads both; never written but by a pick here). -->
+  <section data-key="The Wall" class:later={!made.has("The Wall")} style:--room={roomOf("The Wall")}>
+    {#if made.has("The Wall")}
+    <h3>{t("The Wall")}</h3>
+    <div class="line opts">
+      <span>{t("Turn a board over")} <small>{t("From its columns to its wall and back. Or Columns · Wall, over its notes.")}</small></span>
+      <span class="keys">{keysText("Ctrl+Shift+W")}</span>
+    </div>
+    <div class="line">
+      <span>{t("Opens on")} <small>{t("What a board shows when you open it.")}</small></span>
+    </div>
+    <div class="tabs two" role="radiogroup" aria-label={t("Opens on")} use:roving>
+      {#each WALL_OPEN_CHOICES as [k, label] (k)}
+        <button role="radio" class:on={wallOpens === k} aria-checked={wallOpens === k} onclick={() => wallOpens !== k && store.setSetting("wall_open_on", k)}>{t(label)}</button>
+      {/each}
+    </div>
+    <div class="line">
+      <span>{t("The wheel on the wall")} <small>{t("Ctrl + wheel zooms either way; Space + drag moves the view.")}</small></span>
+    </div>
+    <div class="tabs two" role="radiogroup" aria-label={t("The wheel on the wall")} use:roving>
+      {#each WALL_WHEEL_CHOICES as [k, label] (k)}
+        <button role="radio" class:on={wallWheels === k} aria-checked={wallWheels === k} onclick={() => wallWheels !== k && store.setSetting("wall_wheel", k)}>{t(label)}</button>
+      {/each}
+    </div>
+    {/if}
+  </section>
+
   <section data-key="My day" class:later={!made.has("My day")} style:--room={roomOf("My day")}>
     {#if made.has("My day")}
     <h3>{t("My day")}</h3>
@@ -1172,6 +1230,14 @@
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
+    <!-- The Wall W6b: its keys (they act while it shows and nothing is typed in; a line's keys in
+         a note on it stay the board's). -->
+    <h4>{t("On the wall")}</h4>
+    <div class="keymap">
+      {#each WALL_KEYS as [k, what] (k)}
+        <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
+      {/each}
+    </div>
     <h4>{t("In the boards’ tree")}</h4>
     <div class="keymap">
       {#each [["F2 · double-click", "rename the board or folder"], ["Alt+Up / Alt+Down", "move it up or down one place"], ["Shift+F10", "its menu: new, rename, move, delete"], ["Delete", "delete it (asks first when something is in it)"]] as const as [k, what] (k)}
@@ -1180,7 +1246,7 @@
     </div>
     <h4>{t("Everywhere")}</h4>
     <div class="keymap">
-      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+Shift+B", "Boards and folders (again: close them)"], ["Ctrl+Shift+A", "Calendar (again: close it)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
+      {#each [["Alt+Left · Backspace · mouse back", "back one level (a page, then out of the view)"], ["Alt+Right · mouse forward", "forward again to where you just were"], ["Esc", "close what is open, straight back to the board"], ["Ctrl+Shift+S", "Style (again: close it)"], ["Ctrl+Shift+P · Ctrl+,", "Settings (again: close them)"], ["Ctrl+Shift+B", "Boards and folders (again: close them)"], ["Ctrl+Shift+A", "Calendar (again: close it)"], ["Ctrl+Shift+W", "A board’s wall (again: its columns)"], ["Ctrl+F (in Settings)", "search the settings"], ["Arrows · Home / End", "move between cards, colours and choices; Enter or Space picks"], ["F2 · double-click", "rename your own style, theme or mix"], ["F1", "help and the quick tour"]] as const as [k, what] (k)}
         <span class="keys">{kx(k)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -1271,16 +1337,16 @@
     {#if made.has("Help")}
     <h3>{t("Help")}</h3>
     <div class="line">
-      <span>{t("Quick tour")} <small>{t("Nine short steps, under a minute: dump, sort, give a time, see it on the calendar, pick a style.")}</small></span>
+      <span>{t("Quick tour")} <small>{t("Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.")}</small></span>
       <button class="small strong" onclick={askTour}>{t("Take the tour")}</button>
     </div>
     <h4>{t("Keys to know")}</h4>
     <div class="keymap">
-      {#each [[store.shortcuts.toggle, t("open or hide {app}, from anywhere", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from anywhere")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["Ctrl+Shift+B", t("Boards and folders (again: close them)")], ["Ctrl+Shift+A", t("Calendar (again: close it)")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
+      {#each [[store.shortcuts.toggle, t("open or hide {app}, from anywhere", { app: APP_NAME })], [store.shortcuts.dump, t("quick dump into the Inbox, from anywhere")], ["Enter · Shift+Enter", t("add a task · an idea")], ["!", t("at the end: a deadline that rings early")], ["Ctrl+Z · Ctrl+Y", t("undo · redo")], ["Ctrl+Shift+S · Ctrl+Shift+P", t("Style · Settings")], ["Ctrl+Shift+B", t("Boards and folders (again: close them)")], ["Ctrl+Shift+A", t("Calendar (again: close it)")], ["Ctrl+Shift+W", t("A board’s wall (again: its columns)")], ["F1", t("help and the quick tour")]] as [k, what] (k)}
         <span class="keys">{k.split(" · ").map(keysText).join(" · ")}</span><span class="what">{what}</span>
       {/each}
       <h4 class="span">{t("Gestures")}</h4>
-      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over a Boards button", "opens the boards, to drop it on one"], ["Click the word Next", "opens the Calendar"], ["Click a line in the Calendar", "changes its words (right-click: its menu)"], ["Click a day’s number in the Month", "opens that day in the Agenda"], ["Drag a line onto a day of the Calendar", "opens its When card there, its time ready"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size"]] as const as [g, what] (g)}
+      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over a Boards button", "opens the boards, to drop it on one"], ["Click the word Next", "opens the Calendar"], ["Click a line in the Calendar", "changes its words (right-click: its menu)"], ["Click a day’s number in the Month", "opens that day in the Agenda"], ["Drag a line onto a day of the Calendar", "opens its When card there, its time ready"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size (on a wall: its zoom)"], ...WALL_GESTURES, ["The wheel on a wall", wallWheels === "zoom" ? "zooms; Space + drag moves the view" : "moves the view; Ctrl + wheel zooms"]] as const as [g, what] (g)}
         <span class="gesture">{t(g)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>
@@ -1705,6 +1771,10 @@
   /* (Three choices: Names on each line, Calendar fix F6.) */
   .tabs.three {
     grid-template-columns: repeat(3, minmax(min-content, 1fr));
+  }
+  /* (Two choices: Settings › The Wall.) */
+  .tabs.two {
+    grid-template-columns: repeat(2, minmax(min-content, 1fr));
   }
   .tabs button {
     height: 30px;

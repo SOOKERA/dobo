@@ -526,7 +526,7 @@ mod tests {
         assert!(!is_12_hour(None));
         assert!(!is_12_hour(Some(&json!(12))));
         assert!(!is_12_hour(Some(&json!("system"))));
-        let dir = std::env::temp_dir().join(format!("dobo-clock-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-clock-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let conn = crate::db::open(&dir.join("t.sqlite")).unwrap();
         set_hour12(true);

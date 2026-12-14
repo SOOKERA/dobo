@@ -33,10 +33,11 @@
   import { watchMoving, type Moving } from "../lib/movingIn";
   import { holdHand, under } from "../lib/dragHand";
   import { START_WAIT, arriving, lastHeights, nextToMake } from "../lib/boardSlices";
-  import { FAR_NEAR, farNotes, paced, sameSet } from "../lib/boardFar";
+  import { AHEAD_ON, FAR_NEAR, farNotes, paced, sameSet } from "../lib/boardFar";
   import { line, trackAt, type Track } from "../lib/glideAt";
   import { aimAgainAt, anchorShift, centredScroll, wholePx } from "../lib/boardAnchor";
   import { holdCorner } from "../lib/cornerAside.svelte";
+  import { wallUi } from "../lib/wallUi.svelte";
 
   // (`ListNote`: what the board's list holds of a note, its card's own fields left out: `noteOf`.)
   let { notes, scroller }: { notes: readonly ListNote[]; scroller?: HTMLElement } = $props();
@@ -249,11 +250,33 @@
         spotBorn = { id, x: s.clicked * (colW + GAP), y: Math.max(0, at.y - BORN_LIFT), at: performance.now() };
         return store.saveBoardSteps(store.stepsView, cols, s.seq);
       },
+      // (Read only: the glide to and from the Wall reads where the notes are, on the page, where
+      // a gliding one is now, and the note size. Never while the board is away: it has no room.)
+      spots: () => {
+        if (!boardEl?.isConnected || width <= 0 || boardEl.closest(".board-place[data-away]")) return null;
+        const b = boardEl.getBoundingClientRect();
+        return { origin: { x: b.left, y: b.top }, z, pos: layout.pos, at: (id: number) => glidingAt(id) ?? seen.get(id) ?? null };
+      },
+      // (Coming back from under its Wall: armed as for a change of the whole board, so the notes
+      // below the view (from a quarter of a screen, `AHEAD_ON`) keep their boxes and skip the frame
+      // it shows again in (a board of 300 notes came back in one frame of 280 ms at a slow CPU),
+      // then come back one per calm moment, nearest first. Made
+      // under its Wall, it was never in sight: the view's top and the window's height stand in
+      // (more is drawn, never less). W4.)
+      farAhead: () => {
+        if (!sight) sight = { top: 0, height: window.innerHeight, off: 0 };
+        farAheadOn = AHEAD_ON;
+        armFar();
+      },
     };
-    store.board = hands;
+    // (Made under its Wall (a board opened on its Wall side): its hands wait aside for the way back
+    // to the columns; the Wall's stay on the page's.)
+    if (untrack(() => wallUi.on)) wallUi.columns = hands;
+    else store.board = hands;
     // (Between two places, the board leaving is let go after the new one is in: only its own.)
     return () => {
       if (store.board === hands) store.board = null;
+      if (wallUi.columns === hands) wallUi.columns = null;
     };
   });
   /** A new note growing in: left to finish while its place stays the same (its own first
@@ -279,12 +302,12 @@
     rightClick.carrying = carrying;
   });
   // A note's menu asked for by a right-click, Shift+F10 or the Menu key (App): it opens, at the
-  // pointer or under its ⋯.
+  // pointer or under its ⋯. (Not while the board is away under its Wall: the Wall's card takes it.)
   $effect(() => {
     if (rightClick.ask?.kind !== "note") return;
     const id = rightClick.ask.id;
     untrack(() => {
-      if (!byId.has(id) || carrying) return;
+      if (!byId.has(id) || carrying || boardEl?.closest(".board-place[data-away]")) return;
       const got = takeMenu("note", id);
       if (!got) return;
       menuAt = got.at;
@@ -1112,6 +1135,8 @@
   // every note is drawn, in what screen readers see (breakage fix round, board M2).
   /** Around a change of the whole board: notes far below the view may be left undrawn. */
   let farArmed = $state(false);
+  /** Armed for the board's return from under its Wall: fewer screens below drawn (`AHEAD_ON`). */
+  let farAheadOn = $state<number | undefined>(undefined);
   /** How long the board stays calm (no placing round) before the far notes are all drawn (ms). */
   const FAR_CALM_MS = 1100;
   let farCalm: ReturnType<typeof setTimeout> | null = null;
@@ -1120,6 +1145,7 @@
     farCalm = setTimeout(() => {
       farCalm = null;
       farArmed = false;
+      farAheadOn = undefined;
     }, FAR_CALM_MS);
   }
   function armFar() {
@@ -1275,7 +1301,7 @@
     // leaving skips them, CSS), and those not drawn now: the same, only while armed. (Armed only
     // around a change, the stale ones wait for the calm: drawn again one by one while armed, each
     // one's new height was a placing round that put the calm off again, ~1 s a note.)
-    const found = farNotes({ pos: l.pos, was: wasPos, bottom, screen, prev: readyNow, measured: (id) => h[id] != null && !slicing.has(id), keep: kept, until });
+    const found = farNotes({ pos: l.pos, was: wasPos, bottom, screen, prev: readyNow, measured: (id) => h[id] != null && !slicing.has(id), keep: kept, until, on: farAheadOn });
     const ready = sameSet(found, readyNow) ? readyNow : found;
     const want = farArmed ? ready : NO_FAR;
     // (Coming back: near the view at once, the others one per calm moment, `drawTurn`.)

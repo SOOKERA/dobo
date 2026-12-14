@@ -161,6 +161,26 @@ pub struct Everything {
     pub settings: serde_json::Map<String, serde_json::Value>,
     pub done_log: Vec<Done>,
     pub places: Vec<Place>,
+    /// The walls' live rows and threads (wall.rs; a picture's `ladder` is attached by lib.rs).
+    pub wall_items: Vec<crate::wall::WallItem>,
+    pub wall_links: Vec<crate::wall::WallLink>,
+    /// Whether the walls were read (false: they couldn't be, and the two lists are empty): the
+    /// page then keeps the rows it has and prunes nothing the threads decide (`wall_seen`).
+    pub walls_read: bool,
+    /// Whether the boards and folders were read (false: they couldn't be, and `places` is empty):
+    /// the page then prunes nothing they decide (the Wall's sides and cameras, the Calendar's
+    /// filters), as look.rs keeps the saved columns of a board it couldn't read.
+    pub places_read: bool,
+}
+
+/// A part of a test's folder or key name no other test has, in this run or in another run of the
+/// tests going on beside it (a second `cargo test`, a release's): the process, the time and a
+/// count. The time and the thread's id alone were the same in two runs at once, so two tests
+/// shared one notes file and migrated it together ("duplicate column name").
+#[cfg(test)]
+pub fn test_tag() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("{}-{}-{}", std::process::id(), now_ms(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
 
 pub fn now_ms() -> i64 {
@@ -389,6 +409,18 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     if let Err(e) = tidy_places(conn) {
         eprintln!("Boards and folders couldn't be tidied: {e}");
     }
+    // The walls' clock above every stamp in the file, then what is gone taken off the walls
+    // (never in the way of the notes either: tried again at the next start).
+    if let Err(e) = crate::wall::seed(conn) {
+        eprintln!("The walls' clock couldn't be set: {e}");
+    }
+    // (Rows a backup or an older build left out of bounds: made right rather than refused.)
+    if let Err(e) = crate::wall::mend(conn) {
+        eprintln!("The walls couldn't be mended: {e}");
+    }
+    if let Err(e) = crate::wall::prune(conn) {
+        eprintln!("The walls couldn't be tidied: {e}");
+    }
     // (The looks of boards that are gone: at start only, never in the way of the notes either.)
     if let Err(e) = crate::look::prune_board_looks(conn) {
         eprintln!("The looks of boards that are gone couldn't be tidied: {e}");
@@ -474,7 +506,10 @@ fn add_tables(conn: &Connection) -> Result<()> {
          );
          CREATE INDEX IF NOT EXISTS places_parent ON places(space, parent_id);",
     )
-    .map_err(err)
+    .map_err(err)?;
+    // Each board's wall (wall.rs). No links (ON DELETE) either: a wall's rows are tombstoned,
+    // never deleted, and `wall::prune` sees to those whose note or board is gone.
+    crate::wall::add_tables(conn)
 }
 
 /// At each start (and on a restored backup): places.rs `tidy`.
@@ -561,11 +596,22 @@ pub fn load_all(conn: &Connection) -> Result<Everything> {
     let done_log = st.query_map([], done_from_row).map_err(err)?.collect::<rusqlite::Result<Vec<_>>>().map_err(err)?;
     // (Never in the way of the notes: without the boards, every note shows on its main board, and
     // keeps its own.)
-    let places = crate::places::list(conn).unwrap_or_else(|e| {
-        eprintln!("The boards and folders can’t be read: {e}");
-        vec![]
-    });
-    Ok(Everything { notes, items, pictures, settings, done_log, places })
+    let (places, places_read) = match crate::places::list(conn) {
+        Ok(p) => (p, true),
+        Err(e) => {
+            eprintln!("The boards and folders can’t be read: {e}");
+            (vec![], false)
+        }
+    };
+    // (Never in the way of the notes either: the board shows its columns without its wall.)
+    let (wall_items, wall_links, walls_read) = match crate::wall::live(conn) {
+        Ok((i, l)) => (i, l, true),
+        Err(e) => {
+            eprintln!("The walls can’t be read: {e}");
+            (vec![], vec![], false)
+        }
+    };
+    Ok(Everything { notes, items, pictures, settings, done_log, places, wall_items, wall_links, walls_read, places_read })
 }
 
 /// One time a line was done leaves its history (Undo of a "Done").
@@ -1470,6 +1516,10 @@ pub fn add_picture(conn: &Connection, note_id: i64, item_id: Option<i64>, path: 
     conn.query_row(&format!("SELECT {PICTURE_COLS} FROM pictures WHERE id = ?1"), [id], picture_from_row).map_err(err)
 }
 
+pub fn get_picture(conn: &Connection, id: i64) -> Result<Picture> {
+    conn.query_row(&format!("SELECT {PICTURE_COLS} FROM pictures WHERE id = ?1"), [id], picture_from_row).map_err(err)
+}
+
 /// A picture that belonged to a line becomes the note's own (when the line is put away).
 pub fn release_picture(conn: &Connection, id: i64, note_id: i64) -> Result<()> {
     conn.execute("UPDATE pictures SET item_id = NULL, note_id = ?2 WHERE id = ?1", params![id, note_id]).map_err(err)?;
@@ -1545,7 +1595,7 @@ mod tests {
     use super::*;
 
     fn temp_db() -> Connection {
-        let dir = std::env::temp_dir().join(format!("dobo-test-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-test-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         open(&dir.join("t.sqlite")).unwrap()
     }
@@ -1648,7 +1698,7 @@ mod tests {
 
     #[test]
     fn an_older_file_gets_unique_ids_once_and_keeps_everything() {
-        let dir = std::env::temp_dir().join(format!("dobo-ids-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-ids-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         let before = file_reusing_ids(&path);
@@ -1741,7 +1791,7 @@ mod tests {
 
     #[test]
     fn an_older_backup_with_ids_given_again_still_restores() {
-        let dir = std::env::temp_dir().join(format!("dobo-idsbackup-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-idsbackup-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let old = dir.join("backup.sqlite");
         let before = file_reusing_ids(&old);
@@ -1768,7 +1818,7 @@ mod tests {
 
     #[test]
     fn an_older_notes_file_gets_the_archive_time_once_and_keeps_its_notes() {
-        let dir = std::env::temp_dir().join(format!("dobo-migrate-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-migrate-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         file_before_archive_page(&path);
@@ -1791,7 +1841,7 @@ mod tests {
     /// doesn't read), its notes all there.
     #[test]
     fn an_older_notes_file_gets_boards_once_and_keeps_its_notes() {
-        let dir = std::env::temp_dir().join(format!("dobo-boards-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-boards-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("ztodo.sqlite");
         let before = {
@@ -1839,7 +1889,7 @@ mod tests {
 
     #[test]
     fn a_backup_made_by_an_older_version_still_restores() {
-        let dir = std::env::temp_dir().join(format!("dobo-oldbackup-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-oldbackup-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let old = dir.join("backup.sqlite");
         file_before_archive_page(&old);
@@ -2369,7 +2419,7 @@ mod tests {
 
     #[test]
     fn an_older_notes_file_gets_the_history_table() {
-        let dir = std::env::temp_dir().join(format!("dobo-test-log-{}-{:?}", now_ms(), std::thread::current().id()));
+        let dir = std::env::temp_dir().join(format!("dobo-test-log-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("t.sqlite");
         {

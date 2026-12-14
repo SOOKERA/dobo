@@ -9,13 +9,13 @@ Your notes live on your PC, in one folder, and Dobo backs them up every day. No 
 - **Installed** (with Dobo-Setup.exe): "Installed on this computer. Updating or reinstalling keeps your notes." The notes are in your Windows user folder, `%APPDATA%\com.sookera.ztodo`.
 - **Portable** (Dobo.exe on its own): "Portable: notes, pictures and backups stay in the data folder next to Dobo.exe. Move or copy the whole folder." A portable Dobo uses `%APPDATA%\com.sookera.ztodo` instead when notes from an installed Dobo are already there and its `data` folder has none yet. When its own folder can't be written to (in Program Files, on a read-only drive), it asks first: see [Installing and updating](install-and-update.md#dobo-portable).
 
-**Data folder** shows the folder itself; **Open folder** opens it in File Explorer. Inside are your notes, the pictures you added, the link cards' pictures, your background picture and, unless you chose another folder, your backups. The `pictures\thumbs` folder holds smaller copies of your pictures, which the board shows so it opens quickly; Dobo makes them again whenever they are missing.
+**Data folder** shows the folder itself; **Open folder** opens it in File Explorer. Inside are your notes, the pictures you added (to notes and to [walls](the-wall.md)), the link cards' pictures, your background picture and, unless you chose another folder, your backups. The `pictures\thumbs` folder holds smaller copies of your pictures, which the board and the Wall show so they open quickly; Dobo makes them again whenever they are missing. A picture taken off a wall stays in the folder while **Undo** can still bring it back; one still on a wall or in a note is never cleaned away.
 
 ## Daily backups
 
 **Settings › Backups**:
 
-- **Back up every day** (on at first): a copy of your notes and pictures, once a day. The last 14 are kept. (The smaller copies in `pictures\thumbs` aren't in backups: after a restore, Dobo makes them again, a few at a time.)
+- **Back up every day** (on at first): a copy of your notes and pictures, once a day, with your walls (where each note sits on them, their pictures and the strokes drawn on them, words, zones and threads). The last 14 are kept. (The smaller copies in `pictures\thumbs` aren't in backups: after a restore, Dobo makes them again, a few at a time.)
 - **Folder**: where the backups go. At first, a `backups` folder inside the data folder, and a quiet line under it says so (as it does for any folder on the same drive or network share as your notes): "Kept with your notes, on the same drive. A folder on another drive keeps them safe if this one fails." **Choose…** picks another one (a synced or external drive, say); **Default** goes back. Uninstalling Dobo doesn't remove a folder you chose: it's yours, delete it yourself if you want.
 - **Back up now** makes one right away.
 - **Your backups** lists them by kind, newest first, each with its date and size. A backup made before an update that couldn't go into the folder you chose (see [Install and update](install-and-update.md)) is listed too, "in the data folder".
@@ -35,9 +35,11 @@ A backups folder outside the data folder is safer: it stays even if the data fol
 
 In **Your backups**, click **Restore…** next to one, then **Restore this** (or **Keep mine** to change your mind). Before restoring, Dobo backs up the notes you have now, so nothing is lost: "Restored. Your notes from before are kept as a backup too."
 
-The backup brings back its notes, pictures and settings, not its days: an evening's look back you already closed stays closed, and **Tidy** doesn't ring again for today. Neither does it bring back the computers you allowed file cards to open from (see [Tasks and ideas](tasks-and-ideas.md#pictures-and-files)), nor its backups folder (a backup from another PC keeps this one's), nor what it said about backups in its time.
+The backup brings back its notes, pictures, walls and settings, not its days: an evening's look back you already closed stays closed, and **Tidy** doesn't ring again for today. Neither does it bring back the computers you allowed file cards to open from (see [Tasks and ideas](tasks-and-ideas.md#pictures-and-files)), nor its backups folder (a backup from another PC keeps this one's), nor what it said about backups in its time.
 
 If you type while a restore runs, what you typed goes into the "Before a restore" backup too. Should that backup's drive be gone just then, Settings › Backups says where those changes are kept.
+
+Walls are new in Dobo 1.5. Going back to an older Dobo, the walls aren't shown, and pictures that are only on a wall (in no note) can be cleaned away by it: put them in a note first, or click **Back up now** before going back (that backup keeps them). Notes moved to another board while on the older Dobo may still show on their old board's Wall as visitors: **Take off this wall** takes them off.
 
 ## If your notes don't open
 

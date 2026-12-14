@@ -3,6 +3,10 @@
 <script lang="ts">
   // The Now card: what is ringing, with its answers (Fold v2 / Reminder rhythm boards).
   // Reminders ring in every space, so this shows whatever space is on screen.
+  // After them, the Up next reminders (the Wall W3b): a "Then" thread that says "Remind me when
+  // it's next", whose card woke (lib/wake.ts). Worked out, never stored: unticked, it goes by
+  // itself; only Open it, × and a time set by "Later…" (the When card, on its first open task) put
+  // it away, its key kept in `wall_seen`.
   import { composing } from "../lib/compose";
   import Icon from "./Icon.svelte";
   import { store } from "../lib/store.svelte";
@@ -12,42 +16,51 @@
   import { pushLayer } from "../lib/layers";
   import { closeOnLeave, modal } from "../lib/modal";
   import type { Item, RingAction } from "../lib/types";
+  import type { NowEntry } from "../lib/store.svelte";
+  import WhenCard from "./WhenCard.svelte";
+  import { dismissUpNext, laterStart, laterTask, openUpNext, setUpNextLater, whenStill } from "../lib/upNext";
+  import type { Box } from "../lib/dayDrop";
   import { arrive, card, easeHeight, fadeQuick, glideTo, leave, pop, widen } from "../lib/motion";
   import { around, duration, i18n, ordinal, t, type Key } from "../lib/i18n.svelte";
   import { noteTitle } from "../lib/names";
   import { sameEntries } from "../lib/nextLine";
   import { untrack } from "svelte";
   import { holdUnder } from "../lib/roomHold";
+  import { holdCornerOver } from "../lib/cornerAside.svelte";
 
   let index = $state(0);
   // (What rings, taken at the start of the next frame: its buttons are measured for their glide
   // then, the page already laid out, not in the middle of the write that changed it.)
-  let list = $state(untrack(() => store.ringing));
+  let list = $state(untrack(() => store.nowList));
   $effect(() => {
-    const now = store.ringing;
+    const now = store.nowList;
     if (sameEntries(now, untrack(() => list))) return;
     const f = requestAnimationFrame(() => (list = now));
     return () => cancelAnimationFrame(f);
   });
+  const keyOf = (e: NowEntry) => (e.kind === "ring" ? `ring:${e.item.id}` : e.key);
   // For screen readers: said once when a reminder starts ringing (not the card's minutes going by).
   // Emptied first, then the words a frame later: the same reminder ringing again (after
   // "Later…", a repeat) is said again too.
   let rang = $state("");
-  let heard = new Set<number>();
+  let heard = new Set<string>();
   let sayFrame = 0;
   $effect(() => {
-    const now = new Set(list.map((i) => i.id));
-    const fresh = list.find((i) => !heard.has(i.id));
+    const now = new Set(list.map(keyOf));
+    const fresh = list.find((e) => !heard.has(keyOf(e)));
     heard = now;
     if (!fresh) return;
-    const text = t("Reminder: {text}", { text: fresh.text });
+    const text = fresh.kind === "ring" ? t("Reminder: {text}", { text: fresh.item.text }) : t("Up next: {note}", { note: noteTitle(fresh.note) });
     rang = "";
     cancelAnimationFrame(sayFrame);
     sayFrame = requestAnimationFrame(() => (rang = text));
   });
   $effect(() => () => cancelAnimationFrame(sayFrame));
-  let it = $derived<Item | undefined>(list[Math.min(index, Math.max(0, list.length - 1))]);
+  let entry = $derived<NowEntry | undefined>(list[Math.min(index, Math.max(0, list.length - 1))]);
+  /** The reminder ringing shown (none: an Up next entry). */
+  let it = $derived<Item | undefined>(entry?.kind === "ring" ? entry.item : undefined);
   let note = $derived(it ? store.noteOf(it) : undefined);
+  let shownKey = $derived(entry ? keyOf(entry) : "");
 
   // "Later…": 1 hour, this evening, tomorrow morning, next Monday, or a time you type.
   let laterOpen = $derived(!!it && store.laterFor === it.id);
@@ -63,7 +76,7 @@
     // A "Later…" from a notification: show that item and its choices.
     const want = store.laterFor;
     if (want == null) return;
-    const i = list.findIndex((x) => x.id === want);
+    const i = list.findIndex((x) => x.kind === "ring" && x.item.id === want);
     if (i >= 0) index = i;
   });
   $effect(() => {
@@ -96,7 +109,55 @@
     return duration(Math.max(1, Math.round((due - now) / 60000)));
   }
 
+  /** "From Material rework": the words given with their first letter as a line starts. */
+  const capital = (s: string) => s.charAt(0).toLocaleUpperCase(i18n.locale) + s.slice(1);
+
+  // ---- An Up next entry ----
+  /** Its "Later…": the When card on the woken note's first open task (the key of the entry it is
+   * open for). Setting a time there is the When path's own step, and puts the entry away. */
+  let whenFor = $state<string | null>(null);
+  let whenNear = $state.raw<Box | null>(null);
+  /** The task it opened on, taken once as it opened: a task ticked meanwhile (a notification's
+   * Done, the Wall) never turns the card onto the next one under the person's hands; that task
+   * done or gone, the card closes (W3b fix round, audit L3). */
+  let whenTask = $state.raw<Item | null>(null);
+  let whenLive = $derived(whenStill(whenTask, store.itemsByNote));
+  let whenOpen = $derived(entry?.kind === "next" && whenFor === entry.key && whenLive);
+  $effect(() => {
+    if (whenFor != null && !whenLive) whenFor = null;
+  });
+  // (Open, the note sizes' corner steps aside: the card reaches down over the board to it at a
+  // narrow window, its Set under the corner otherwise. Only while it is open, never at mount.)
+  $effect(() => {
+    if (whenOpen) return holdCornerOver();
+  });
+  function toggleWhen(e: MouseEvent) {
+    if (entry?.kind !== "next") return;
+    if (whenOpen) return void (whenFor = null);
+    const task = laterTask(entry);
+    if (!task) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    whenNear = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    whenTask = task;
+    whenFor = entry.key;
+  }
+  function openNext() {
+    if (entry?.kind === "next") openUpNext(entry);
+  }
+  function dismiss() {
+    if (entry?.kind === "next") void dismissUpNext(entry);
+  }
+
+  type Act = RingAction | "open";
   let view = $derived.by(() => {
+    if (entry?.kind === "next")
+      return {
+        tone: "next",
+        label: upper("Up next"),
+        title: noteTitle(entry.note),
+        meta: capital(t("from {note}", { note: noteTitle(entry.from) })),
+        buttons: [[t("Open it"), "open", true]] as [string, Act, boolean][],
+      };
     if (!it) return null;
     const now = store.now.getTime();
     const due = it.due_at ?? now;
@@ -111,7 +172,7 @@
         buttons: [
           [t("Yes, done"), "done", true],
           [t("Not yet"), "notyet", false],
-        ] as [string, RingAction, boolean][],
+        ] as [string, Act, boolean][],
       };
     }
     const early = it.ring_state === "early" || due > now;
@@ -132,7 +193,7 @@
           ? t("Was due {day} at {time} · {where}", { day, time, where })
           : t("Was due {time} · {where}", { time, where })
         : t("Due now · {where}", { where });
-    const buttons: [string, RingAction, boolean][] = deadline
+    const buttons: [string, Act, boolean][] = deadline
       ? [
           [t("I’m on it"), "onit", true],
           [t("Done"), "done", false],
@@ -148,18 +209,18 @@
   // (The same buttons stay the same list: they are measured for their glide only when they change,
   // never at each clock tick, a setting written, the look or the language switched (their words
   // are read apart, by action). App audit speed M10 / words M7, fixer F.)
-  type Buttons = [RingAction, boolean][];
+  type Buttons = [Act, boolean][];
   let buttonsWas: Buttons = [];
   let buttons = $derived.by((): Buttons => {
-    const b = (view?.buttons ?? []) as [string, RingAction, boolean][];
+    const b = (view?.buttons ?? []) as [string, Act, boolean][];
     const same = b.length === buttonsWas.length && b.every((x, i) => x[1] === buttonsWas[i][0] && x[2] === buttonsWas[i][1]);
     return same ? buttonsWas : (buttonsWas = b.map(([, a, p]) => [a, p]));
   });
   // (A button on its way out keeps its words while it fades.)
-  let wordsWas = new Map<RingAction, string>();
+  let wordsWas = new Map<Act, string>();
   let buttonWords = $derived.by(() => {
     const m = new Map(wordsWas);
-    for (const [w, a] of (view?.buttons ?? []) as [string, RingAction, boolean][]) m.set(a, w);
+    for (const [w, a] of (view?.buttons ?? []) as [string, Act, boolean][]) m.set(a, w);
     return (wordsWas = m);
   });
 
@@ -183,27 +244,43 @@
     };
   }
   const settled = () => (letGo?.(), (letGo = null));
+
+  /** The buttons' width once they settle: those on their way out (Svelte makes them inert while
+   * they fade) left out, so "1 more" goes straight to its new place, never there and back. Read
+   * when the row's size changes (its observer's moment, after layout, never a layout of its
+   * own); nothing written. */
+  let actsW = $state(0);
+  function actsWidth(node: HTMLElement) {
+    const ro = new ResizeObserver(() => {
+      const kids = [...node.children].filter((el) => !(el as HTMLElement).inert) as HTMLElement[];
+      const gap = parseFloat(getComputedStyle(node).columnGap) || 0;
+      actsW = kids.reduce((w, el) => w + el.offsetWidth, 0) + gap * Math.max(0, kids.length - 1);
+    });
+    ro.observe(node);
+    return { destroy: () => ro.disconnect() };
+  }
   $effect(() => settled);
 
-  async function act(a: RingAction) {
+  async function act(a: Act) {
+    if (a === "open") return openNext();
     if (!it) return;
     await store.answer(it, a);
   }
 </script>
 
 <span class="visually-hidden" aria-live="polite">{rang}</span>
-{#if it && view}
+{#if entry && view}
   <!-- (The card's box also eases when the window's width moves its buttons under the words.) -->
   <div class="now-room" use:easeHeight>
-  <section class="now {view.tone}" aria-label={t("Ringing now")} transition:nowCard|global={{ duration: 400 }} onintroend={settled} onoutroend={settled}>
+  <section class="now {view.tone}" aria-label={view.tone === "next" ? t("Up next") : t("Ringing now")} transition:nowCard|global={{ duration: 400 }} onintroend={settled} onoutroend={settled}>
     <!-- Another reminder in its place (the next one, or after an answer): the words crossfade
          and the card eases to its new height. -->
     <div class="bodies" use:easeHeight>
       <div class="stack">
-        {#key it.id}
+        {#key shownKey}
           <div class="body" in:arrive={{ delay: 100, duration: 260, y: 4 }} out:leave={{ duration: 120, y: -4 }}>
             <div class="label">
-              <span class="beat" aria-hidden="true"></span>
+              {#if view.tone === "next"}<span class="spark" aria-hidden="true"><Icon name="sparkle" size={13} stroke={2.2} /></span>{:else}<span class="beat" aria-hidden="true"></span>{/if}
               <span>{view.label.pre}{view.label.val}{#if view.label.sup}<sup class="nth">{view.label.sup}</sup>{/if}{view.label.post}</span>
               {#if "deadline" in view && view.deadline}<Icon name="hourglass" size={13} stroke={2} />{/if}
             </div>
@@ -213,19 +290,30 @@
         {/key}
       </div>
     </div>
-    <div class="acts">
+    <div class="acts" use:actsWidth>
       {#each buttons as [action, primary] (action)}
         <button class:primary animate:glideTo in:fadeQuick={{ delay: 100, duration: 200 }} out:fadeQuick={{ duration: 140 }} onclick={() => act(action)}>
           {#if primary && action === "done"}<Icon name="check" size={14} stroke={3} />{/if}
           {buttonWords.get(action)}
         </button>
       {/each}
-      {#if view.tone !== "check"}
+      {#if view.tone === "next"}
+        <button class:on={whenOpen} aria-haspopup="dialog" aria-expanded={whenOpen} data-now-when transition:fadeQuick={{ duration: 180 }} onclick={toggleWhen}>{t("Later…")}</button>
+        <button class="x" aria-label={t("Dismiss")} data-tip={t("Dismiss")} transition:fadeQuick={{ duration: 180 }} onclick={dismiss}><Icon name="close" size={14} stroke={2} /></button>
+      {:else if view.tone !== "check"}
         <button class:on={laterOpen} aria-expanded={laterOpen} transition:fadeQuick={{ duration: 180 }} onclick={() => (store.laterFor = laterOpen ? null : (it?.id ?? null))}>{t("Later…")}</button>
       {/if}
     </div>
+    <!-- (At the end of the label row, left of the buttons, so the buttons stay in the card's
+         middle. It stays put while the entries crossfade under it, so it keeps the focus, and it
+         glides when the new entry's buttons need more or less room.) -->
     {#if list.length > 1}
-      <button class="more" transition:fadeQuick={{ duration: 180 }} onclick={() => (index = (index + 1) % list.length)} data-tip={t("Show the next one")}>{t("{n} more", { n: list.length - 1 })}</button>
+      <button class="more" style:--acts-w="{actsW}px" transition:fadeQuick={{ duration: 180 }} onclick={() => (index = (index + 1) % list.length)} data-tip={t("Show the next one")}>{t("{n} more", { n: list.length - 1 })}</button>
+    {/if}
+    {#if whenOpen && whenTask && entry.kind === "next"}
+      {@const e = entry}
+      {@const task = whenTask}
+      <WhenCard item={task} text={task.text} start={laterStart(task, store.now.getTime())} near={whenNear} opener="[data-now-when]" onSet={(w) => setUpNextLater(e, task, w)} onClose={() => (whenFor = null)} />
     {/if}
     {#if laterOpen}
       <!-- Opened by its button, the keyboard comes in (to the first choice) and goes back to it;
@@ -328,6 +416,9 @@
     box-shadow: 0 0 0 4px var(--now-halo);
     animation: beat 1.6s ease-in-out infinite;
   }
+  .spark {
+    display: inline-flex;
+  }
   .early .beat {
     animation: none;
     opacity: 0.8;
@@ -375,17 +466,27 @@
   .acts button:active {
     transform: scale(0.97);
   }
+  /* (×: square, its mark alone.) */
+  .acts button.x {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+    flex: none;
+  }
   .acts button.primary {
     border-color: transparent;
     background: var(--now-btn);
     color: var(--now-btn-ink);
     font-weight: 600;
   }
+  /* (At the label row's end, left of the buttons by the card's own 18 px: centred on the label's
+     15 px row, clear of the title.) */
   .more {
     position: absolute;
-    right: 14px;
-    top: 10px;
-    height: 22px;
+    top: calc(var(--s4) - 3px);
+    right: calc(18px + var(--acts-w) + 18px);
+    transition: right 0.26s var(--ease-out);
+    height: 21px;
     padding: 0 8px;
     border: 0;
     border-radius: 11px;
@@ -394,6 +495,11 @@
     font-size: var(--t-xs);
     font-weight: 600;
     cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .more {
+      transition: none;
+    }
   }
   .acts button.on {
     background: rgba(255, 255, 255, 0.12);
@@ -477,6 +583,11 @@
     /* Longer words (French) wrap onto a second row of equal buttons rather than spill out. */
     .acts {
       flex-wrap: wrap;
+    }
+    /* (The words above the buttons: the label row's end is the card's.) */
+    .more {
+      right: 18px;
+      transition: none;
     }
     .acts button {
       flex: 1 1 auto;

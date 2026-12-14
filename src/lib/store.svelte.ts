@@ -15,9 +15,12 @@ import { noteTitle } from "./names";
 import { APP_NAME } from "./app";
 import { arrivedSince, firstInboxes, inboxesLost, isInbox, savedInboxes } from "./inboxes";
 import { thumbs } from "./thumbs.svelte";
+import { wall, type Also } from "./wall.svelte";
+import { reminders, upNext as upNextOf, type Woken } from "./wake";
 import { copyText } from "./contextmenu";
 import { lineInNote, titleFromLine } from "./lineNote";
 import { blankIds, blanksOf, isBlank, spaceForSpot, withoutBlank, type BlankIds, type BoardPoint } from "./newNote";
+import type { BoardSpots } from "./wallView";
 import { daysApart, nextOne, shiftDays, waitsUntil } from "./doneLog";
 import { ownDays, parseAt, validAt } from "./repeat";
 import { boardOf, mainBoardName, createProblem, descendants, moveProblem, pathOf, problemText, renameProblem, shownIds, type PlaceProblem } from "./places";
@@ -48,8 +51,25 @@ import type {
   RingEvent,
   Space,
   SpaceView,
+  WallLink,
   WindowInfo,
 } from "./types";
+
+/** What the Now card shows: what is ringing, then the Up next reminders (the Wall W3b: a "Then"
+ * thread that says "Remind me when it's next", its card woken, not dismissed). */
+export type NowEntry =
+  | { kind: "ring"; item: Item }
+  | {
+      kind: "next";
+      /** The note woken, and the one it comes from (all done). */
+      note: Note;
+      from: Note;
+      link: WallLink;
+      /** When it woke. */
+      at: number;
+      /** Its reminder's key (`wall_seen`). */
+      key: string;
+    };
 
 export type NoteSize = "compact" | "comfortable" | "large";
 export const SIZE_ZOOM: Record<NoteSize, number> = { compact: 0.88, comfortable: 1, large: 1.15 };
@@ -82,6 +102,14 @@ export interface BoardHands {
   /** The new note goes there: the board's steps saved with it in (that saving), and it grows in
    * from the spot. */
   place(id: number, at: BoardPoint): Promise<void> | void;
+  /** Where its notes are, for the glide to and from the Wall (read-only; null: not laid out). */
+  spots?(): BoardSpots | null;
+  /** Before it shows again from under its Wall: its notes far below the view stay undrawn until it
+   * is calm again (lib/boardFar), so the frame it comes back in paints those near the view only. */
+  farAhead?(): void;
+  /** The Wall's hands (WallView), not a board's: a point is a world point, and `place` writes the
+   * note's row on the Wall, never the board's columns. */
+  wall?: boolean;
 }
 
 export interface Toast {
@@ -107,6 +135,32 @@ export interface Shortcuts {
   search: string;
 }
 export const defaultShortcuts: Shortcuts = { toggle: "Ctrl+Shift+Space", dump: "Ctrl+Shift+D", search: "Ctrl+F" };
+
+/** A shortcut moved at start (Rust `stored_keys`): which, from and to what key, and why. */
+export interface Moved {
+  which?: "toggle" | "dump" | "search";
+  from: string;
+  to: string;
+  why?: string;
+  /** "taken": the shortcut now on its old key. */
+  by?: "toggle" | "dump";
+}
+
+/** The toast's words for a shortcut moved at start: each names its shortcut, and one pushed off
+ * its key by another says which one has it now (never "used inside Dobo": its key never was). */
+export function shortcutMovedWords(m: Moved): string {
+  const old = keysText(m.from);
+  const keys = keysText(m.to);
+  const yours =
+    m.which === "dump" ? tr("your Quick dump shortcut") : m.which === "search" ? tr("your search shortcut") : tr("your shortcut to open or hide {app}", { app: APP_NAME });
+  if (m.why === "taken") {
+    const theirs = m.by === "dump" ? tr("the Quick dump shortcut") : tr("the shortcut to open or hide {app}", { app: APP_NAME });
+    return tr("{old} is now {theirs}: {yours} moved to {keys}", { old, theirs, yours, keys });
+  }
+  if (m.why === "menu") return tr("{old} is Windows’ menu key: {yours} moved to {keys}", { old, yours, keys });
+  if (m.why === "typing") return tr("{old} would fire while you type: {yours} moved to {keys}", { old, yours, keys });
+  return tr("{old} is used inside {app} now: {yours} moved to {keys}", { old, yours, keys, app: APP_NAME });
+}
 
 const RING_ORDER: Record<string, number> = { check: 0, ringing: 1, early: 2 };
 
@@ -361,8 +415,10 @@ class Store {
    * seen. */
   carrying = $state(false);
   /** A note that just got jumped to (it glows for a moment); `line`: the line of it to bring into
-   * sight with it (the Calendar's "Show on its board"; app audit time M4, fixer C). */
-  glow = $state<{ id: number; at: number; line?: number | null } | null>(null);
+   * sight with it (the Calendar's "Show on its board"; app audit time M4, fixer C); `stay`: it
+   * glows where it is, nothing moved to it (a note made on a Wall, in view already: W1b fix round,
+   * audit M5). */
+  glow = $state<{ id: number; at: number; line?: number | null; stay?: boolean } | null>(null);
   /** Keyboard focus on the board: a note, and maybe one of its lines. */
   focus = $state<{ note: number; item: number | null } | null>(null);
   /** The short message at the bottom ("Deleted · Undo", "Undone · Redo"). */
@@ -498,19 +554,13 @@ class Store {
 
   /** A shortcut set long ago on a key Dobo now uses inside (Ctrl+Shift+S, Ctrl+Shift+P, Ctrl+,),
    * one that would fire while typing (Shift+A), or Windows' menu key (Shift+F10), went back to its
-   * default at start (Rust; search to a key no global shortcut uses):
-   * said once, then forgotten. */
+   * default at start (Rust; search to a key no global shortcut uses), and one pushed off its key by
+   * another that moved onto it ("taken", `by` that one): said once, then forgotten. Each line
+   * names its shortcut, as several may have moved (extra audit L3). */
   private sayMovedShortcuts() {
-    const moved = this.settings.shortcut_moved as { from: string; to: string; why?: string }[] | null | undefined;
+    const moved = this.settings.shortcut_moved as Moved[] | null | undefined;
     if (!Array.isArray(moved) || !moved.length) return;
-    // Both may have moved (Open or hide and Quick dump): each is said.
-    const say = (m: { from: string; to: string; why?: string }) =>
-      m.why === "menu"
-        ? tr("{old} is Windows’ menu key: your shortcut moved to {keys}", { old: keysText(m.from), keys: keysText(m.to) })
-        : m.why === "typing"
-          ? tr("{old} would fire while you type: your shortcut moved to {keys}", { old: keysText(m.from), keys: keysText(m.to) })
-          : tr("{old} is used inside {app} now: your shortcut moved to {keys}", { old: keysText(m.from), keys: keysText(m.to), app: APP_NAME });
-    this.showToast(() => moved.map(say).join(" · "), undefined, 10_000);
+    this.showToast(() => moved.map(shortcutMovedWords).join(" · "), undefined, 10_000);
     void this.setSetting("shortcut_moved", null);
   }
 
@@ -527,8 +577,9 @@ class Store {
    * (`deleteNotes`), the Inbox read again (`inboxId`). */
   private underway = new Set<Promise<unknown>>();
 
-  /** `go`, counted as a change under way until it ends (`underway`, `settleWrites`). */
-  private async track<T>(go: Promise<T>): Promise<T> {
+  /** `go`, counted as a change under way until it ends (`underway`, `settleWrites`). The Wall's
+   * picture imports too (wall.svelte.ts `addPictures`, through `WallHost.track`). */
+  async track<T>(go: Promise<T>): Promise<T> {
     this.underway.add(go);
     try {
       return await go;
@@ -555,9 +606,24 @@ class Store {
     }
   }
 
+  /** Changes shown and not written yet, each written by its `flush` before an Undo or a Redo
+   * looks at the history: the Wall's nudges waiting for the arrows to rest (W1b fix round, audit
+   * M3: an Undo pressed at once took back the step before them, and the nudge written after it
+   * wiped Redo). */
+  private unwritten = new Set<() => Promise<unknown>>();
+  /** `flush` is run before every Undo and Redo until the function returned is called. */
+  holdForUndo(flush: () => Promise<unknown>): () => void {
+    this.unwritten.add(flush);
+    return () => void this.unwritten.delete(flush);
+  }
+  private async writeUnwritten() {
+    for (const flush of [...this.unwritten]) await flush().catch(() => {});
+  }
+
   async undo() {
     // (Not in the middle of a carry: an Undo may open another place under it.)
     if (this.carrying) return;
+    await this.writeUnwritten();
     await this.settleWrites();
     if (this.carrying) return;
     // (A change that can't be saved is said: `saveFailed`, once.)
@@ -569,6 +635,7 @@ class Store {
 
   async redo() {
     if (this.carrying) return;
+    await this.writeUnwritten();
     await this.settleWrites();
     if (this.carrying) return;
     const label = await this.history.redo().catch((e) => void this.undoFailed(e, true));
@@ -609,10 +676,29 @@ class Store {
   }
 
   /** Saves a line; with a label, the change can be undone. `keepTime`: a repeat keeps its own
-   * time of day (one occurrence moved on its own: `moveLate`), its Undo and Redo too. */
-  private async putItem(next: Item, label: Key | null, keepTime = false, ring?: RingBack): Promise<Item> {
+   * time of day (one occurrence moved on its own: `moveLate`), its Undo and Redo too. `also`: what
+   * goes with it in the same step, done once the line is saved, taken back after its Undo and done
+   * again after its Redo (an Up next reminder put away by a time set: upNext.ts). */
+  private async putItem(next: Item, label: Key | null, keepTime = false, ring?: RingBack, also?: Also): Promise<Item> {
     const { saved, back } = await this.writeItem(next, label != null, keepTime, ring);
-    if (label && back) this.history.record({ label, ...back });
+    if (label && back)
+      this.history.record(
+        also
+          ? {
+              label,
+              ...back,
+              undo: async () => {
+                await back.undo();
+                await also.back();
+              },
+              redo: async () => {
+                await back.redo();
+                await also.run();
+              },
+            }
+          : { label, ...back },
+      );
+    if (also) await also.run();
     return saved;
   }
 
@@ -810,30 +896,87 @@ class Store {
 
   /** Changes some of a note's fields, on the note as the board has it now: a caller holding an
    * older copy (a title committed on blur as its card leaves the board, after a move) never puts
-   * back what changed since, its board above all. */
-  private patchNote(n: Pick<Note, "id">, fields: Partial<Note>, label: Key | null): Promise<Note> {
+   * back what changed since, its board above all. `also`: what its walls do with it, in the same
+   * step (a move to the other space: wall.svelte.ts `noteMoved`). */
+  private patchNote(n: Pick<Note, "id">, fields: Partial<Note>, label: Key | null, also?: Also): Promise<Note> {
     const now = this.notes.find((x) => x.id === n.id);
     const base = now ? plain(now) : (n as Note);
-    return this.putNote({ ...base, ...fields }, label);
+    return this.putNote({ ...base, ...fields }, label, also);
   }
 
-  private async putNote(next: Note, label: Key | null): Promise<Note> {
+  private async putNote(next: Note, label: Key | null, also?: Also): Promise<Note> {
     if (inMemory(next.id)) return next;
     // (The note as it was is the board's own, never changed in place: `startWrite`.)
     const prev = this.notes.find((x) => x.id === next.id);
     const had = savedInboxes(this.notes);
     next = plain(next);
+    // (Its walls in the same tick as the note: the row it leaves goes as the note is seen
+    // elsewhere, never a frame at home there without it. W1c fix round, audit M1.)
+    const walls = also?.run();
     this.replaceNote(next);
-    const saved = await this.api.updateNote(next);
+    let saved: Note;
+    if (!also) saved = await this.api.updateNote(next);
+    else {
+      // (Refused, its walls' write or its own: the note and its walls as they were, the one that
+      // went through put back. W1c extra round, audit M1, L1.)
+      const keys = prev ? changedKeys(prev, next) : [];
+      const r = await this.together(walls, this.api.updateNote(next), {
+        page: () => void (prev && this.replaceNote(prev)),
+        walls: () => also.back(),
+        note: () => (prev ? this.revertNote(prev, keys) : Promise.resolve()),
+      });
+      if (!r.ok) throw r.reason;
+      saved = r.value;
+    }
     // (Kept as it was put on the board (a fold, a colour, a rename…): left as it is, the notes not
     // written a second time for the same change. Last smoothness round, looks: fold.)
     if (!sameNote(this.notes.find((x) => x.id === saved.id), saved)) this.replaceNote(saved);
     await this.keepInboxes(had);
     if (label && prev) {
       const keys = changedKeys(prev, next);
-      this.history.record({ label, undo: () => this.revertNote(prev, keys), redo: () => this.revertNote(next, keys) });
+      this.history.record({
+        label,
+        // (Its walls and the note in the same tick, as the change itself, all or nothing.)
+        undo: () => (also ? this.moveWith(prev, keys, also.back, also.run) : this.revertNote(prev, keys)),
+        redo: () => (also ? this.moveWith(next, keys, also.run, also.back) : this.revertNote(next, keys)),
+      });
     }
     return saved;
+  }
+
+  /** A note's write and its walls' (a move between boards: wall.svelte.ts `notesMoved`), sent
+   * together, in the order asked (W1c extra round, audit L1: the walls' write first, then the
+   * note's after it was answered, so a second move made meanwhile had its note written first,
+   * and the first one's landed last). All or nothing: one refused, the other is put back (`back`:
+   * the page's note at once, in the same tick as the walls' rows, then the walls' or the note's
+   * write that went through), and the first refusal given (`ok` false). Thrown only when putting
+   * back is refused too (said by the writes' guard, which reads the notes again). */
+  private async together<T>(walls: Promise<void> | undefined, note: Promise<T>, back: { page: () => void; walls: () => Promise<void>; note: () => Promise<unknown> }): Promise<{ ok: true; value: T } | { ok: false; reason: unknown }> {
+    const [w, n] = await Promise.allSettled([walls, note]);
+    if (w.status === "fulfilled" && n.status === "fulfilled") return { ok: true, value: n.value };
+    const reason = w.status === "rejected" ? w.reason : (n as PromiseRejectedResult).reason;
+    back.page();
+    await Promise.all([w.status === "fulfilled" ? back.walls() : undefined, n.status === "fulfilled" ? back.note() : undefined]);
+    return { ok: false, reason };
+  }
+
+  /** An Undo or Redo of a note's move: its walls (`walls`) and the note (`want`'s `keys`) changed
+   * in the same tick, all or nothing. One refused, the other is put back (`inverse`: the walls'
+   * other way; the note as it was), and the step is kept to be tried once more (`KeptStep`, none
+   * of it done): never the note on one board with its rows as if on the other, the step gone (W1c
+   * extra round, audit M1). */
+  private async moveWith(want: Note, keys: (keyof Note)[], walls: () => Promise<void>, inverse: () => Promise<void>) {
+    const now = this.notes.find((x) => x.id === want.id);
+    const was = now ? (plain(now) as Note) : null;
+    const r = await this.together(walls(), this.revertNote(want, keys), {
+      page: () => {
+        const cur = this.notes.find((x) => x.id === want.id);
+        if (was) this.replaceNote(cur ? withFields(plain(cur), was, keys) : was);
+      },
+      walls: inverse,
+      note: () => (was ? this.revertNote(was, keys) : Promise.resolve()),
+    });
+    if (!r.ok) throw new KeptStep(r.reason, false);
   }
 
   /** Puts back lines (with their steps and pictures) and notes after a delete. */
@@ -1103,6 +1246,42 @@ class Store {
     return sameList(this.lastRinging, next) ? this.lastRinging : (this.lastRinging = next);
   });
 
+  #notesById = $derived(new Map(this.notes.map((n) => [n.id, n])));
+  /** The note Next shows first, "Up next" (the Wall W3b): the most recently woken of the space
+   * showing (both in All), as the timed tasks follow it; null: none. */
+  upNext = $derived.by((): Woken | null => {
+    const woken = wall.woken;
+    if (!woken.size) return null;
+    return upNextOf(woken, this.#notesById, this.view);
+  });
+
+  /** What the Now card shows (every space, as reminders ring in every space): what rings first, then
+   * the Up next reminders, the earliest woken first. The same entries (the same objects) while
+   * nothing of them changed. */
+  private nowWas: NowEntry[] = [];
+  private ringEntries = new WeakMap<Item, NowEntry>();
+  nowList = $derived.by((): NowEntry[] => {
+    const rings = this.ringing.map((item) => {
+      let e = this.ringEntries.get(item);
+      if (!e) this.ringEntries.set(item, (e = { kind: "ring", item }));
+      return e;
+    });
+    const woken = wall.woken;
+    const next: NowEntry[] = [];
+    if (woken.size) {
+      const was = new Map(this.nowWas.flatMap((e) => (e.kind === "next" ? [[e.key, e] as const] : [])));
+      for (const w of reminders(woken, wall.seen)) {
+        const note = this.#notesById.get(w.to);
+        const from = this.#notesById.get(w.from);
+        if (!note || !from) continue;
+        const old = was.get(w.key);
+        next.push(old && old.kind === "next" && old.note === note && old.from === from && old.link === w.link ? old : { kind: "next", note, from, link: w.link, at: w.at, key: w.key });
+      }
+    }
+    const list = [...rings, ...next];
+    return sameList(this.nowWas, list) ? this.nowWas : (this.nowWas = list);
+  });
+
   /** Each space's one Inbox: its first note called "Inbox" (the one the backend files into). A
    * second one (an Inbox archived before 1.0 and put back, a note given that name) is a plain
    * note on the board, which can be renamed, archived or deleted like any other. */
@@ -1192,6 +1371,10 @@ class Store {
 
   /** When the board last showed what is saved after a change that couldn't be (one at a time). */
   private resynced = 0;
+  /** Whether the last read of the notes could read the boards (`Everything.places_read`): when
+   * not, nothing they decide is pruned (the Wall's sides and cameras, the Calendar's filters).
+   * Read by the prunes only: plain. */
+  placesRead = true;
 
   /** A change couldn't be saved: said, and the board shows the notes as they really are saved
    * (never a change on screen that would be gone at the next start). */
@@ -1208,7 +1391,7 @@ class Store {
       // (The language was asked before anything was drawn: main.ts.)
       this.api = await backendPromise;
       onSaveFailed((e) => this.saveFailed(e));
-      await this.reload();
+      await this.reload({ tidy: true });
       const v = this.settings.view;
       if (v === "work" || v === "personal" || v === "all") this.view = v;
       this.win = await this.api.windowInfo();
@@ -1248,7 +1431,11 @@ class Store {
     }, 20_000);
   }
 
-  async reload() {
+  /** The notes read again: at the start, after a restore, and mid-session (a save that failed, an
+   * Undo half done, the quick dump bar's new Inbox, an import). `tidy`: also take out of the
+   * settings what names things that are gone, only where no Undo step can bring them back (the
+   * start, after a restore: its caller clears the history first). */
+  async reload({ tidy = false }: { tidy?: boolean } = {}) {
     const all = await this.api.loadAll();
     // (What is read again as it was stays the very same object: only what changed is redrawn.)
     this.notes = keepRows(this.notes, all.notes);
@@ -1256,6 +1443,11 @@ class Store {
     this.pictures = keepRows(this.pictures, all.pictures ?? []);
     this.doneLog = keepRows(this.doneLog, all.done_log ?? []);
     this.places = keepRows(this.places, all.places ?? []);
+    this.placesRead = all.places_read !== false;
+    // (The walls' rows too; kept as they are when the walls couldn't be read: wall.svelte.ts.)
+    // (At the start and after a restore, the note moves' wall changes held while the walls
+    // couldn't be read are the file's own, never those of the file before: W1c extra round, M2.)
+    wall.load(all.wall_items, all.wall_links, all.walls_read !== false, tidy ? { held: all.settings.wall_held } : undefined);
     thumbs.fill(this.api, this.pictures);
     if (!sameValue($state.snapshot(this.settings), all.settings)) this.settings = all.settings;
     i18n.choice = readChoice(all.settings.language);
@@ -1264,6 +1456,10 @@ class Store {
     // The Inbox was a card on the board until 1.0: its places in the board's saved columns go.
     const steps = dropNotesFromSteps(this.settings.board_steps as SavedSteps | undefined, [...this.inboxIds]);
     if (steps) await this.setSetting("board_steps", steps);
+    // The Wall's settings of boards and threads that are gone go, at the start and after a restore
+    // only (mid-session, an Undo may bring them back; never as a view shows: wall.svelte.ts
+    // `pruneSettings`).
+    if (tidy) await wall.pruneSettings();
     // (The saved columns of boards and folders that are gone go at the start, in the backend,
     // against every place in the file, look.rs `prune_board_steps`: one the board couldn't read
     // keeps its columns.)
@@ -1518,8 +1714,10 @@ class Store {
 
   /** At the start: the boards and folders gone since leave the Calendar's filters (the rest of
    * each kept), and a view whose filter is gone shows every board again. Only at the start (never
-   * as a view is drawn): a board deleted and its Undo find it as it was. */
+   * as a view is drawn): a board deleted and its Undo find it as it was. When the boards couldn't
+   * be read (`placesRead`), every filter is kept: none of them is gone. */
   async pruneCalendarFilters() {
+    if (!this.placesRead) return;
     await this.rewriteCalendarFilters(pruneFilters(this.settings, this.places));
   }
 
@@ -1766,14 +1964,15 @@ class Store {
    * as the card opened on it; its repeat left as it was there, the line's own as it is now is
    * written (ticked and open again meanwhile: never the card's older count). Its line gone, or
    * done meanwhile: nothing is written (false). On a board the Calendar doesn't show (an Inbox
-   * line under a filter): said, with the way to it. */
-  async reschedule(it: Item, w: WhenFields, label: Key, once = false): Promise<boolean> {
+   * line under a filter): said, with the way to it. `also`: what goes with it in the same step
+   * (`putItem`). */
+  async reschedule(it: Item, w: WhenFields, label: Key, once = false, also?: Also): Promise<boolean> {
     const now = this.items.find((x) => x.id === it.id);
     if (!now || now.done_at != null || inMemory(now.id)) return false;
     const untouched = sameValue(w.repeat ?? null, it.repeat ?? null);
     const keep = (once || offItsTime(now)) && !!now.repeat && untouched;
     const repeat = !untouched ? w.repeat : keep ? ownDays(now.repeat, now.due_at ?? w.due_at) : (now.repeat ?? null);
-    const saved = await this.putItem({ ...now, kind: "task", due_at: w.due_at, alarm: w.alarm, rhythm: w.alarm === "deadline" ? w.rhythm : null, repeat }, label, keep);
+    const saved = await this.putItem({ ...now, kind: "task", due_at: w.due_at, alarm: w.alarm, rhythm: w.alarm === "deadline" ? w.rhythm : null, repeat }, label, keep, undefined, also);
     if (!this.calendarShowsNote(saved.note_id)) this.notShown(saved, true);
     return true;
   }
@@ -2408,12 +2607,22 @@ class Store {
   async setNoteSpace(n: Note, space: Space) {
     // (The Inbox stays in its space; a note called "Inbox" doesn't go and become another space's.)
     if (this.inboxIds.has(n.id)) return;
+    // (The space it is in already: nothing to do. Its button is "on"; pressed, it would take the
+    // note off its board, and off its board's wall. W1c fix round, audit L9.)
+    const now = this.notes.find((x) => x.id === n.id) ?? n;
+    if (now.space === space) return;
     if (isInbox(n)) {
       const there = this.inboxOf(space);
       if (!there || n.id < there.id) return;
     }
-    // (Off its board: that board is of the space it leaves. Undo puts it back on it.)
-    await this.patchNote(n, { space, board_id: null }, space === "work" ? "Moved to Work" : "Moved to Personal");
+    // (Off its board: that board is of the space it leaves. Undo puts it back on it. Its board's
+    // wall lets it go in the same step; its visitor rows stay on this space's walls, hidden.)
+    try {
+      await this.patchNote(n, { space, board_id: null }, space === "work" ? "Moved to Work" : "Moved to Personal", wall.noteMoved(now, wall.homeOf(now), mainKey(space)));
+    } catch (e) {
+      // (Refused: the note and its walls as they were (`putNote`), and why. Audit L1.)
+      this.showToast(() => String(e), undefined, 6500);
+    }
   }
 
   async setWide(n: Note, wide: boolean) {
@@ -2703,8 +2912,9 @@ class Store {
     // (In the same moment as it comes on the board: it is never seen at the end first.)
     // (Only a note whose title waits is remembered so: only it can be taken away as if never made.)
     if (at && was) {
+      const onWall = !!this.board?.wall;
       const saving = this.board?.place(n.id, at) ?? undefined;
-      if (opts.fresh) this.placed.set(n.id, { ...was, saving });
+      if (opts.fresh) this.placed.set(n.id, { ...was, saving, wall: onWall });
     }
     // (Its blank lines with it: never "Empty" for a moment.)
     const blanks = blanksOf(t);
@@ -2781,7 +2991,7 @@ class Store {
   private added = new Map<number, HistoryStep>();
   /** A new note put at a spot of the board: the board as it was before (its saved columns, the
    * notes' order), and the board's saving of its new place. */
-  private placed = new Map<number, { steps: SavedSteps | null; order: number[]; saving?: Promise<void> | void }>();
+  private placed = new Map<number, { steps: SavedSteps | null; order: number[]; saving?: Promise<void> | void; wall?: boolean }>();
 
   /** The space for a new note at a spot of the board: the board's; in "All", that of the notes
    * around it, else Work. */
@@ -2818,8 +3028,10 @@ class Store {
     const was = this.placed.get(id);
     this.placed.delete(id);
     await step.undo();
-    if (was) {
-      await was.saving;
+    // (Placed by a Wall's hands, the board's columns were never touched: nothing to put back
+    // there. W1b fix round, audit L1.)
+    if (was) await was.saving;
+    if (was && !was.wall) {
       await this.setSetting("board_steps", was.steps ?? {});
       const ids = was.order.filter((x) => this.notes.some((n) => n.id === x));
       await this.reorder([...ids, ...this.notes.filter((n) => !ids.includes(n.id)).sort((a, b) => a.sort - b.sort).map((n) => n.id)]);
@@ -2943,20 +3155,27 @@ class Store {
   }
 
   /** Jump to a note: shows its space when needed, and its board, then it glows. */
-  focusNote(id: number) {
+  focusNote(id: number, at?: { place: number | null }) {
     const n = this.notes.find((x) => x.id === id);
     if (!n) return;
     // (Shown on its board: the Calendar steps away; "Back to the calendar" is offered, and the note
     // glows once the board is back.)
     const back = this.calendar.open ? this.calendarHere() : null;
     this.closeCalendar();
-    // (Elsewhere now: a reminder's banner, whose Back was for where you were, goes.)
-    if (this.view !== "all" && this.view !== n.space) {
+    // (Elsewhere now: a reminder's banner, whose Back was for where you were, goes. Shown on a
+    // main board's wall (`at`, wallTrip `showOnWall`): in its space, All having no Wall.)
+    if (at && at.place == null ? this.view !== n.space : this.view !== "all" && this.view !== n.space) {
       this.banner = null;
       void this.setView(n.space);
     }
-    // (The Inbox shows whatever board is open; an archived note shows on none.)
-    if (!this.inboxIds.has(n.id) && !n.archived && !this.visibleNotes.some((x) => x.id === n.id)) {
+    // (`at`: on that board, a visitor on its wall. Else the Inbox shows whatever board is open;
+    // an archived note shows on none.)
+    if (at) {
+      if (this.shownHere(this.view) !== at.place) {
+        this.banner = null;
+        this.openAt(at.place);
+      }
+    } else if (!this.inboxIds.has(n.id) && !n.archived && !this.visibleNotes.some((x) => x.id === n.id)) {
       this.banner = null;
       this.openAt(this.noteBoard(n));
     }
@@ -3186,10 +3405,30 @@ class Store {
    * the views where it was open a level up. */
   private async afterDelete(gone: DeletedPlace) {
     const held = new Set(gone.notes);
+    const p = gone.place;
+    let walls: Promise<void> | undefined;
+    // Its wall is left as it is (its pictures, words, zones and threads go with the board: Rust's
+    // `prune` tombstones them at the next start, so an Undo finds them all). Its notes land on the
+    // main board's wall at free spots (worked out there, written by its next write: wall.svelte.ts
+    // `spotsFor`). A Redo brings back the rows an Undo took off that wall for them.
+    if (p.kind === "board" && held.size) {
+      const main = mainKey(p.space);
+      const was = this.wallGone.get(p.id);
+      // (Their rows there now are visitors' they had before: an Undo leaves those.)
+      const stays = new Map([...held].map((id) => [id, wall.noteRow(main, id)?.id ?? null]));
+      this.wallGone.set(p.id, { stays, also: null });
+      // (In the same tick as the notes: audit M1.)
+      walls = was?.also?.back();
+    }
     if (held.size) this.notes = this.notes.map((n) => (held.has(n.id) ? { ...n, board_id: null } : n));
+    await walls;
     this.leavePlace(gone.place);
     await this.rereadPlaces();
   }
+
+  /** Per board deleted this session: its notes' visitor rows on the main board's wall as it went
+   * (never taken off), and what its last Undo did on the walls (taken back by its Redo). */
+  private wallGone = new Map<number, { stays: Map<number, string | null>; also: Also | null }>();
 
   /** The Undo of a delete: everything back as it was (the backend's `put_back`), here too. */
   private async putBack(gone: DeletedPlace) {
@@ -3198,7 +3437,19 @@ class Store {
     await this.rereadPlaces();
     const held = new Set(gone.notes);
     const p = gone.place;
-    if (held.size) this.notes = this.notes.map((n) => (held.has(n.id) && n.board_id == null && n.space === p.space ? { ...n, board_id: p.id } : n));
+    const home = (n: Note) => held.has(n.id) && n.board_id == null && n.space === p.space;
+    let walls: Promise<void> | undefined;
+    // (The rows written for them on the main board's wall since the delete go first, in the same
+    // step, so they never stay there as visitors; the board's own wall is as it was.)
+    if (p.kind === "board" && held.size) {
+      const g = this.wallGone.get(p.id);
+      const also = wall.notesMoved(this.notes.filter(home).map((n) => ({ id: n.id, from: mainKey(p.space), to: placeKey(p.id), stays: g?.stays.get(n.id) ?? null })));
+      this.wallGone.set(p.id, { stays: g?.stays ?? new Map(), also });
+      // (In the same tick as the notes: audit M1.)
+      walls = also.run();
+    }
+    if (held.size) this.notes = this.notes.map((n) => (home(n) ? { ...n, board_id: p.id } : n));
+    await walls;
   }
 
   /** Puts a note on a board (null: its space's main board). A board of the other space takes the
@@ -3217,22 +3468,30 @@ class Store {
     }
     const prev = $state.snapshot(found) as Note;
     const had = savedInboxes(this.notes);
+    // (It leaves its board's wall in the same step: wall.svelte.ts `noteMoved`.)
+    // (In the same tick as the note: its row never gone a frame before it leaves, nor after.
+    // W1c fix round, audit M1.)
+    const also = wall.noteMoved(found, wall.homeOf(found), board == null ? mainKey(space) : placeKey(board));
+    const walls = also.run();
     this.replaceNote({ ...prev, board_id: board, space });
-    let saved: Note;
-    try {
-      saved = await this.api.setNoteBoard(found.id, board);
-    } catch (e) {
-      // Refused (that board went meanwhile, say): the note as it was, the boards as they are,
-      // and why.
-      this.replaceNote(prev);
+    const keys: (keyof Note)[] = ["board_id", "space"];
+    // (Both writes sent at once: W1c extra round, audit L1.)
+    const r = await this.together(walls, this.api.setNoteBoard(found.id, board), {
+      page: () => this.replaceNote(prev),
+      walls: () => also.back(),
+      note: () => this.revertNote(prev, keys),
+    }).catch((reason: unknown) => ({ ok: false as const, reason }));
+    if (!r.ok) {
+      // Refused, its walls' write or its own (that board went meanwhile, say): the note as it
+      // was, its wall's row back, the boards as they are, and why (audit L1).
       await this.rereadPlaces().catch(() => {});
-      this.showToast(() => String(e), undefined, 6500);
+      this.showToast(() => String(r.reason), undefined, 6500);
       return false;
     }
+    const saved = r.value;
     this.replaceNote(saved);
     await this.keepInboxes(had);
-    const keys: (keyof Note)[] = ["board_id", "space"];
-    this.history.record({ label: "Moved to another board", undo: () => this.moveBack(prev, keys), redo: () => this.moveBack(saved, keys) });
+    this.history.record({ label: "Moved to another board", ...this.moveSteps(prev, saved, keys, also) });
     return true;
   }
 
@@ -3256,9 +3515,17 @@ class Store {
     if (to.board == null && to.space !== found.space) {
       // (As Work / Personal in its menu, its Undo and Redo moving it as a drop does.)
       const prev = $state.snapshot(found) as Note;
-      const saved = await this.putNote({ ...prev, space: to.space, board_id: null }, null);
+      const also = wall.noteMoved(found, wall.homeOf(found), mainKey(to.space));
+      let saved: Note;
+      try {
+        saved = await this.putNote({ ...prev, space: to.space, board_id: null }, null, also);
+      } catch (e) {
+        // (Refused: the note and its walls are as they were (`putNote`); said why. Audit L1.)
+        this.showToast(() => String(e), undefined, 6500);
+        return false;
+      }
       const keys: (keyof Note)[] = ["space", "board_id"];
-      this.history.record({ label: to.space === "work" ? "Moved to Work" : "Moved to Personal", undo: () => this.moveBack(prev, keys), redo: () => this.moveBack(saved, keys) });
+      this.history.record({ label: to.space === "work" ? "Moved to Work" : "Moved to Personal", ...this.moveSteps(prev, saved, keys, also) });
       ok = true;
     } else ok = await this.setNoteBoard(found, to.board);
     if (!ok) return false;
@@ -3286,11 +3553,23 @@ class Store {
     return open ? open.kind === "board" && board === open.id : board == null;
   }
 
+  /** A note's move's Undo and Redo: the note back (or moved again) with what its walls do with it
+   * (`also`: `back` with the Undo, `run` with the Redo, each the other's way back if the note's
+   * write is refused), in the same tick, all or nothing (`moveWith`). */
+  private moveSteps(prev: Note, saved: Note, keys: (keyof Note)[], also: Also): Pick<HistoryStep, "undo" | "redo"> {
+    return {
+      undo: () => this.moveBack(prev, keys, also.back, also.run),
+      redo: () => this.moveBack(saved, keys, also.run, also.back),
+    };
+  }
+
   /** A note's move to a board taken back (or done again): it leaves the board shown the way a
    * note leaves, and one coming onto it settles in as a note put back does (never a pop). */
-  private async moveBack(want: Note, keys: (keyof Note)[]) {
+  private async moveBack(want: Note, keys: (keyof Note)[], walls: () => Promise<void>, inverse: () => Promise<void>) {
     const now = this.notes.find((x) => x.id === want.id);
-    if (!now) return this.revertNote(want, keys);
+    // (`walls`: what its walls do with it, started right before the note changes on the page, in
+    // the same tick, once it has left the board shown. W1c fix round, audit M1.)
+    if (!now) return this.moveWith(want, keys, walls, inverse);
     const was = this.visibleNotes.some((x) => x.id === want.id);
     const will = this.showsHere({ ...now, ...Object.fromEntries(keys.map((k) => [k, want[k]])) } as Note);
     if (was && !will) await this.leaveBoard([want.id]);
@@ -3298,7 +3577,7 @@ class Store {
       this.arriveAfter = 300;
       this.arriving = [...this.arriving.filter((id) => id !== want.id), want.id];
     }
-    await this.revertNote(want, keys);
+    await this.moveWith(want, keys, walls, inverse);
   }
 
   /** A board besides the main ones exists, in either space: an @word can name one then. */
@@ -3318,8 +3597,15 @@ class Store {
   /** Pictures pasted (App.svelte `onPaste`): onto the note `noteId`, or, with `line` (its words),
    * as a new line there holding them. One too big (over 40 MB) or that can't be kept is said, the
    * others still come in; the line is made only for pictures that fit, and goes again (nothing
-   * left of it) when none of them could be kept. Whether any was kept. App audit data M3. */
-  async pastePictures(noteId: number, files: Blob[], line: string | null): Promise<boolean> {
+   * left of it) when none of them could be kept. Whether any was kept. App audit data M3. Those
+   * that came in, with their line, are ONE Undo step ("Picture added" / "Pictures added").
+   * Counted as a change under way until that step is recorded: an Undo pressed while they are
+   * still coming in waits for them and takes them back, never the step before (1.5.0 audit C2:
+   * it took back the step before, and the paste's step then wiped that Undo's Redo). */
+  pastePictures(noteId: number, files: Blob[], line: string | null): Promise<boolean> {
+    return this.track(this.pasteNow(noteId, files, line));
+  }
+  private async pasteNow(noteId: number, files: Blob[], line: string | null): Promise<boolean> {
     const fit = files.filter((f) => f.size <= PICTURE_MAX);
     if (fit.length < files.length) this.showToast(tooBig, undefined, 8000);
     if (!fit.length) return false;
@@ -3330,19 +3616,91 @@ class Store {
       if (!it) return false;
       this.upsertItem(it);
     }
-    let kept = 0;
+    const kept: Picture[] = [];
     for (const f of fit) {
       try {
-        if (await this.addPictureBlob(noteId, it?.id ?? null, f)) kept++;
+        const p = await this.addPictureBlob(noteId, it?.id ?? null, f);
+        if (p) kept.push(p);
       } catch (e) {
         this.showToast(String(e), undefined, 8000);
       }
     }
-    if (it && !kept) {
+    if (it && !kept.length) {
       this.removeLocal([it.id]);
       await this.api.deleteItem(it.id).catch(() => {});
+      return false;
     }
-    return kept > 0;
+    this.recordCameIn(it ? [it] : [], kept, kept.length > 1 ? "Pictures added" : "Picture added");
+    return kept.length > 0;
+  }
+
+  /** Files dropped on a note (filedrop.svelte.ts): pictures (`isPicture`) among its pictures,
+   * other files as lines that open them, all ONE Undo step. A picture that can't come in (too
+   * big, unreadable) is said, and the others still come in. A line refused stops the drop there:
+   * said already (backend.ts `guardWrites`), and the notes are read again, so nothing more is
+   * written meanwhile; what came in before it stays, with its Undo. Counted as a change under
+   * way until its step is recorded, as a paste is (1.5.0 audit C2). */
+  dropFiles(noteId: number, paths: readonly string[], isPicture: (path: string) => boolean): Promise<void> {
+    return this.track(this.dropNow(noteId, paths, isPicture));
+  }
+  private async dropNow(noteId: number, paths: readonly string[], isPicture: (path: string) => boolean) {
+    const lines: Item[] = [];
+    const pics: Picture[] = [];
+    for (const path of paths) {
+      try {
+        if (isPicture(path)) {
+          const p = await this.addPictureFile(noteId, null, path);
+          if (p) pics.push(p);
+        } else {
+          const name = path.split(/[\\/]/).pop() || path;
+          const it = await this.api.createItem({ noteId, kind: "task", text: name, file: path }).catch(() => null);
+          if (!it) break;
+          this.upsertItem(it);
+          lines.push(it);
+        }
+      } catch (err) {
+        this.showToast(String(err));
+      }
+    }
+    const label: Key = lines.length ? (lines.length + pics.length > 1 ? "Files added" : "Task added") : pics.length > 1 ? "Pictures added" : "Picture added";
+    this.recordCameIn(lines, pics, label);
+  }
+
+  /** Lines and pictures that just came in (a paste, a drop) as ONE Undo step: `lines` made for
+   * them (their pictures go with them) and `pics` put among a note's pictures. Undo takes them
+   * out (a picture's file is kept a day for that: lib.rs `purge_in`); Redo brings them back as
+   * they were. (Pasting a picture had no Undo: found by the Wall's W2.) */
+  private recordCameIn(lines: Item[], pics: Picture[], label: Key) {
+    if (!lines.length && !pics.length) return;
+    const lineIds = new Set(lines.map((l) => l.id));
+    const loose = pics.filter((p) => p.item_id == null || !lineIds.has(p.item_id));
+    let back: { items: Item[]; pictures: Picture[] } | null = null;
+    this.history.record({
+      label,
+      undo: async () => {
+        // (Only what is still here: one already gone is never asked of the backend again.)
+        const here = lines.map((l) => this.items.find((x) => x.id === l.id)).filter((x): x is Item => !!x);
+        const items: Item[] = [];
+        const pictures: Picture[] = [];
+        for (const l of here) {
+          const s = this.snapshotItem(l);
+          items.push(...s.items);
+          pictures.push(...s.pictures);
+        }
+        const own = loose.map((p) => this.pictures.find((x) => x.id === p.id)).filter((x): x is Picture => !!x).map((p) => structuredClone($state.snapshot(p)) as Picture);
+        back = { items, pictures: [...pictures, ...own] };
+        this.removeLocal(items.map((x) => x.id));
+        this.pictures = this.pictures.filter((p) => !own.some((o) => o.id === p.id));
+        for (const p of back.pictures) this.picturesChanged?.(null, p.id);
+        for (const l of here) await this.api.deleteItem(l.id);
+        for (const p of own) await this.api.deletePicture(p.id);
+      },
+      redo: async () => {
+        if (!back) return;
+        await this.restoreAll([], back.items, back.pictures);
+        for (const p of back.pictures) this.picturesChanged?.(p, null);
+      },
+    });
   }
 
   async addPictureBlob(noteId: number, itemId: number | null, blob: Blob) {
@@ -3408,6 +3766,8 @@ class Store {
 }
 
 export const store = new Store();
+// (The wall store works through the notes' store: their history, settings and pictures.)
+wall.host = store;
 
 /** Where "Back to the calendar" returns (store.calendarReturn): the Calendar's layout, its day
  * picked (noon, ms), its scroll and the view it showed; and the view and place the board showed

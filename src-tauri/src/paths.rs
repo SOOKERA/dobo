@@ -329,7 +329,7 @@ mod tests {
     use super::*;
 
     fn temp(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("dobo-paths-{tag}-{}-{:?}", crate::db::now_ms(), std::thread::current().id()));
+        let d = std::env::temp_dir().join(format!("dobo-paths-{tag}-{}", crate::db::test_tag()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }

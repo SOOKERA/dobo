@@ -79,6 +79,33 @@ export const en: Partial<Record<Key, Entry>> = {
   "and {n} more": { one: "and {n} more", other: "and {n} more" },
   "and {n} more lines": { one: "and {n} more line", other: "and {n} more lines" },
   "{n} pictures": { one: "{n} picture", other: "{n} pictures" },
+  // (A wall's things, as the delete of its board counts them: "7 pictures, 2 words".)
+  "{n} words": { one: "{n} word", other: "{n} words" },
+  "{n} zones": { one: "{n} zone", other: "{n} zones" },
+  // The Wall's words (W2a): their kinds and sizes, told apart from a note's paper and A A A.
+  "Plain (words)": "Plain",
+  "Small (words)": "Small",
+  "Medium (words)": "Medium",
+  "Large (words)": "Large",
+  "{n} threads": { one: "{n} thread", other: "{n} threads" },
+  // The Wall's pictures (W2b): the switch's count, and its card.
+  "{n} more pictures": { one: "{n} more picture", other: "{n} more pictures" },
+  "Show its threads on the wall (to “{name}” and {n} more)": { one: "Show its threads on the wall (to “{name}” and {n} more)", other: "Show its threads on the wall (to “{name}” and {n} more)" },
+  "{n} things on the wall": { one: "{n} thing on the wall", other: "{n} things on the wall" },
+  // The Wall's keys and screen readers (W5): each thing's kind, said as its role; a thread's kind.
+  "wall (its role)": "wall",
+  "note (its role)": "note",
+  "words (its role)": "words",
+  "zone (its role)": "zone",
+  "picture (its role)": "picture",
+  "thread (its role)": "thread",
+  // Phase 2 (W7-0, for W9's pencil): a stroke's role, and strokes counted.
+  "stroke (its role)": "stroke",
+  "{n} strokes": { one: "{n} stroke", other: "{n} strokes" },
+  "an arrow (a thread)": "an arrow",
+  "just a line (a thread)": "just a line",
+  "leads to {name} and {n} more": { one: "leads to {name} and {n} more", other: "leads to {name} and {n} more" },
+  "{n} things moved": { one: "{n} thing moved", other: "{n} things moved" },
   "Delete all {n} archived notes?": { one: "Delete {n} archived note?", other: "Delete all {n} archived notes?" },
   "Small (size)": "Small",
   "Normal (size)": "Normal",

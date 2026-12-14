@@ -356,7 +356,7 @@ pub fn end_peek(app: &AppHandle) {
     if state.peeking.swap(false, Ordering::SeqCst)
         && let Some(win) = main_window(app)
     {
-        let _ = win.hide();
+        hide_main(&win);
     }
 }
 
@@ -500,6 +500,10 @@ fn show_with(app: &AppHandle, focus: bool) {
     }
 }
 
+/// Shown without taking the keyboard: Windows' own call, which tao never learns of (its flag
+/// still says hidden). So the main window is hidden with `hide_main`, and focused after a
+/// `win.show()` (which puts tao's flag right), never by tao's `hide` or `set_focus` alone: both do
+/// nothing while that flag says hidden (1.5.0 audit C1, N1).
 fn show_no_activate(win: &WebviewWindow) {
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
@@ -523,6 +527,9 @@ pub fn toggle(app: &AppHandle) {
     if visible && focused {
         let _ = app.emit("panel-hide-request", ());
     } else if visible {
+        // (`show` first: shown back quietly after a full-screen app, tao thinks it hidden and
+        // its `set_focus` alone would do nothing. Otherwise `show` changes nothing.)
+        let _ = win.show();
         let _ = win.set_focus();
     } else {
         show(app);
@@ -533,7 +540,22 @@ pub fn hide(app: &AppHandle) {
     app.state::<AppState>().peeking.store(false, Ordering::SeqCst);
     if let Some(win) = main_window(app) {
         save_float_geometry(app, &win);
-        let _ = win.hide();
+        hide_main(&win);
+    }
+}
+
+/// Hides the main window, tao's way and then Windows' own: shown back quietly after a full-screen
+/// app (`show_no_activate`), it is one tao thinks hidden already, and its `hide` alone does
+/// nothing then: the panel, always on top, would stay over the next full-screen app, or stay
+/// shown, see-through, over the screen's edge after its slide-out (1.5.0 audit C1, N1). Windows'
+/// own call is harmless on a window already hidden.
+pub(crate) fn hide_main(win: &WebviewWindow) {
+    let _ = win.hide();
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+        // SAFETY: a plain call on a window of ours.
+        let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
     }
 }
 
@@ -683,26 +705,154 @@ fn cursor(app: &AppHandle) -> Option<(f64, f64)> {
     }
 }
 
-/// A window is being moved or sized by its frame: carried to the edge for Windows to snap it
-/// there. (Asked of the window in front's thread: any window, an administrator's too, by mouse,
-/// pen or touch. A file or a picture carried to the edge is not this: Dobo opens to take it.)
-fn window_moving() -> bool {
+/// What the mouse is doing in the other apps, one look (`pointer_busy` reads it).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Pointer {
+    /// A mouse button held down (left, right, middle or a side one; pen and touch press it too).
+    pub button: bool,
+    /// The mouse held by a window of the app in front (a drag, a scrub, a selection, a scroll bar
+    /// dragged): read even where the buttons can't be, an app run as administrator.
+    pub captured: bool,
+    /// A file, a picture or some words carried by Windows' own drag and drop (the mouse held by
+    /// its drag window): Dobo opens to take it.
+    pub carrying: bool,
+    /// A window being moved or sized by its frame (carried to the edge for Windows to snap it).
+    pub moving: bool,
+    /// A menu open in the app in front.
+    pub menu: bool,
+    /// A button held on the watcher's last look and up now: a drag let go between two looks, as
+    /// it reached the edge (1.5.0 audit C3). (A file dropped there ended its drag anyway.)
+    pub let_go: bool,
+}
+
+/// Is the person in the middle of something in another app: dragging, scrubbing a value,
+/// selecting, sizing, moving a window, a menu open? Then the edge doesn't open Dobo, and that
+/// visit stays closed even once the button is let go there: the mouse leaves the edge and comes
+/// back for that. Only a file, a picture or words carried to the edge open it (to drop them).
+pub(crate) fn pointer_busy(p: Pointer) -> bool {
+    p.moving || p.menu || p.let_go || ((p.button || p.captured) && !p.carrying)
+}
+
+/// A mouse button held now (left, right, middle or a side one, whichever is the main one; pen and
+/// touch press it too). Five plain questions: asked on every look.
+fn buttons() -> bool {
     #[cfg(windows)]
     {
-        use windows::Win32::UI::WindowsAndMessaging::{GUI_INMOVESIZE, GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId};
-        // SAFETY: plain questions about the window in front, answered into a GUITHREADINFO of ours.
-        unsafe {
-            let front = GetForegroundWindow();
-            if front.0.is_null() {
-                return false;
-            }
-            let thread = GetWindowThreadProcessId(front, None);
-            let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-            thread != 0 && GetGUIThreadInfo(thread, &mut info).is_ok() && (info.flags & GUI_INMOVESIZE).0 != 0
-        }
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+        // (An app run as administrator in front hides them: its thread's capture still tells.)
+        // SAFETY: plain questions about the keys' state, no pointers.
+        [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2].iter().any(|k| unsafe { GetAsyncKeyState(k.0 as i32) } < 0)
     }
     #[cfg(not(windows))]
     false
+}
+
+/// The buttons from one look to the next (the watcher's).
+#[derive(Default)]
+pub(crate) struct Presses {
+    before: bool,
+}
+impl Presses {
+    /// This look's buttons (`now`, `buttons`): was one held on the last look and is up now?
+    pub(crate) fn let_go(&mut self, now: bool) -> bool {
+        let let_go = self.before && !now;
+        self.before = now;
+        let_go
+    }
+}
+
+/// A window's class name (empty when it can't be read).
+#[cfg(windows)]
+fn class(h: windows::Win32::Foundation::HWND) -> String {
+    let mut name = [0u16; 64];
+    // SAFETY: a plain question answered into a buffer of ours.
+    let n = unsafe { windows::Win32::UI::WindowsAndMessaging::GetClassNameW(h, &mut name) }.max(0) as usize;
+    String::from_utf16_lossy(&name[..n])
+}
+
+/// What a window's thread is doing (None: it can't be asked).
+#[cfg(windows)]
+fn thread_info(h: windows::Win32::Foundation::HWND) -> Option<windows::Win32::UI::WindowsAndMessaging::GUITHREADINFO> {
+    use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo, GetWindowThreadProcessId};
+    // SAFETY: plain questions about a window, answered into a GUITHREADINFO of ours.
+    unsafe {
+        let thread = GetWindowThreadProcessId(h, None);
+        let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        (thread != 0 && GetGUIThreadInfo(thread, &mut info).is_ok()).then_some(info)
+    }
+}
+
+/// Does a window of `class` hold its own thread's mouse capture, wherever it is: message-only
+/// (most of OLE's "CLIPBRDWNDCLASS", one per thread that uses it) or top-level. That is Windows'
+/// own drag and drop under way in some app, even one no longer in front (hovering the dragged file
+/// over a taskbar button brings that app to the front; a press may not bring its window there).
+/// At most 64 windows of each looked at; only asked at the edge, a button held and no capture in
+/// front (1.5.0 audit C4).
+#[cfg(windows)]
+fn held_by(class: windows::core::PCWSTR) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, HWND_MESSAGE};
+    for parent in [Some(HWND_MESSAGE), None] {
+        let mut after = None;
+        for _ in 0..64 {
+            // SAFETY: a plain question about windows of a class, by name.
+            let Ok(h) = (unsafe { FindWindowExW(parent, after, class, None) }) else { break };
+            if h.0.is_null() {
+                break;
+            }
+            if thread_info(h).is_some_and(|i| i.hwndCapture == h) {
+                return true;
+            }
+            after = Some(h);
+        }
+    }
+    false
+}
+
+/// The mouse, one look: its buttons (`button`, read by the watcher on this look; `let_go`, one
+/// held on the last look and up now), and the app in front's thread (any app, an administrator's
+/// too: by mouse, pen or touch).
+fn pointer(button: bool, let_go: bool) -> Pointer {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GUI_INMENUMODE, GUI_INMOVESIZE, GUI_POPUPMENUMODE, GetForegroundWindow};
+        use windows::core::w;
+        let mut p = Pointer { button, let_go, ..Default::default() };
+        // SAFETY: a plain question.
+        let front = unsafe { GetForegroundWindow() };
+        if front.0.is_null() {
+            return p;
+        }
+        let Some(info) = thread_info(front) else { return p };
+        p.moving = (info.flags & GUI_INMOVESIZE).0 != 0;
+        p.menu = (info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE)).0 != 0;
+        let mut capture = info.hwndCapture;
+        // (A Store app's frame belongs to another thread than the app itself: its drags and drops
+        // run on the app's own window inside the frame.)
+        if capture.0.is_null() && class(front) == "ApplicationFrameWindow" {
+            // SAFETY: a plain question about the frame's children.
+            if let Ok(core) = unsafe { FindWindowExW(Some(front), None, w!("Windows.UI.Core.CoreWindow"), None) } {
+                capture = thread_info(core).map_or(capture, |i| i.hwndCapture);
+            }
+        }
+        if !capture.0.is_null() {
+            // Windows' drag and drop (DoDragDrop: Explorer, browsers, Office…) holds the mouse in
+            // a window of its own, "CLIPBRDWNDCLASS", for as long as the drag goes on.
+            p.carrying = class(capture) == "CLIPBRDWNDCLASS";
+            p.captured = !p.carrying;
+        } else if button {
+            // (A button held and nothing in front holds the mouse: a file carried from a window
+            // no longer in front, Windows' drag window holding the mouse on its own thread.)
+            p.carrying = held_by(w!("CLIPBRDWNDCLASS"));
+        }
+        p
+    }
+    #[cfg(not(windows))]
+    Pointer { button, let_go, ..Default::default() }
+}
+
+/// Busy now (`pointer_busy` on a fresh look; the buttons as the watcher read them on this look).
+fn busy(button: bool, let_go: bool) -> bool {
+    pointer_busy(pointer(button, let_go))
 }
 
 /// The part of the screen edge that opens the panel (physical y, from and up to), for a screen whose
@@ -739,9 +889,10 @@ const LOOK_MS: u64 = 120;
 
 /// The titles peeking out of the edge, one look: `inside`, the mouse on the strip (or past it, on
 /// that side: a taskbar between the strip and the screen's edge); `at_edge`, against the edge,
-/// in its middle (`edge_band`); `moving`, a window being moved there. Staying against the edge
-/// opens the whole panel (8 looks, about a second); leaving the strip ends the peek (3 looks).
-/// A window carried there holds it off until the mouse leaves the edge.
+/// in its middle (`edge_band`); `busy`, the person in the middle of something in another app
+/// (`pointer_busy`: a button held, a window moved there…). Staying against the edge opens the
+/// whole panel (8 looks, about a second); leaving the strip ends the peek (3 looks). Busy there
+/// holds it off until the mouse leaves the edge, even once the button is let go.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Peek {
     pub held: u32,
@@ -754,7 +905,7 @@ pub(crate) enum PeekStep {
     Open,
     End,
 }
-pub(crate) fn peek_look(p: Peek, inside: bool, at_edge: bool, moving: bool) -> (Peek, PeekStep) {
+pub(crate) fn peek_look(p: Peek, inside: bool, at_edge: bool, busy: bool) -> (Peek, PeekStep) {
     if !inside {
         let away = p.away + 1;
         return if away >= 3 { (Peek::default(), PeekStep::End) } else { (Peek { away, ..p }, PeekStep::Stay) };
@@ -762,7 +913,7 @@ pub(crate) fn peek_look(p: Peek, inside: bool, at_edge: bool, moving: bool) -> (
     if !at_edge {
         return (Peek::default(), PeekStep::Stay);
     }
-    if moving || p.blocked {
+    if busy || p.blocked {
         return (Peek { held: 0, away: 0, blocked: true }, PeekStep::Stay);
     }
     let held = p.held + 1;
@@ -770,15 +921,16 @@ pub(crate) fn peek_look(p: Peek, inside: bool, at_edge: bool, moving: bool) -> (
 }
 
 /// One look at the screen edge (every 120 ms), the panel hidden: `at_edge`, the mouse against
-/// it; `moving`, a window being moved there (`window_moving`); `need`, the looks it takes
-/// (`edge_looks`). Gives the new (held, armed), and whether the panel opens now: once per visit.
-/// Never while a window is carried there to snap it: that visit doesn't open it, even once the
-/// window is let go there; the mouse leaves the edge and comes back for that.
-pub(crate) fn edge_look(at_edge: bool, moving: bool, held: u32, armed: bool, need: u32) -> (u32, bool, bool) {
+/// it; `busy`, the person in the middle of something in another app (`pointer_busy`: a button
+/// held while dragging, scrubbing a value or selecting, a window carried there to snap it, a menu
+/// open); `need`, the looks it takes (`edge_looks`). Gives the new (held, armed), and whether the
+/// panel opens now: once per visit. Never while busy: that visit doesn't open it, even once the
+/// button is let go there; the mouse leaves the edge and comes back for that.
+pub(crate) fn edge_look(at_edge: bool, busy: bool, held: u32, armed: bool, need: u32) -> (u32, bool, bool) {
     if !at_edge {
         return (0, true, false);
     }
-    if moving {
+    if busy {
         return (0, false, false);
     }
     let held = held + 1;
@@ -858,6 +1010,7 @@ pub fn start_edge_watch(app: AppHandle) {
         let mut peek_blocked = false;
         let mut monitors: Vec<tauri::Monitor> = Vec::new();
         let mut refreshed = 0u32;
+        let mut presses = Presses::default();
         #[cfg(windows)]
         let mut handle: Option<Handle> = None;
         loop {
@@ -865,12 +1018,17 @@ pub fn start_edge_watch(app: AppHandle) {
             // Off: no waking up every 120 ms for nothing; asleep until it is turned on.
             if EDGE_WATCH.sleep_if(!state.edge_open.load(Ordering::Relaxed)) {
                 held = 0;
+                presses = Presses::default();
                 continue;
             }
             std::thread::sleep(std::time::Duration::from_millis(LOOK_MS));
             if !state.edge_open.load(Ordering::Relaxed) {
                 continue;
             }
+            // The buttons on every look (five plain questions): a drag let go between two looks,
+            // just as it reached the edge, is still seen (1.5.0 audit C3).
+            let button = buttons();
+            let let_go = presses.let_go(button);
             let Some(win) = main_window(&app) else { continue };
             #[cfg(windows)]
             if handle.is_none() {
@@ -895,7 +1053,7 @@ pub fn start_edge_watch(app: AppHandle) {
                 });
                 let (top, bottom) = screen.as_ref().map_or((y as f64, (y + h as i32) as f64), |m| edge_band(m.work_area().position.y, m.work_area().size.height));
                 let at_edge = inside && (px - edge_x).abs() < 1.5 && py >= top && py < bottom;
-                let (next, step) = peek_look(Peek { held, away, blocked: peek_blocked }, inside, at_edge, at_edge && window_moving());
+                let (next, step) = peek_look(Peek { held, away, blocked: peek_blocked }, inside, at_edge, at_edge && busy(button, let_go));
                 (held, away, peek_blocked) = (next.held, next.away, next.blocked);
                 match step {
                     PeekStep::Open => {
@@ -930,9 +1088,10 @@ pub fn start_edge_watch(app: AppHandle) {
                 let edge_x = if p.side == "left" { pos.x as f64 } else { (pos.x + size.width as i32) as f64 - 1.0 };
                 inside_y && (px - edge_x).abs() < 1.5
             });
-            // (A moving window is only asked about at the edge: nothing more every 120 ms elsewhere.)
+            // (The app in front is only asked about at the edge: nothing more than the buttons
+            // every 120 ms elsewhere.)
             let need = edge_looks(state.edge_wait.load(Ordering::Relaxed));
-            let (h, a, open) = edge_look(at_edge, at_edge && window_moving(), held, armed, need);
+            let (h, a, open) = edge_look(at_edge, at_edge && busy(button, let_go), held, armed, need);
             (held, armed) = (h, a);
             // (Never over a game, a video or a presentation full screen there: that visit is over.)
             if open && !crate::fullscreen::full_screen_at(px, py) {
@@ -1053,6 +1212,170 @@ mod tests {
         assert_eq!(run(&[(true, true), (true, true), (true, true), (true, false), (true, false), (true, false)]), [false; 6]);
         // Away from the edge and back: opens again.
         assert_eq!(run(&[(true, true), (true, false), (false, false), (true, false), (true, false)]), [false, false, false, false, true]);
+    }
+
+    /// Busy in another app: a button held (dragging, scrubbing a value, selecting, sizing), a
+    /// window moved, a menu open. Only Windows' own drag and drop (a file, a picture, words
+    /// carried to the edge to drop on a note) still opens Dobo.
+    #[test]
+    fn a_button_held_in_another_app_keeps_the_edge_closed() {
+        use super::{Pointer, pointer_busy};
+        let rest = Pointer::default();
+        assert!(!pointer_busy(rest));
+        assert!(pointer_busy(Pointer { button: true, ..rest }));
+        assert!(!pointer_busy(Pointer { button: true, carrying: true, ..rest }));
+        assert!(pointer_busy(Pointer { moving: true, ..rest }));
+        assert!(pointer_busy(Pointer { button: true, carrying: true, moving: true, ..rest }));
+        assert!(pointer_busy(Pointer { menu: true, ..rest }));
+        // An app run as administrator in front: its buttons can't be read, its capture can.
+        assert!(pointer_busy(Pointer { captured: true, ..rest }));
+        assert!(!pointer_busy(Pointer { carrying: true, ..rest }));
+
+        // A value scrubbed in Unreal Engine: the mouse runs to the edge with the button held,
+        // rests there, then the button is let go there. Nothing opens; leaving the edge and
+        // coming back with no button opens it as usual.
+        let scrub = Pointer { button: true, ..rest };
+        let looks = [
+            (false, scrub),
+            (true, scrub),
+            (true, scrub),
+            (true, scrub),
+            (true, rest),
+            (true, rest),
+            (true, rest),
+            (false, rest),
+            (true, rest),
+            (true, rest),
+        ];
+        let (mut held, mut armed) = (0, true);
+        let opened: Vec<bool> = looks
+            .iter()
+            .map(|&(at, p)| {
+                let (h, a, open) = edge_look(at, at && pointer_busy(p), held, armed, edge_looks(0));
+                (held, armed) = (h, a);
+                open
+            })
+            .collect();
+        assert_eq!(opened, [false, false, false, false, false, false, false, false, false, true]);
+
+        // A button pressed while resting at the edge, before the wait is over: that visit too.
+        let (mut held, mut armed) = (0, true);
+        for (at, p) in [(true, rest), (true, scrub), (true, rest), (true, rest)] {
+            let (h, a, open) = edge_look(at, pointer_busy(p), held, armed, edge_looks(500));
+            (held, armed) = (h, a);
+            assert!(!open);
+        }
+
+        // A file carried to the edge: opens, so it can be dropped on a note.
+        let file = Pointer { button: true, carrying: true, ..rest };
+        let (h, a, _) = edge_look(true, pointer_busy(file), 0, true, 2);
+        assert!(edge_look(true, pointer_busy(file), h, a, 2).2);
+
+        // The titles peeking: a drag reaching the strip's edge holds the whole panel off until
+        // the mouse leaves the edge, the button let go or not.
+        let mut pk = Peek::default();
+        let mut steps = Vec::new();
+        for (at, p) in [(true, scrub), (true, scrub)].into_iter().chain([(true, rest); 10]) {
+            let (next, step) = peek_look(pk, true, at, at && pointer_busy(p));
+            pk = next;
+            steps.push(step);
+        }
+        assert!(!steps.contains(&PeekStep::Open));
+    }
+
+    /// 1.5.0 audit C1 (N1): shown back quietly after a full-screen app (Windows' own call), the
+    /// main window is one tao thinks hidden, so tao's `hide` and `set_focus` alone do nothing.
+    /// It is hidden only by `hide_main` (tao's way, then Windows'), and the shortcut shows it the
+    /// tao way before focusing it. (Read from the code: it needs the real window.)
+    #[test]
+    fn the_main_window_is_hidden_and_focused_even_when_shown_quietly() {
+        let code = |src: &'static str| &src[..src.find(&["\n", "mod tests {"].concat()).unwrap_or(src.len())];
+        let (window, fullscreen) = (code(include_str!("window.rs")), code(include_str!("fullscreen.rs")));
+        // (Tao's `hide`: in `hide_main` and for the dump bar, never shown quietly.)
+        let hides: Vec<&str> = window.lines().filter(|l| l.contains(".hide()")).map(str::trim).collect();
+        assert_eq!(hides, ["let _ = win.hide();", "let _ = win.hide();"]);
+        let hide_main = &window[window.find("fn hide_main(").unwrap()..];
+        assert!(hide_main[..hide_main.find("\n}").unwrap()].contains("SW_HIDE"));
+        assert!(window[window.find("pub fn hide_dump(").unwrap()..].trim_start().lines().nth(1).unwrap().contains("\"dump\""));
+        assert!(!fullscreen.contains(".hide()") && fullscreen.contains("window::hide_main(&win)"));
+        for f in ["pub fn hide(", "pub fn end_peek("] {
+            let body = &window[window.find(f).unwrap()..];
+            assert!(body[..body.find("\n}").unwrap()].contains("hide_main(&win)"), "{f}");
+        }
+        // The shortcut on a panel shown but not in front: shown the tao way, then focused.
+        let toggle = &window[window.find("pub fn toggle(").unwrap()..];
+        let branch = &toggle[toggle.find("} else if visible {").unwrap()..];
+        let branch = &branch[..branch.find("} else {").unwrap()];
+        assert!(branch.find("win.show()").unwrap() < branch.find("win.set_focus()").unwrap());
+    }
+
+    /// 1.5.0 audit C3: a drag that reaches the edge and is let go before the next look (they are
+    /// 120 ms apart) never opens Dobo: the button held on the look before and up on the first
+    /// look at the edge counts that look busy, so that visit stays closed. Arriving with no
+    /// button, after a click let go earlier, opens as usual.
+    #[test]
+    fn a_drag_let_go_as_it_reaches_the_edge_never_opens_it() {
+        use super::{Pointer, Presses, pointer_busy};
+        let run = |looks: &[(bool, bool)]| {
+            let (mut held, mut armed, mut presses) = (0, true, Presses::default());
+            looks
+                .iter()
+                .map(|&(at, button)| {
+                    let p = Pointer { button, let_go: presses.let_go(button), ..Default::default() };
+                    let (h, a, open) = edge_look(at, at && pointer_busy(p), held, armed, edge_looks(0));
+                    (held, armed) = (h, a);
+                    open
+                })
+                .collect::<Vec<bool>>()
+        };
+        // Dragging (away from the edge), then at the edge with the button already up.
+        assert_eq!(run(&[(false, true), (false, true), (true, false), (true, false), (true, false)]), [false; 5]);
+        // ... until the mouse leaves the edge and comes back.
+        assert_eq!(run(&[(false, true), (true, false), (true, false), (false, false), (true, false), (true, false)]), [false, false, false, false, false, true]);
+        // A click let go a look before reaching the edge: opens as usual.
+        assert_eq!(run(&[(false, true), (false, false), (true, false), (true, false)]), [false, false, false, true]);
+        // The rule alone.
+        let mut presses = Presses::default();
+        assert_eq!([true, true, false, false, true, false].map(|b| presses.let_go(b)), [false, false, true, false, false, true]);
+    }
+
+    /// 1.5.0 audit C4: Windows' drag window holding its thread's mouse is found wherever it is,
+    /// message-only or top-level, in front or not. Shown with a window of a class of the test's
+    /// own (never OLE's: no drag is started), never shown, the capture held on its own thread
+    /// (a thread not in front: the person's mouse is never taken), then let go.
+    #[cfg(windows)]
+    #[test]
+    fn a_drag_window_holding_the_mouse_is_found_wherever_it_is() {
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+        use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DefWindowProcW, DestroyWindow, HWND_MESSAGE, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_POPUP};
+        use windows::core::w;
+        unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            // SAFETY: Windows' own default handling of our test window's messages.
+            unsafe { DefWindowProcW(h, m, w, l) }
+        }
+        std::thread::spawn(|| {
+            let class = w!("DoboTestDragWindow");
+            // SAFETY: a class and two hidden windows of this test's own, on this thread, taken
+            // down before it ends.
+            unsafe {
+                let module = GetModuleHandleW(None).unwrap();
+                RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, ..Default::default() });
+                assert!(!super::held_by(class), "none yet");
+                for parent in [Some(HWND_MESSAGE), None] {
+                    let h = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_POPUP, 0, 0, 1, 1, parent, None, Some(module.into()), None).unwrap();
+                    assert!(!super::held_by(class), "there, holding nothing");
+                    SetCapture(h);
+                    assert!(super::held_by(class), "holding the mouse (message-only: {})", parent.is_some());
+                    let _ = ReleaseCapture();
+                    assert!(!super::held_by(class), "let go");
+                    let _ = DestroyWindow(h);
+                }
+            }
+        })
+        .join()
+        .unwrap();
     }
 
     /// "Open at the screen edge" turned on before the watcher's thread exists, or after it fell

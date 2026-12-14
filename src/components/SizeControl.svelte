@@ -6,6 +6,13 @@
   // with the quick tour first, the keys, the Archive, What's new, Report a problem, and Help &
   // settings (F1 again opens Help). Beside them, while some notes are archived, the way to the
   // Archive: "Archive (2)", or in a narrow window its icon alone with the count on it.
+  // On a Wall the note size stays as it is: A A A give way to the Wall's zoom (WallZoom; a narrow
+  // Wall has it in its dock instead), "?" and the Archive stay. The group eases to its new width
+  // as one gives way to the other, the new one fading in; on a Wall it has the dock's opaque
+  // backing (cards pass under it there).
+  import WallZoom from "./wall/WallZoom.svelte";
+  import { untrack } from "svelte";
+  import { wallUi } from "../lib/wallUi.svelte";
   import { itemDrag } from "../lib/itemdrag.svelte";
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./style/parts/Menu.svelte";
@@ -13,8 +20,9 @@
   import { store, SIZES, type NoteSize } from "../lib/store.svelte";
   import { tree } from "../lib/tree.svelte";
   import { t, type Key } from "../lib/i18n.svelte";
-  import { rise } from "../lib/motion";
+  import { GLIDE, fadeQuick, reduced, rise } from "../lib/motion";
   import { cornerAside } from "../lib/cornerAside.svelte";
+  import { WidthEase } from "../lib/widthEase";
 
   const names: Record<NoteSize, Key> = { compact: "Small notes", comfortable: "Normal notes", large: "Large notes" };
   const keys: Record<NoteSize, string> = { compact: "Ctrl −", comfortable: "Ctrl 0", large: "Ctrl +" };
@@ -45,6 +53,31 @@
     ro.observe(shell);
     return () => ro.disconnect();
   });
+  // (A A A or the Wall's zoom: the group's width before the change, eased to the new one after.)
+  let parts = $derived(wallUi.shows ? (wallUi.narrow ? "none" : "zoom") : "sizes");
+  let partsWas = "";
+  /** The group's width as last laid out (a size observer's: read before the change, never asked of
+   * the page then, which laid out the whole page once more just before the swap's own layout: the
+   * board going under its Wall or coming back, 60 ms at a slow CPU on a big board. W4), eased from;
+   * changed again while it eases, it eases on from where it is drawn (widthEase.ts, W4 fix round). */
+  const ease = new WidthEase();
+  $effect(() => {
+    const g = group;
+    if (!g || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((es) => ease.observed(es[0]?.borderBoxSize?.[0]?.inlineSize ?? g.offsetWidth));
+    ro.observe(g);
+    return () => ro.disconnect();
+  });
+  $effect(() => {
+    const now = parts;
+    untrack(() => {
+      const g = group;
+      const was = partsWas;
+      partsWas = now;
+      if (!g || !was || was === now) return;
+      ease.change(g, () => parseFloat(getComputedStyle(g).width) || g.offsetWidth, { duration: 220, easing: GLIDE, animate: !reduced() });
+    });
+  });
   let items = $derived<MenuItem[]>([
     { icon: "tour", label: t("Take the tour"), hint: t("1 min"), primary: true, run: askTour },
     { icon: "keyboard", label: t("Keyboard shortcuts"), run: () => askHelp("Keyboard") },
@@ -56,13 +89,17 @@
 </script>
 
 <!-- (Under the tree over the board, it steps aside: it would be over the drawer.) -->
-<div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} class:aside={cornerAside.on} bind:this={cornerEl}>
+<div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} class:aside={cornerAside.on} class:on-wall={wallUi.shows} bind:this={cornerEl}>
 {#if archived}
   <button class="to-archive" aria-label={t("Archive ({n})", { n: archived })} data-tip={narrow ? t("Archive ({n})", { n: archived }) : t("Open the archive")} onclick={() => store.openArchive("board")} transition:rise={{ y: 6, duration: 240 }}
     ><Icon name="archive" size={14} stroke={1.8} /><span class="words" aria-hidden="true">{t("Archive ({n})", { n: archived })}</span><span class="count" aria-hidden="true">{archived}</span></button
   >
 {/if}
-<div class="sizes" class:open={helpMenu.open} role="group" aria-label={t("Note size")} bind:this={group}>
+<div class="sizes" class:open={helpMenu.open} role="group" aria-label={wallUi.shows ? t("Zoom") : t("Note size")} bind:this={group}>
+  {#if wallUi.shows}
+    {#if !wallUi.narrow}<span class="part" in:fadeQuick={{ delay: 40, duration: 160 }}><WallZoom /><span class="sep" aria-hidden="true"></span></span>{/if}
+  {:else}
+  <span class="part" in:fadeQuick={{ delay: 40, duration: 160 }}>
   {#each SIZES as s, i (s)}
     <button
       class="size s{i}"
@@ -74,6 +111,8 @@
     >
   {/each}
   <span class="sep" aria-hidden="true"></span>
+  </span>
+  {/if}
   <button
     class="size help"
     class:on={helpMenu.open}
@@ -121,9 +160,27 @@
   .sizes {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 2px;
     padding: 3px;
     border-radius: 10px;
+  }
+  /* (Easing to its new width: what doesn't fit yet is cut at its left, "?" stays put.) */
+  .sizes:global(.easing) {
+    overflow: clip;
+  }
+  .part {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  /* On a Wall, cards pass under the corner: it has the dock's opaque backing and shadow. */
+  .on-wall .sizes,
+  .on-wall .to-archive {
+    opacity: 1;
+    border-color: transparent;
+    box-shadow: var(--pop-shadow);
   }
   /* As tall as the sizes beside it (28px buttons in 3px of padding and a 1px edge). */
   .to-archive {

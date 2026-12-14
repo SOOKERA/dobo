@@ -12,7 +12,15 @@
   // boards and folders, as the header's Boards button does ("Boards | Inbox": one strip; the
   // open lines take the full width under both). With All, the one strip holds both Inboxes, so
   // the chip shows once.
+  // The main board's switch, "Columns · Wall", sits at the right of its head, before Tidy, while
+  // the main board shows its columns (the way to its Wall). On a Wall, folded, the strip is two
+  // chips at the right of the bar, Boards and Inbox (none under 760 px: the header's Inbox
+  // stays); opened there, it is the strip again, under the bar, taking no more than its share.
   import Icon from "./Icon.svelte";
+  import WallSwitch from "./wall/WallSwitch.svelte";
+  import { mainKey } from "../lib/placeNav";
+  import { wallUi } from "../lib/wallUi.svelte";
+  import { stripSwitch } from "../lib/wallView";
   import ItemRow from "./ItemRow.svelte";
   import IdeaRow from "./IdeaRow.svelte";
   import NotePictures from "./NotePictures.svelte";
@@ -41,6 +49,11 @@
   // Ideas sit on a slip of butter paper, as they would in a note.
   let tone = $derived(swatchOf({ palette: "soft", color: "Butter" }, store.custom)[look.dark ? "dark" : "light"]);
   let pinned = $derived(store.inboxPinned);
+  let onWall = $derived(wallUi.shows);
+  /** On a Wall, folded: the Boards and Inbox chips. */
+  let chips = $derived(onWall && !shown);
+  /** The main board's way to its Wall, on its columns only (lib/wallView `stripSwitch`). */
+  let mainSwitch = $derived(stripSwitch({ view: store.view, open: !!store.openPlace, wall: onWall, calendar: store.calendar.open }));
 
   // Opened by hand (not pinned): Esc folds it, as it closes anything open beside the board.
   $effect(() => {
@@ -88,7 +101,7 @@
   // let go within the Calendar's own slide away, so the board comes back to an Inbox at rest:
   // App.svelte `settleTop`.)
   let body = $state<HTMLElement>();
-  let capped = $derived(store.calendar.open);
+  let capped = $derived(store.calendar.open || onWall);
   let shareFrom: number | null = null;
   $effect.pre(() => {
     void capped;
@@ -102,6 +115,17 @@
     if (el && from != null) untrack(() => easeShare(el, from, capped ? 240 : 150));
   });
 
+  // (Between the bar's chips and the strip, the Wall turning back to the columns or over: it
+  // settles into its new shape, never snaps.)
+  let chipsWas: boolean | null = null;
+  $effect(() => {
+    const now = chips;
+    const was = chipsWas;
+    chipsWas = now;
+    if (was === null || was === now || !el || reduced()) return;
+    el.animate([{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" });
+  });
+
   let count = $derived(waiting ? t("{n} waiting", { n: waiting }) : t("empty"));
   // (A narrow strip says only the number: "Inbox · 4".)
   let short = $derived(waiting ? String(waiting) : count);
@@ -113,6 +137,8 @@
   class="inbox"
   class:fr={i18n.lang === "fr"}
   class:open={shown}
+  class:chips
+  class:with-wall={mainSwitch}
   class:focused
   class:drop={dropHere}
   bind:this={el}
@@ -156,6 +182,9 @@
       <span class="hint" transition:widen={{ gap: 0 }}>{t("Type above, or {keys} from anywhere", { keys: keysText(store.shortcuts.dump) })}</span>
     {/if}
     <span class="end">
+      {#if mainSwitch}
+        <span class="to-wall" data-tour="wall" transition:widen={{ gap: 8 }}><WallSwitch on={false} level={1} small board={store.view === "all" ? null : mainKey(store.view)} /></span>
+      {/if}
       {#if waiting}
         <button class="tidy" data-tour="tidy" transition:widen={{ gap: 8 }} data-tip={t("Tidy the Inbox, one card at a time")} onclick={() => window.dispatchEvent(new CustomEvent("dobo-tidy"))}>{t("Tidy")}</button>
       {/if}
@@ -592,6 +621,192 @@
       --chip-icon: none;
       --chip-pad: 0 5px 0 8px;
     }
+  }
+
+  /* ---- The main board's switch, at the right of its head ---- */
+  /* (Narrower than 640 px, it is the Wall's icon alone, the way in (its name in its tip); every
+     step of the ladder above then comes 38 px sooner, the switch's room: the same steps, measured
+     at 380 and 420 px, English and French, the three note sizes.) */
+  @container inbox (max-width: 448px) {
+    .inbox.with-wall:not(.fr) .long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .inbox.with-wall:not(.fr) .short {
+      display: inline;
+    }
+    .with-wall .head {
+      --tray-shown: none;
+    }
+  }
+  @container inbox (max-width: 485px) {
+    .with-wall.fr .long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .with-wall.fr .short {
+      display: inline;
+    }
+    .with-wall.fr .head {
+      --tray-shown: none;
+    }
+  }
+  @container inbox (max-width: 371px) {
+    .with-wall .head {
+      --gap: 5px;
+      --pad: 0 6px;
+      --chip-pad: 0 6px 0 7px;
+      --chip-gap: 4px;
+      --split: 0 1px;
+      --opener-at: -2px;
+      --opener-pad: 0 4px 0 3px;
+      --words-gap: 5px;
+      --end-gap: 0px;
+      --tidy-pad: 0 8px;
+      --tidy-at: 4px;
+      --small: 26px;
+    }
+  }
+  @container inbox (max-width: 392px) {
+    .with-wall.fr .head {
+      --gap: 5px;
+      --pad: 0 6px;
+      --chip-pad: 0 6px 0 7px;
+      --chip-gap: 4px;
+      --split: 0 1px;
+      --opener-at: -2px;
+      --opener-pad: 0 4px 0 3px;
+      --words-gap: 5px;
+      --end-gap: 0px;
+      --tidy-pad: 0 8px;
+      --tidy-at: 4px;
+      --small: 26px;
+    }
+  }
+  @container inbox (max-width: 337px) {
+    .with-wall .head {
+      --count-shown: none;
+    }
+  }
+  @container inbox (max-width: 358px) {
+    .with-wall.fr .head {
+      --count-shown: none;
+    }
+  }
+  @container inbox (max-width: 313px) {
+    .with-wall .head {
+      --gap: 3px;
+      --pad: 0 4px;
+      --split: 0 1px;
+      --opener-pad: 0 3px;
+      --tidy-pad: 0 6px;
+      --tidy-at: 3px;
+      --small: 24px;
+    }
+  }
+  @container inbox (max-width: 333px) {
+    .with-wall.fr .head {
+      --gap: 3px;
+      --pad: 0 4px;
+      --split: 0 1px;
+      --opener-pad: 0 3px;
+      --tidy-pad: 0 6px;
+      --tidy-at: 3px;
+      --small: 24px;
+    }
+  }
+  @container inbox (max-width: 287px) {
+    .with-wall .head {
+      --chip-icon: none;
+      --chip-pad: 0 5px 0 8px;
+    }
+  }
+  @container inbox (max-width: 308px) {
+    .with-wall.fr .head {
+      --chip-icon: none;
+      --chip-pad: 0 5px 0 8px;
+    }
+  }
+
+  .to-wall {
+    flex: none;
+    display: flex;
+    margin-right: var(--tidy-at);
+  }
+  @container inbox (max-width: 640px) {
+    .to-wall :global(button:first-child) {
+      display: none;
+    }
+    /* (Its count too, W2b: the ladder above was measured with the icon alone; hovered, the
+       count's card still says what is on the Wall.) */
+    .to-wall :global(.count) {
+      display: none;
+    }
+    .to-wall :global(button.bare.counted) {
+      width: 26px;
+      padding: 0;
+    }
+  }
+
+  /* ---- On a Wall, folded: the Boards chip and the Inbox, two chips at the bar's right ---- */
+  .inbox.chips {
+    container-type: normal;
+    margin-bottom: 0;
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .chips .head {
+    min-height: 0;
+    padding: 0;
+    gap: 8px;
+    cursor: default;
+  }
+  .chips .split,
+  .chips .hint,
+  .chips .end {
+    display: none;
+  }
+  .chips .boards {
+    height: 30px;
+  }
+  .chips .opener {
+    height: 30px;
+    margin-left: 0;
+    padding: 0 12px 0 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    box-shadow: var(--card-shadow);
+    transition: border-color 0.15s;
+  }
+  .chips .opener:hover {
+    background: var(--card);
+    border-color: color-mix(in srgb, var(--ink) 16%, var(--line));
+  }
+  .chips .tray {
+    width: 20px;
+  }
+  .chips .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .chips .short {
+    display: inline;
+  }
+  .chips .name {
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1;
   }
 
   /* ---- Its lines: two columns when there is room ---- */

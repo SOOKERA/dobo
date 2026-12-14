@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 // Settings opens laying out only what shows: a section out of sight is neither laid out nor
-// painted until it nears (`content-visibility: auto` in Settings.svelte; Keyboard alone is 2 800 px
+// painted until it nears (`content-visibility: auto` in Settings.svelte; Keyboard alone is 3 800 px
 // of rows in a docked panel). Until a section has been drawn, the page still needs its height, so
 // the scroll, a jump to a section and the path's scroll-spy land where they would: the height it
 // had the last time Settings showed it at this width and in this language, else a guess from its
@@ -21,14 +21,15 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Notes: [298, 298, 229, 196, 181],
     Archive: [127, 127, 112, 107, 107],
     Calendar: [397, 392, 372, 357, 357],
+    "The Wall": [289, 284, 269, 269, 269],
     "My day": [177, 177, 159, 141, 141],
     Screen: [297, 297, 254, 254, 254],
     "Work hours": [107, 107, 107, 107, 107],
     Reminders: [391, 373, 373, 337, 337],
-    Keyboard: [2796, 2764, 1760, 1695, 1687],
+    Keyboard: [3840, 3737, 2384, 2255, 2223],
     Backups: [238, 238, 233, 215, 215],
     Start: [112, 112, 107, 107, 107],
-    Help: [1680, 1649, 1075, 993, 993],
+    Help: [1887, 1887, 1171, 1121, 1121],
     About: [338, 320, 269, 251, 243],
   },
   fr: {
@@ -38,14 +39,15 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Notes: [298, 298, 244, 196, 196],
     Archive: [142, 127, 112, 112, 107],
     Calendar: [397, 397, 372, 357, 357],
+    "The Wall": [304, 289, 284, 269, 269],
     "My day": [195, 177, 159, 141, 141],
     Screen: [297, 297, 254, 254, 254],
     "Work hours": [107, 107, 107, 107, 107],
     Reminders: [414, 391, 373, 337, 337],
-    Keyboard: [2893, 2828, 1854, 1711, 1703],
+    Keyboard: [3936, 3835, 2510, 2271, 2231],
     Backups: [256, 238, 233, 215, 215],
     Start: [112, 112, 112, 107, 107],
-    Help: [1712, 1664, 1187, 998, 998],
+    Help: [1902, 1902, 1371, 1126, 1121],
     About: [389, 338, 287, 269, 269],
   },
 };

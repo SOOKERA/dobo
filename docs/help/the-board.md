@@ -9,8 +9,8 @@ From the top:
 - **The header**: **Boards** (the tree of your boards and folders), **All · Work · Personal**, the sun/moon (light or dark), **Style**, **New note**, **Tidy** (with how many lines wait), **Calendar** (your tasks with a time, day by day; **‹ Back** or **Esc** brings the board back; see [Calendar](calendar.md)), **Search**, **Look back on today**, **Settings**, and the window's own buttons. The **⋯** menu holds **Archive** and **Take the tour**, and in a narrow window the buttons that don't fit.
 - **The entry line**, where you type, with a hint line under it (and the clock).
 - **The Next line**: your next timed tasks. Click the word **Next** to open the Calendar.
-- **The path**, once you've opened a board other than the main one: where you are (**Work › Clients › Website**), with **‹ Back** (see [Boards and folders](boards-and-folders.md)). It stays at the top while you scroll, with the Inbox under it.
-- **The Inbox strip** (see [Inbox and quick dump](inbox-and-dump.md)). It starts with **Boards ›**, which opens the same tree of boards and folders as the header's **Boards** button (it stays highlighted while the tree is open; see [Boards and folders](boards-and-folders.md)). It stays at the top while you scroll. While you carry a task, a strip just under it opens today's hours over your notes, without moving them (see [The hours ruler](the-hours-ruler.md)).
+- **The path**, once you've opened a board other than the main one: where you are (**Work › Clients › Website**), with **‹ Back** (see [Boards and folders](boards-and-folders.md)), and at its right **Columns · Wall**, which turns the board over to its Wall (see [The Wall](the-wall.md)). It stays at the top while you scroll, with the Inbox under it.
+- **The Inbox strip** (see [Inbox and quick dump](inbox-and-dump.md)). It starts with **Boards ›**, which opens the same tree of boards and folders as the header's **Boards** button (it stays highlighted while the tree is open; see [Boards and folders](boards-and-folders.md)). On a space's main board, its head also holds **Columns · Wall**, before **Tidy**. It stays at the top while you scroll. While you carry a task, a strip just under it opens today's hours over your notes, without moving them (see [The hours ruler](the-hours-ruler.md)).
 - **Your notes**, in columns. While you carry a line, a dashed **+ New note** card waits at the end: drop the line there to start a new note with it at the end, or on any empty spot to start it right there (see [Tasks and ideas](tasks-and-ideas.md)).
 - At the bottom right, **Archive (2)** while some notes are archived (its icon alone, with the count on it, in a narrow window), then **A A A** (note size) and **?** (help and the quick tour).
 
@@ -64,9 +64,13 @@ Each space has its main board, named after it, and can have boards and folders o
 
 To switch by the clock, turn on **Settings › Work hours › Switch between Work and Personal by the clock**, and choose the days and hours (09:00 to 19:00 at first). Hours can cross midnight, such as 22:00 to 06:00: they end the next morning and count for the day they start, so Saturday 02:00 is still Friday's night. Reminders from the other space still ring: the board switches to it for that reminder and offers to go back. You can still switch by hand.
 
+## The other side: the Wall
+
+Every board, the main boards too, has a Wall: the same notes, live, laid out freely on a sheet you can pan and zoom, with pictures, words, zones and threads around them. **Columns · Wall** (or **Ctrl+Shift+W**) turns the board over, and **‹ Back** turns it back. Your columns never change when you arrange the Wall. **All** has no Wall. See [The Wall](the-wall.md).
+
 ## Note size
 
-**Small**, **Normal** or **Large**: the **A A A** at the board's corner, **Ctrl+wheel**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (back to Normal), or **Settings › Notes › Note size**.
+**Small**, **Normal** or **Large**: the **A A A** at the board's corner, **Ctrl+wheel**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (back to Normal), or **Settings › Notes › Note size**. On a Wall, these zoom the Wall instead, and its zoom takes the place of **A A A**.
 
 ## Undo
 

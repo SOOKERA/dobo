@@ -58,6 +58,14 @@
     "allow-delete-picture",
     "allow-make-thumb",
     "allow-release-picture",
+    "allow-wall-write",
+    "allow-wall-save-picture",
+    "allow-wall-add-picture-file",
+    "allow-wall-pin",
+    "allow-wall-unpin",
+    "allow-wall-thumb",
+    "allow-wall-moving",
+    "allow-wall-pick-pictures",
     "allow-set-shortcut",
     "allow-shortcuts-taken",
     "allow-get-autostart",
@@ -89,6 +97,10 @@
     "allow-update-restart",
     "allow-recovery-state",
     "allow-recovery-choose",
-    "allow-recovery-continue"
+    "allow-recovery-continue",
+    "allow-wall-float-open",
+    "allow-wall-float-feed",
+    "allow-wall-float-close",
+    "allow-wall-floats-open"
   ]
 }

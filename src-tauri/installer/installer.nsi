@@ -757,6 +757,12 @@ Section Install
 
   ; [APP] Doesn't ask again when the window said ${APP_NAME} will be closed.
   !insertmacro AppCheckRunning "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; [APP] (template 1.1.6) An update ${APP_NAME} downloaded and hasn't put in place yet goes now, before the
+  ; files are copied, so a ${APP_NAME} started while Setup works can't swap it in (POSTINSTALL deletes it
+  ; again at the end).
+  Delete "$INSTDIR\${MAINBINARYNAME}.new.exe"
+  Delete "$INSTDIR\${MAINBINARYNAME}.update.json"
+  Delete "$INSTDIR\${MAINBINARYNAME}.new.*.part"
 
   ; Copy main executable
   ; [APP] Never Windows' Abort / Retry / Ignore box: a file that can't be replaced stops the

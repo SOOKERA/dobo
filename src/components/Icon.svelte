@@ -41,6 +41,8 @@
     <path d="M7 4v16" /><path d="M3 8l4-4 4 4" /><path d="M17 20V4" /><path d="M21 16l-4 4-4-4" />
   {:else if name === "trash"}
     <path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4h6v3" />
+  {:else if name === "arrow-right"}
+    <path d="M5 12h14M13 6l6 6-6 6" />
   {:else if name === "arrow-down"}
     <path d="M12 5v14M6 13l6 6 6-6" />
   {:else if name === "hourglass"}
@@ -123,6 +125,38 @@
   {:else if name === "board"}
     <!-- A board: notes in columns. -->
     <rect x="3.5" y="3.5" width="17" height="17" rx="3" /><rect x="7.3" y="7.3" width="3.9" height="4.2" rx="0.9" fill="currentColor" stroke="none" /><rect x="12.8" y="7.3" width="3.9" height="6.6" rx="0.9" fill="currentColor" stroke="none" /><rect x="7.3" y="13.1" width="3.9" height="3.6" rx="0.9" fill="currentColor" stroke="none" />
+  {:else if name === "columns"}
+    <rect x="3.5" y="4" width="7" height="16" rx="1.5" /><rect x="13.5" y="4" width="7" height="10" rx="1.5" />
+  {:else if name === "wall"}
+    <rect x="3" y="5" width="8" height="6" rx="1.2" /><rect x="13.5" y="3.5" width="7.5" height="8" rx="1.2" /><rect x="6" y="14" width="9" height="6.5" rx="1.2" />
+  {:else if name === "wall-off"}
+    <!-- The wall, one of its cards a minus: off this wall. -->
+    <rect x="3" y="5" width="8" height="6" rx="1.2" /><rect x="13.5" y="3.5" width="7.5" height="8" rx="1.2" /><rect x="3" y="14" width="8" height="6.5" rx="1.2" /><path d="M14.5 17.25h6" />
+  {:else if name === "cursor"}
+    <path d="M5 3.5l13 7.2-5.6 1.4-2.6 5.4z" />
+  {:else if name === "hand"}
+    <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12" /><path d="M11 11V4a1.5 1.5 0 0 1 3 0v7" /><path d="M14 11V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L3 16.5a1.6 1.6 0 0 1 2.4-2.1L8 16" />
+  {:else if name === "sticky"}
+    <path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v9l-6 6H5a1 1 0 0 1-1-1z" /><path d="M14 20v-5a1 1 0 0 1 1-1h5" />
+  {:else if name === "words"}
+    <path d="M5 6V4.5h14V6M12 4.5v15M9 19.5h6" />
+  {:else if name === "zone"}
+    <rect x="3.5" y="5" width="17" height="14" rx="3" stroke-dasharray="3 2.6" />
+  {:else if name === "pencil"}
+    <!-- (W9: the Wall's pencil, its point down at the left.) -->
+    <path d="M14.8 5.2l4 4L9 19l-4.6.6L5 15z" /><path d="M12.6 7.4l4 4" />
+  {:else if name === "eraser"}
+    <path d="M10 19.5h10" /><path d="M4.9 14.2l8.4-8.4a1.8 1.8 0 0 1 2.5 0l2.9 2.9a1.8 1.8 0 0 1 0 2.5L11 19.5H8.3l-3.4-3.4a1.4 1.4 0 0 1 0-1.9z" /><path d="M9.2 9.9l5.4 5.4" />
+  {:else if name === "thread"}
+    <circle cx="5.5" cy="17.5" r="2" /><path d="M7.3 16.4C11 14 9 9 14 7.5l4-1.2" /><path d="M15.5 4.5l3 1.8-1.8 3" />
+  {:else if name === "minus"}
+    <path d="M5 12h14" />
+  {:else if name === "to-front"}
+    <!-- Two cards: the near one, filled, over the other. -->
+    <rect x="3.5" y="3.5" width="11" height="11" rx="1.6" /><rect x="9.5" y="9.5" width="11" height="11" rx="1.6" fill="currentColor" />
+  {:else if name === "to-back"}
+    <!-- Two cards: the far one, filled, behind the other. -->
+    <rect x="3.5" y="3.5" width="11" height="11" rx="1.6" fill="currentColor" /><rect x="9.5" y="9.5" width="11" height="11" rx="1.6" style="fill: var(--card, #fff)" />
   {:else if name.startsWith("folder")}
     <path d="M3.5 7.3a1.8 1.8 0 0 1 1.8-1.8h3.9l2.1 2.3h7.4a1.8 1.8 0 0 1 1.8 1.8v8.1a1.8 1.8 0 0 1-1.8 1.8H5.3a1.8 1.8 0 0 1-1.8-1.8z" />
     {#if name === "folder-boards"}

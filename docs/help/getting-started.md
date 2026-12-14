@@ -23,7 +23,7 @@ If some of your sticky notes mention a time ("demain 9h", "Monday 14h"), a card 
 
 A moment after the first launch, Dobo offers a tour, once: "New here? A one-minute tour." with **Take the tour**. It never starts by itself.
 
-Nine short steps, under a minute:
+Ten short steps, under a minute:
 
 1. **Dump it, from anywhere**: the quick dump bar.
 2. **It waits in the Inbox**: the strip at the top of the board.
@@ -32,8 +32,9 @@ Nine short steps, under a minute:
 5. **See it on the calendar**: the **Calendar** button, with everything that has a time, day by day (see [Calendar](calendar.md)).
 6. **Or drag it onto the hours**: the hours ruler.
 7. **Or make it a step**: drop a line onto a bigger task.
-8. **Make it yours**: the **Style** button.
-9. **Help is always here**: the **?** at the board's corner.
+8. **Lay it all out on a wall**: every board has a second side, its Wall, where notes, pictures and words go freely. The **Columns · Wall** switch (or **Ctrl+Shift+W**) turns a board over; in **All** or a folder, which have none, open a board, **Work** or **Personal** first (see [The Wall](the-wall.md)).
+9. **Make it yours**: the **Style** button.
+10. **Help is always here**: the **?** at the board's corner.
 
 **→** or **Enter** goes on, **←** goes back, **Esc** or **×** closes, and **Skip** ends it. Nothing in the tour is kept: its sample line, "Call the bank", never rings and leaves nothing behind.
 
@@ -44,7 +45,7 @@ Take it again whenever you like: **Take the tour** in the **?** menu (or press *
 - Press **Ctrl+Shift+Space** from any app, or click Dobo's icon in the tray.
 - **Docked**: Dobo hides when you click elsewhere, or with **Esc**. The pin in the header (**Keep the panel open**) keeps it out.
 - **Floating**: **×** closes the window to the tray. Dobo keeps running, so reminders still ring.
-- Right-click the tray icon for **Open Dobo**, **+ Dump** and **Quit Dobo**. **Quit Dobo** stops it completely, and reminders with it.
+- Right-click the tray icon for **Open Dobo**, **+ Dump** and **Quit Dobo** (and **Floating pictures** while a picture or a zone floats on top: see [The Wall](the-wall.md#float-on-top)). **Quit Dobo** stops it completely, and reminders with it.
 
 ## Your first lines
 

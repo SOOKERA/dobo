@@ -1,5 +1,32 @@
 # What's new
 
+## 1.5.0
+
+Dobo 1.5.0 gives every board a second side, its Wall: the same notes, laid out freely with pictures, words and zones, and threads that say what comes next.
+
+### Highlights
+
+- **The Wall.** Click the wall side of **Columns · Wall** over a board’s notes (on a main board, at the right of the Inbox strip), or press **Ctrl+Shift+W**: the notes glide to their places on a big sheet you can pan and zoom, and **‹ Back** glides them home. They’re the board’s own notes, live: tick, edit and drag lines as on the board. Each board remembers its side, and the tree marks the boards that open on their Wall. See [The Wall](the-wall.md).
+- **Pictures, words and zones.** Paste or drop pictures on the Wall, or pick them with **P**; from a web browser, copy the picture there, then press **Ctrl+V** (Dobo never downloads one). Write headings, asides and plain words with **T**, and gather what belongs together in a named zone with **Z**: drag a zone by its name and everything in it comes along. **Put in a note…** makes a picture one of a note’s, and dragging it out of the note puts it back on the Wall: always the same file. See [The Wall](the-wall.md).
+- **A picture’s own tools.** Select a picture and a small bar comes over it: **Actual size**, **Rotate a quarter turn** (or **Shift** + drag a corner to turn it freely), **Flip left to right**, **Crop** (the original is always kept), **Grey** and **See-through**, and under **⋯**, **Pack the selection**, **Align** and **Reset the picture**. With several pictures selected, each tool does them all, as one **Undo**. **Alt** + drag copies a picture. See [The Wall](the-wall.md#a-pictures-tools).
+- **The pencil on pictures.** Pick the **Pencil** in the Wall’s dock (or press **D**) and draw on a picture: a ring round a detail, an arrow, a word to yourself, in ink or one of the notes’ nine colours. Each stroke stays on its picture as you move, size, turn, flip or crop it, comes along when you copy it, waits with it in a note, and shows when it floats on top. The **Eraser** (**E**) takes off a stroke you click, or every stroke you drag over, and one **Undo** brings them back. See [The Wall](the-wall.md#the-pencil).
+- **Threads and Up next.** Draw a thread from one thing to another. Between two notes it’s a **Then**: once every task of the first is done, the next one wakes as **Up next**, with its tab in the columns too, a **→ Delivery** at the first note’s foot, and the first place in the Next line. Turn on **Remind me when it’s next**, and it waits in the Now card as well. See [The Wall](the-wall.md#up-next).
+- **Notes from other boards.** **Put on a wall…** in a note’s menu, **Put on this wall** in Search (**Alt+Enter**), or **Put its note on a wall…** in the Calendar brings a note of the same space onto a wall as a visitor: the note itself, live, its path over its title. See [The Wall](the-wall.md#notes-from-other-boards).
+- **Float on top.** **Float on top**, in a picture’s or a zone’s menu, lifts it into a small window of its own over your other apps, without taking the keyboard from the one you’re in: a reference beside your drawing or 3D app. Drag it to move it, pull its edges to size it, fade it with its see-through slider, or turn on **Click-through** so your clicks go to the app under it (**Ctrl+Alt+T**, or **Floating pictures** in the tray menu, turns it off). It follows what you change on the Wall, and opens where you left it the next time. See [The Wall](the-wall.md#float-on-top).
+- **All by keyboard too.** **Tab** goes through the Wall in reading order; **V H N T Z L D P** pick the tools, the arrows nudge, **Ctrl+arrows** resize, **Ctrl+D** duplicates words and zones, **Shift+F10** opens a thing’s menu, and **Esc** steps back one thing at a time. Screen readers say what each thing is. See [Keyboard shortcuts](keyboard-shortcuts.md).
+
+### Also
+
+- **Settings › The Wall**: open each board on the side last used or always on its columns, and make the mouse wheel pan (**Ctrl+wheel** zooms) or zoom.
+- The quick tour has a step for the Wall. See [Getting started](getting-started.md).
+- Docked, a board’s Wall eases out to about 70% after its first opening, with a shorter dock. See [Docked or floating](docked-and-floating.md).
+- One board, one look: the Style panel works from the Wall, and paper textures move with it and keep their grain at every zoom. See [Style and themes](style-and-themes.md).
+- Deleting a board with a Wall counts its pictures, words, zones and threads in the question, and **Undo** brings everything back. See [Boards and folders](boards-and-folders.md).
+- Backups keep your walls: where each note sits, their pictures and the strokes drawn on them, words, zones and threads. See [Backups and your data](backups-and-data.md).
+- The screen edge no longer opens Dobo while you hold a mouse button in another app (dragging, scrubbing a value, selecting): let go, then come back to the edge. A file or a picture you carry there still opens it. See [Docked or floating](docked-and-floating.md).
+- With **Keep the panel open**, the docked panel steps aside again for every app that goes full screen, not only the first, and afterwards hides and comes to the front as it should. See [Docked or floating](docked-and-floating.md).
+- Pictures pasted or files dropped on a note can be taken back with **Undo**, all in one step. See [Tasks and ideas](tasks-and-ideas.md#pictures-and-files).
+
 ## 1.4.0
 
 Dobo 1.4.0 adds a Calendar, so everything with a time reads like an agenda, day by day, and gives the Inbox strip its own Boards button.

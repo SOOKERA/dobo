@@ -9,13 +9,16 @@
 // Style · thème · mélange (mix) · fond (background) · couleur · Personnaliser (Customise) ·
 // Ancré / Flottant (Docked / Floating) · Toujours au premier plan · Épingler (Pin) ·
 // Paramètres (Settings) · Travail / Perso · modèle (template) · rythme · Annuler / Rétablir
-// (Undo / Redo) · Pense-bêtes (Windows Sticky Notes) · appli (app, never « app ») · vous.
+// (Undo / Redo) · Pense-bêtes (Windows Sticky Notes) · appli (app, never « app ») · vous ·
+// Mur (the Wall) · Colonnes (Columns) · fil (a thread) · À suivre (Up next).
 import { app } from "./fr-app";
 import { settings } from "./fr-settings";
 import { board } from "./fr-board";
 import { views } from "./fr-views";
 import { style } from "./fr-style";
 import { report } from "./fr-report";
+import { wall } from "./fr-wall";
+import { float } from "./fr-float";
 
-export const parts = { app, settings, board, views, style, report };
-export const fr = { ...app, ...settings, ...board, ...views, ...style, ...report };
+export const parts = { app, settings, board, views, style, report, wall, float };
+export const fr = { ...app, ...settings, ...board, ...views, ...style, ...report, ...wall, ...float };

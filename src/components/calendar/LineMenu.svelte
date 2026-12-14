@@ -13,6 +13,8 @@
   import WhenCalendar from "../WhenCalendar.svelte";
   import { store } from "../../lib/store.svelte";
   import { closeLineMenu, lineUi, rowBox, showOnBoard } from "../../lib/calendarLines.svelte";
+  import { placeUi } from "../../lib/placeUi.svelte";
+  import { wallsFor } from "../../lib/wallTrip.svelte";
 
   let m = $derived(lineUi.menu);
   /** (Its task as the board has it now: a time set in it shows at once.) */
@@ -56,6 +58,16 @@
     card = null;
     closeLineMenu();
   }
+  // (The Wall W1c: its note put on a wall of its space, the picker in the menu's place. Never an
+  // Inbox line's, nor a tour sample's: they are on no wall.)
+  let note = $derived(item ? store.notes.find((n) => n.id === item!.note_id) : undefined);
+  let canWall = $derived(!!note && wallsFor(note));
+  function putOnWall() {
+    const n = note;
+    const at = m?.at;
+    closeLineMenu();
+    if (n && at) placeUi.openPicker({ x: at.x, y: at.y }, { wall: n.id });
+  }
   function addStep() {
     closeLineMenu();
     if (row) lineUi.edit = { row, mode: "step", keys };
@@ -66,7 +78,7 @@
   <div class="cal-menu" style:zoom={store.zoom}>
     {#key m}
       {#if card === null}
-        <ItemMenu {item} at={m.at} onClose={close} onAddStep={addStep} swap={swapping} {backFrom} onHistory={() => swapTo("history")} onCalendar={() => swapTo("calendar")} onShow={() => showOnBoard(item!)} />
+        <ItemMenu {item} at={m.at} onClose={close} onAddStep={addStep} swap={swapping} {backFrom} onHistory={() => swapTo("history")} onCalendar={() => swapTo("calendar")} onShow={() => showOnBoard(item!)} onWall={canWall ? putOnWall : undefined} />
       {:else if card === "history" && item.repeat}
         <RepeatHistory {item} at={m.at} swap={swapping} onBack={() => swapTo(null)} onClose={close} />
       {:else if card === "calendar"}
