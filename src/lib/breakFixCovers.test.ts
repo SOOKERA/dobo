@@ -230,7 +230,7 @@ describe("the Style panel closes only under a view the user opened (break fix, c
   it("Tidy from a notification is by itself; from its button or the Inbox's, the user's", () => {
     const a = app();
     expect(a).toMatch(/"open-tidy": \(\) => \{[^}]*if \(!tidyOpen\) tidyByItself = true;\s*tidyOpen = true;/);
-    expect(a).toMatch(/"dobo-tidy", \(\) => \(tour\.close\(\), \(tidyByItself = false\), \(tidyOpen = true\)/);
+    expect(a).toMatch(/"dobo-tidy", \(\) => \(tour\.close\(\), wallTour\.close\("covered"\), \(tidyByItself = false\), \(tidyOpen = true\)/);
     expect(a).toMatch(/onTidy=\{\(\) => \(\(tidyByItself = false\), \(tidyOpen = true\)/);
     // (Every way Tidy opens is one of these.)
     expect([...a.matchAll(/tidyOpen = true/g)].length).toBe(3);

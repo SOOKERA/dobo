@@ -12,7 +12,8 @@
  * px wide, in English and in French (its words are longer: up to a tenth taller), with the
  * sample's backups, as the built app draws it. Only a first guess: corrected as soon as it
  * shows. (Measured again in both languages for covers fix M1: a guess too short left End short
- * of the end.) */
+ * of the end; The Wall and Help again for the Wall's own tour, its row in each, and Help once more
+ * for the room round its two tours' rows, 1.5.1 audit B8.) */
 const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number, number]>> = {
   en: {
     Appearance: [332, 332, 289, 247, 247],
@@ -21,7 +22,7 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Notes: [298, 298, 229, 196, 181],
     Archive: [127, 127, 112, 107, 107],
     Calendar: [397, 392, 372, 357, 357],
-    "The Wall": [289, 284, 269, 269, 269],
+    "The Wall": [353, 333, 318, 313, 313],
     "My day": [177, 177, 159, 141, 141],
     Screen: [297, 297, 254, 254, 254],
     "Work hours": [107, 107, 107, 107, 107],
@@ -29,7 +30,7 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Keyboard: [3840, 3737, 2384, 2255, 2223],
     Backups: [238, 238, 233, 215, 215],
     Start: [112, 112, 107, 107, 107],
-    Help: [1887, 1887, 1171, 1121, 1121],
+    Help: [1975, 1960, 1244, 1169, 1169],
     About: [338, 320, 269, 251, 243],
   },
   fr: {
@@ -39,7 +40,7 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Notes: [298, 298, 244, 196, 196],
     Archive: [142, 127, 112, 112, 107],
     Calendar: [397, 397, 372, 357, 357],
-    "The Wall": [304, 289, 284, 269, 269],
+    "The Wall": [368, 353, 333, 313, 313],
     "My day": [195, 177, 159, 141, 141],
     Screen: [297, 297, 254, 254, 254],
     "Work hours": [107, 107, 107, 107, 107],
@@ -47,7 +48,7 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Keyboard: [3936, 3835, 2510, 2271, 2231],
     Backups: [256, 238, 233, 215, 215],
     Start: [112, 112, 112, 107, 107],
-    Help: [1902, 1902, 1371, 1126, 1121],
+    Help: [1990, 1990, 1444, 1184, 1169],
     About: [389, 338, 287, 269, 269],
   },
 };

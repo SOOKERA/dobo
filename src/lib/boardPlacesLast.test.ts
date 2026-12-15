@@ -90,7 +90,8 @@ describe("a toast (L2) and the keyboard after its button", () => {
   });
   it("a button pressed from the keyboard passes it to the next toast's first button, else back where it was", () => {
     const t = src("Toast.svelte");
-    expect(t).toMatch(/pressed\(e\.detail === 0\);\s*run\(\);/);
+    // (The Wall's own tour put away first, between: its fix round, H2.)
+    expect(t).toMatch(/pressed\(e\.detail === 0\);\s*(\/\/[^\n]*\n\s*)*wallTour\.close\("covered"\);\s*run\(\);/);
     expect(t).toMatch(/use:takeKeyboard=\{i === 0 \|\| !store\.toast\.action\}/);
     expect(t).toMatch(/if \(toast && !toast\.action && !toast\.more\) untrack\(giveBack\);/);
     expect(t).toMatch(/data-toast\n|data-toast\r\n/);

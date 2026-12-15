@@ -16,6 +16,16 @@ Chaque tableau se souvient de son côté : ouvert depuis l’arbre, depuis le c
 
 Le calendrier, la recherche, les Paramètres, le panneau Style, Faire le tri et les Archives s’ouvrent par-dessus le mur comme par-dessus le tableau, et **‹ Retour** depuis le calendrier ramène le mur.
 
+## Visite du mur
+
+La première fois que vous retournez un tableau sur son mur, une visite d’une minute démarre d’elle-même, une fois les notes posées : sept petites étapes sur le mur lui-même, reliées l’une à l’autre par un fil. Elles montrent comment se déplacer, les outils de la barre, les images et leurs outils, le crayon, les fils et **À suivre**, puis le chemin du retour vers les colonnes. **→** ou **Entrée** pour continuer, **←** pour revenir, **Échap** ou **×** pour fermer, et **Passer** pour l’arrêter.
+
+Elle attend la prochaine fois que vous ouvrez un mur si autre chose est affiché (la visite rapide, les Nouveautés, les Paramètres ou une autre vue), si un rappel sonne sur la **carte du moment**, si vous êtes en train de faire glisser quelque chose ou d’écrire, ou si la fenêtre de Dobo n’est pas assez haute pour bien la montrer (vous pouvez toujours la lancer vous-même, voir plus bas). Elle attend aussi si vous êtes arrivé sur le mur pour autre chose : le **→** d’un fil, **Retour au mur**, **Afficher**, ou une note vers laquelle un rappel ou **À suivre** vous a amené. Si autre chose prend l’écran avant que vous ayez dépassé sa première étape (un rappel, une vue que vous ouvrez, un fichier que vous déposez, le panneau qui se cache), elle revient à votre prochaine ouverture. Si vous utilisiez déjà le mur avant l’arrivée de la visite, elle ne démarre pas d’elle-même : la prochaine fois que vous ouvrez un mur sans rien d’autre en cours, un petit message vous la propose, une seule fois, « Nouveau : une visite du mur en une minute. », avec **Faire la visite**.
+
+La visite ne change jamais votre mur. Ses étapes, son fil et les exemples qu’elle apporte pour ce que votre mur n’a pas encore n’existent qu’à l’écran : rien n’est enregistré, rien ne va dans **Annuler**, et à la fin, la vue revient exactement où elle était.
+
+Refaites-la quand vous voulez : **Visite du mur** en haut du menu **?** dans le coin du mur (ou **F1**), ou **Faire la visite** dans **Paramètres › Le mur** ou **Paramètres › Aide**. Depuis les Paramètres, le tableau se retourne d’abord sur son mur. Dans **Tout** ou un dossier, qui n’en ont pas, Dobo ouvre le mur du dernier tableau affiché où il y a déjà quelque chose ou, s’il n’y en a pas encore, celui du tableau principal de votre espace.
+
 ## Se déplacer
 
 - **La molette** déplace la vue (avec **Maj**, de côté), tout comme le défilement à deux doigts d’un pavé tactile (ou les deux zooment, si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome**). **Ctrl+molette**, ou un pincement, zoome autour du pointeur.
@@ -193,6 +203,7 @@ Ses images, son texte, ses zones et ses fils partent avec lui, et la question le
 - **Retourner un tableau** indique sa touche, **Ctrl+Maj+W**.
 - **S’ouvre sur** : **Dernier côté utilisé** (au départ : chaque tableau s’ouvre sur le côté où il était la dernière fois) ou **Toujours les colonnes** (les marques de mur de l’arbre disparaissent aussi).
 - **La molette sur le mur** : **Déplace la vue** (au départ) ou **Zoome**. **Ctrl+molette** zoome dans les deux cas, et **Espace + glisser** (ou le bouton du milieu) déplace la vue.
+- **Visite du mur** : **Faire la visite** la relance (voir [Visite du mur](#visite-du-mur)). Elle est aussi dans **Paramètres › Aide**.
 
 **Paramètres › Clavier** liste les touches du mur sous **Sur le mur**.
 

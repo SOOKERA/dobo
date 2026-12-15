@@ -102,7 +102,9 @@ describe("how the components use the wake", () => {
   });
 
   it("Next: the Up next entry opens its note; at one entry's room it gives way to its spark and word (M2)", () => {
-    expect(next).toMatch(/<button class="show"[^>]*onclick=\{\(\) => store\.focusNote\(up\.id\)\}/);
+    expect(next).toMatch(/<button class="show"[^>]*onclick=\{\(\) => showUp\(up\.id\)\}/);
+    // (The Wall's own tour gives way first, your view put back. 1.5.1 audit A5.)
+    expect(next).toMatch(/function showUp\(id: number\) \{\s*wallTour\.close\("covered"\);\s*store\.focusNote\(id\);/);
     expect(next).toMatch(/container: next-list \/ inline-size;/);
     expect(next).toMatch(/@container next-list \(max-width: 21\.6em\) \{\s*\.entry\.up:has\(\+ \.entry\) \{\s*flex: 0 0 auto;\s*width: auto;\s*\}\s*\.entry\.up:has\(\+ \.entry\) \.text \{\s*display: none;/);
     // (Its note still in its label and tip.)

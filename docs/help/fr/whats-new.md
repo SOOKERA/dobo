@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 1.5.1
+
+Dobo 1.5.1 ajoute une courte visite du mur, faite directement sur le vôtre, qu’elle laisse exactement comme il était.
+
+### L’essentiel
+
+- **Une visite du mur.** La première fois que vous retournez un tableau, une visite d’une minute vous fait faire le tour de son mur, sur le mur lui-même : sept petites étapes reliées par un fil, pour apprendre à vous déplacer et découvrir les outils de la barre, les images, le crayon, les fils et **À suivre**. Rien de ce qu’elle montre n’est gardé : votre mur, votre vue et **Annuler** restent exactement comme avant. Vous utilisez déjà le mur ? Dobo vous propose la visite une seule fois, la prochaine fois que vous en ouvrez un. Refaites-la avec **Visite du mur** dans le menu **?** d’un mur, ou depuis **Paramètres › Le mur**. Voir [Le mur](the-wall.md#visite-du-mur).
+
+### Aussi
+
+- L’étape du mur, dans la visite rapide, signale désormais que le mur a sa propre visite. Voir [Pour commencer](getting-started.md).
+- Sur le mur, appuyer sur une flèche juste après avoir déposé une note ou une image ne la ramène plus en arrière et ne la laisse plus décalée d’un pixel.
+
 ## 1.5.0
 
 Dobo 1.5.0 donne à chaque tableau un second côté, son mur : les mêmes notes, disposées librement avec des images, du texte et des zones, et des fils qui disent ce qui vient ensuite.

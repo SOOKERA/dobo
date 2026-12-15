@@ -317,7 +317,7 @@ describe("L2, L3: a put's Show", () => {
     ui.on = board;
     ui.under = true;
     const reveal = vi.fn();
-    ui.hands = { put: (id: number) => wall.putOn(board, id), revealNote: reveal } as unknown as typeof ui.hands;
+    ui.hands = { put: (id: number) => wall.putOn(board, id), revealNote: reveal, view: () => ({ x: 0, y: 0, zoom: 1 }) } as unknown as typeof ui.hands;
     const toast = vi.spyOn(store(), "showToast");
     expect(await trip.putOnWall(board, n.id)).toBe(true);
     const more = toast.mock.calls[0][3];

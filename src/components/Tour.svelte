@@ -33,7 +33,7 @@
     calendar: { title: "See it on the calendar", text: "Everything with a time, day by day: click this button or press {keys}. The word “Next” opens it too." },
     ruler: { title: "Or drag it onto the hours", text: "Carry a task just under the Inbox: today’s hours open there." },
     step: { title: "Or make it a step", text: "Drop it onto a bigger task: it becomes one of its steps." },
-    wall: { title: "Lay it all out on a wall", text: "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}." },
+    wall: { title: "Lay it all out on a wall", text: "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}. It has its own short tour." },
     style: { title: "Make it yours", text: "Click Style or press {keys} to change the board’s look: background, colours, notes." },
     more: { title: "Help is always here", text: "The tour again, keyboard shortcuts, the Archive, what’s new, reporting a problem, Help & settings: one click away." },
   };
@@ -44,7 +44,7 @@
     menu: "Style is in here: it changes the board’s look. Or press {keys}.",
   };
   /** The Wall's step where there is no switch to point at (All, a folder): where it is. */
-  const WALL_ELSEWHERE: Key = "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}.";
+  const WALL_ELSEWHERE: Key = "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}. It has its own short tour.";
   /** A board showing has a Columns · Wall switch (the main board's in the Inbox's head, a board's
    * in its path bar); All and a folder have none. */
   let wallHere = $derived(store.loaded && wallKeyOf(store.view, store.openPlace) != null);
@@ -1189,7 +1189,7 @@
     width: 6px;
     height: 6px;
     border-radius: 3px;
-    background: var(--edge);
+    background: color-mix(in srgb, var(--soft) 35%, var(--card));
   }
   .now {
     position: absolute;

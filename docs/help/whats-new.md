@@ -1,5 +1,18 @@
 # What's new
 
+## 1.5.1
+
+Dobo 1.5.1 gives the Wall a short tour of its own, taken right on your wall, which it leaves exactly as it was.
+
+### Highlights
+
+- **A tour of the Wall.** The first time you turn a board over, a one-minute tour walks you round its Wall, right on the wall itself: seven short steps joined by a thread, from moving around and the dock’s tools to pictures, the pencil, threads and **Up next**. Nothing it shows is kept: your wall, your view and **Undo** stay exactly as they were. Already used the Wall? Dobo offers the tour once, the next time you open one. Take it again from **Tour of the wall** in the **?** menu on a Wall, or from **Settings › The Wall**. See [The Wall](the-wall.md#tour-of-the-wall).
+
+### Also
+
+- The quick tour’s step for the Wall now says the Wall has a tour of its own. See [Getting started](getting-started.md).
+- On the Wall, pressing an arrow right after dropping a note or a picture no longer pulls it back, or leaves it a pixel off.
+
 ## 1.5.0
 
 Dobo 1.5.0 gives every board a second side, its Wall: the same notes, laid out freely with pictures, words and zones, and threads that say what comes next.

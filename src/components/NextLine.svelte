@@ -14,6 +14,7 @@
   import { noteTitle } from "../lib/names";
   import { arrive, easeHeight, fadeQuick, glideTo, leave } from "../lib/motion";
   import { nextEntries, sameEntries, type NextEntry } from "../lib/nextLine";
+  import { wallTour } from "../lib/wallTour.svelte";
   import { untrack } from "svelte";
 
   // (The same three as before stay the same list: the entries are measured for their glide only
@@ -29,6 +30,14 @@
     const f = requestAnimationFrame(() => (next = n));
     return () => cancelAnimationFrame(f);
   });
+
+  /** Up next, clicked: its board opens on the side it shows, the note glowing there. (The Wall's own
+   * tour gives way first, your view put back: the note is shown from there, as a toast's Show does.
+   * 1.5.1 audit A5.) */
+  function showUp(id: number) {
+    wallTour.close("covered");
+    store.focusNote(id);
+  }
 </script>
 
 <div class="wrap" use:easeHeight>
@@ -43,7 +52,7 @@
             {#if e.up}
               {@const up = e.up}
               <!-- (Its board opens on the side it shows, the note glowing there.) -->
-              <button class="show" aria-label={t("Up next: {note}. Show it", { note: noteTitle(up) })} onclick={() => store.focusNote(up.id)}>
+              <button class="show" aria-label={t("Up next: {note}. Show it", { note: noteTitle(up) })} onclick={() => showUp(up.id)}>
                 <span class="word"><Icon name="sparkle" size={13} stroke={2} />{t("Up next")}</span>
                 <span class="text">{noteTitle(up)}</span>
               </button>

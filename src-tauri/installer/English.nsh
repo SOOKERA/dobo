@@ -11,14 +11,14 @@
 ; [APP] English uses straight apostrophes (') here, as Pako's does; an app may use ’ instead in
 ; its own copy (Dobo does): keep it when merging. French always uses ’.
 !insertmacro AppEn addOrReinstall "Add/Reinstall components"
-!insertmacro AppEn alreadyInstalled "Already Installed"
+!insertmacro AppEn alreadyInstalled "Already installed"
 !insertmacro AppEn alreadyInstalledLong "${PRODUCTNAME} ${VERSION} is already installed. Choose what you want to do, then click Next."
 !insertmacro AppEn appRunning "{{product_name}} is open. Close it first, then try again."
 !insertmacro AppEn appRunningOkKill "{{product_name}} is open.$\nClick OK to close it and continue."
 !insertmacro AppEn chooseMaintenanceOption "Choose the maintenance option to perform."
 !insertmacro AppEn chooseHowToInstall "Choose how you want to install ${PRODUCTNAME}."
 !insertmacro AppEn createDesktop "Create desktop shortcut"
-!insertmacro AppEn dontUninstall "Do not uninstall"
+!insertmacro AppEn dontUninstall "Don’t uninstall"
 !insertmacro AppEn dontUninstallDowngrade "Don’t uninstall (going back to an older version without uninstalling isn’t possible with this installer)"
 !insertmacro AppEn failedToKillApp "Couldn’t close {{product_name}}. Close it first, then try again."
 ; (tauri-cli 2.12.5's utils.nsh says it when Windows doesn't let Setup close the app.)

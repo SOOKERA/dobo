@@ -534,6 +534,12 @@ class Wall {
     return go;
   }
 
+  /** Once every write sent so far is answered (or refused), its rows in the lists: what moves a
+   * thing from where it is (an arrow's nudge) then starts from where the one before put it. */
+  async answered(): Promise<void> {
+    while (this.waiting) await this.queue;
+  }
+
   /** Rows a write answered, in the lists (those of a kind not drawn left out); a note's spot kept
    * before its row was written is let go. */
   private take(saved: WallSaved) {

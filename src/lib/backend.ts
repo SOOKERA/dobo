@@ -5,7 +5,8 @@
 // (add ?w=dump to the address to preview the quick dump bar; ?boards=sample adds sample boards and
 // folders to Work, with a few notes on them: see `sampleBoards`; ?calendar=sample, lines with times
 // over this month for the Calendar: `sampleCalendar`; ?today=2026-12-14 starts the clock that day;
-// ?clock=12 or ?clock=24 sets Settings › Appearance › Clock; ?wall=sample, the board "Chanel VR"
+// ?clock=12 or ?clock=24 sets Settings › Appearance › Clock; ?walltour=new, =seen or =offered
+// sets the Wall's own tour as never seen, seen, or offered; ?wall=sample, the board "Chanel VR"
 // with its Wall as the mock-ups show it, ?wall=heavy, a board whose Wall holds 300 notes, 200
 // pictures, 120 threads, 40 words and 15 zones (backendMockWall.ts); /float.html?wall=sample&pick=zone
 // (or =picture, or ?id=…) is a float on top's own page, with ?gone, ?through, ?taken; ?emit lets a

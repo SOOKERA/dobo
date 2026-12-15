@@ -32,7 +32,7 @@ afterEach(() => {
 describe("the size keys and the wheel on a Wall", () => {
   const key = (k: Partial<KeyboardEvent>) => ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...k }) as KeyboardEvent;
   function hands() {
-    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: () => false, selected: () => 0, deselect: () => false, newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: () => false, edit: () => false, paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
+    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, view: () => ({ x: 0, y: 0, zoom: 1 }), glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: () => false, selected: () => 0, deselect: () => false, newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: () => false, edit: () => false, paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
     wallUi.hands = h;
     return h;
   }
@@ -95,7 +95,10 @@ describe("saved only on an action", () => {
   it("the view: once a gesture of yours rests, never at mount", () => {
     const view = src("/src/components/wall/WallView.svelte");
     expect(view).not.toMatch(/setSide|wall\.open\(|setSetting/);
-    expect(view.match(/wall\.saveCamera\(/g)).toHaveLength(3);
+    // (The fourth: a move still waiting to be saved as the Wall's own tour starts, saved then, so
+    // the tour's own moves never are: `tourCamera.flush`.)
+    expect(view.match(/wall\.saveCamera\(/g)).toHaveLength(4);
+    expect(view).toMatch(/flush: \(\) => \{\n\s*if \(saveTimer === undefined\) return;\n\s*clearTimeout\(saveTimer\);\n\s*saveTimer = undefined;\n\s*void wall\.saveCamera\(board, cam\);/);
     // (Else only the first opening's camera, the switch's.)
     expect(view).toMatch(/if \(first\) \{\n[^\n]*\n\s*else void wall\.saveCamera\(board, cam\);/);
     expect(view).toMatch(/function moveTo\(c: Camera, save = true\) \{[\s\S]*?saveTimer = setTimeout\(\(\) => \{\n\s*saveTimer = undefined;\n\s*void wall\.saveCamera\(board, cam\);\n\s*\}, 400\);/);

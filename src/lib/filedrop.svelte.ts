@@ -9,12 +9,14 @@
 // copied, never fetched; one that brings no file says to copy the picture and paste it (paste is
 // the bytes' way in). Other files on the paper are left: a wall holds pictures. Dobo never
 // fetches an address.
+import { tick } from "svelte";
 import { store, IMAGE_EXT } from "./store.svelte";
 import type { DropEvent } from "./backend";
 import { look } from "./look.svelte";
 import { inMemory } from "./sample";
 import { wallUi } from "./wallUi.svelte";
 import { wallDrop } from "./wallPics";
+import { wallTour } from "./wallTour.svelte";
 import { t } from "./i18n.svelte";
 
 class FileDrop {
@@ -52,7 +54,20 @@ export function wallAt(x: number, y: number): { board: string; exact: boolean } 
   return el.closest(".wall-host, .placebar, .corner") ? { board: wallUi.on, exact: false } : null;
 }
 
+/** The last of the window's drop events (its number): one that waited for the page meanwhile is
+ * let go when another has come since. */
+let latest = 0;
+
 export async function onFileDrop(e: DropEvent) {
+  const mine = ++latest;
+  // (The Wall's own tour gives way to files carried over the window: your view is put back first,
+  // and its layer let go of, so they land where they are dropped, in the note or on the paper seen
+  // there. 1.5.1 audit A2.)
+  if (e.kind !== "leave" && wallTour.attached) {
+    wallTour.close("covered");
+    await tick();
+    if (e.kind === "over" && mine !== latest) return;
+  }
   if (e.kind === "leave") {
     fileDrop.note = null;
     fileDrop.wall = null;

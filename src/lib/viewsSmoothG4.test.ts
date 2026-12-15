@@ -136,18 +136,18 @@ describe("a section's height while it isn't drawn (lib/settingsRoom.ts)", () => 
   });
 
   it("keeps the height last seen at this width and in this language, else the guess", () => {
-    expect(room("Help", 420, "en")).toBe(1887);
+    expect(room("Help", 420, "en")).toBe(1960);
     sawRoom("Help", 420, "en", 1700.4);
     expect(room("Help", 420, "en")).toBe(1700);
     // (Another width, another language: their own.)
     expect(room("Help", 421, "en")).toBe(guessRoom("Help", 421));
-    expect(room("Help", 420, "fr")).toBe(1902);
+    expect(room("Help", 420, "fr")).toBe(1990);
   });
 
   it("a section set aside (no height) isn't a height", () => {
     sawRoom("Help", 420, "en", 0);
     sawRoom("Help", 420, "en", Number.NaN);
-    expect(room("Help", 420, "en")).toBe(1887);
+    expect(room("Help", 420, "en")).toBe(1960);
   });
 });
 

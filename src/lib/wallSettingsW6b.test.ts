@@ -221,14 +221,15 @@ describe("the tour's Wall step", () => {
   });
 
   it("speaks both languages, each with its keys", () => {
-    const here = "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}." as Key;
-    const there = "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}." as Key;
+    // (With the half-line the Wall's own tour brought: fr-walltour.ts.)
+    const here = "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}. It has its own short tour." as Key;
+    const there = "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}. It has its own short tour." as Key;
     expect(tour()).toContain(here);
     expect(tour()).toContain(there);
     i18n.choice = "fr";
     expect(tour()).toContain('wall: { title: "Lay it all out on a wall"');
     expect(t("Lay it all out on a wall")).toBe("Étalez tout sur un mur");
-    expect(t(here, { keys: "Ctrl+Maj+W" })).toMatch(/^Chaque tableau a un second côté : son mur.*faites Ctrl\+Maj\+W\.$/);
+    expect(t(here, { keys: "Ctrl+Maj+W" })).toMatch(/^Chaque tableau a un second côté : son mur.*faites Ctrl\+Maj\+W\. Il a sa propre petite visite\.$/);
     // (The main board's switch shows its Wall side as an icon only: the words name the switch.)
     expect(t(there, { keys: "Ctrl+Maj+W" })).toContain("Ouvrez un tableau, Travail ou Perso, puis cliquez sur son sélecteur Colonnes · Mur");
     expect(t("Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.")).toMatch(/^Dix petits écrans/);
@@ -281,16 +282,25 @@ describe("the help, as the app says it", () => {
 });
 
 describe("What's new 1.5.0", () => {
-  it("is the newest section in both languages, its first highlight the Wall, with its guide", () => {
+  it("its section in both languages, its first highlight the Wall, with its guide", () => {
     for (const [lang, path] of [["en", "/docs/help/whats-new.md"], ["fr", "/docs/help/fr/whats-new.md"]] as const) {
       const md = src(path);
-      expect(md, lang).toMatch(/^# [^\n]+\n\n## 1\.5\.0\n/);
-      const [one] = entriesOf(md);
-      expect(one.version, lang).toBe("1.5.0");
+      const one = entriesOf(md).find((e) => e.version === "1.5.0")!;
+      expect(one, lang).toBeTruthy();
       expect(one.blocks.length, lang).toBeGreaterThanOrEqual(5);
       const first = md.slice(md.indexOf("## 1.5.0"), md.indexOf("## 1.4.0"));
       expect(first, lang).toContain("](the-wall.md)");
     }
+  });
+  it("1.5.1 sits right above it in both languages: the Wall's tour with its part of the guide, then the same short list", () => {
+    const part = (lang: "en" | "fr") => {
+      const md = src(lang === "en" ? "/docs/help/whats-new.md" : "/docs/help/fr/whats-new.md");
+      return md.slice(md.indexOf("## 1.5.1\n"), md.indexOf("## 1.5.0\n"));
+    };
+    expect(part("en")).toContain("](the-wall.md#tour-of-the-wall)");
+    expect(part("fr")).toContain("](the-wall.md#visite-du-mur)");
+    expect(part("en").match(/^- /gm)).toHaveLength(3);
+    expect(part("fr").match(/^- /gm)).toHaveLength(3);
   });
 });
 

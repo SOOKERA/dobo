@@ -904,6 +904,7 @@ fn put_back_notes(conn: &mut rusqlite::Connection, src: &rusqlite::Connection, d
 fn put_ready(conn: &mut rusqlite::Connection, ready: &rusqlite::Connection) -> Result<(), String> {
     keep_given(ready, &sequences(conn))?;
     keep_local(ready, |k| db::get_setting(conn, k))?;
+    keep_shown(ready, |k| db::get_setting(conn, k))?;
     keep_today(ready, Some(conn), db::now_ms())?;
     let b = rusqlite::backup::Backup::new(ready, conn).map_err(|e| e.to_string())?;
     match b.step(-1).map_err(|e| e.to_string())? {
@@ -958,9 +959,10 @@ fn replace_notes(with: &Path, to: &Path) -> Result<(), String> {
 /// screens aren't these (1.5.0 audit, D's product call).
 const LOCAL_SETTINGS: [&str; 11] = ["file_hosts", "backup_dir", FAILED_ERROR, "backup_failed_at", "backup_last", NOTICE, NOTICE_AT, NOTICE_FILE, crate::whatsnew::SEEN, "float_geom", crate::float::SETTING];
 
-/// Of those, the person's own choices, carried from notes that were put aside on the recovery
-/// screen when they can still be read (`put_back_into`): not how the backups stood for them.
-pub const CHOSEN_HERE: [&str; 2] = ["file_hosts", "backup_dir"];
+/// Carried from notes that were put aside on the recovery screen when they can still be read
+/// (`put_back_into`): of those, the person's own choices (not how the backups stood for them), and
+/// what was already shown here once (`SHOWN_ONCE`).
+pub const CHOSEN_HERE: [&str; 6] = ["file_hosts", "backup_dir", SHOWN_ONCE[0], SHOWN_ONCE[1], SHOWN_ONCE[2], SHOWN_ONCE[3]];
 
 /// `ready` (a backup's notes made ready) keeps this computer's own settings (`LOCAL_SETTINGS`) as
 /// `live` gives them (none: not set here).
@@ -971,6 +973,25 @@ fn keep_local(ready: &rusqlite::Connection, live: impl Fn(&str) -> Option<serde_
             None => {
                 ready.execute("DELETE FROM settings WHERE key = ?1", [key]).map_err(|e| e.to_string())?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// What was already shown here once, for good (when it was): the Wall's own tour and the toast that
+/// offers it (wallTourSettings.ts), the quick tour and its offer. An older backup would bring them
+/// back as if they had never been shown.
+const SHOWN_ONCE: [&str; 4] = ["wall_tour_seen", "wall_tour_offered", "tour_seen", "tour_offered"];
+
+/// `ready` (a backup's notes made ready) keeps what was already shown on this computer
+/// (`SHOWN_ONCE`) as `live` gives it. Only ever added: what the backup says was shown stays so
+/// (never `LOCAL_SETTINGS`, which would take it out on a new computer, where it was never shown).
+fn keep_shown(ready: &rusqlite::Connection, live: impl Fn(&str) -> Option<serde_json::Value>) -> Result<(), String> {
+    let set = |v: &serde_json::Value| !(v.is_null() || *v == serde_json::json!(false) || *v == serde_json::json!(0));
+    for key in SHOWN_ONCE {
+        let Some(here) = live(key).filter(|v| set(v)) else { continue };
+        if !db::get_setting(ready, key).is_some_and(|v| set(&v)) {
+            db::set_setting(ready, key, &here)?;
         }
     }
     Ok(())
@@ -1190,6 +1211,7 @@ pub fn put_back_into(backup: &Path, data: &Path, given: &[(String, i64)], here: 
     put_back_files(backup, data).map_err(|e| couldnt(&e))?;
     let ready = prepared(&src, given, data).map_err(|e| couldnt(&e))?;
     keep_local(&ready, |k| here.iter().find(|(key, _)| key == k && (CHOSEN_HERE.contains(&k) || k == crate::whatsnew::SEEN)).map(|(_, v)| v.clone())).map_err(|e| couldnt(&e))?;
+    keep_shown(&ready, |k| here.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone())).map_err(|e| couldnt(&e))?;
     keep_today(&ready, None, db::now_ms()).map_err(|e| couldnt(&e))?;
     let part = data.join(format!(".{}.part", crate::paths::DB_FILE));
     let _ = std::fs::remove_file(&part);
@@ -2619,10 +2641,28 @@ mod tests {
         assert_eq!(crate::db::get_setting(&conn, crate::float::SETTING), Some(floats_here), "this computer's float places");
         assert_eq!(crate::db::get_setting(&conn, "float_geom"), None, "never their screens' panel place");
         assert_eq!(crate::db::get_setting(&conn, "language"), Some(serde_json::json!("fr")), "the rest comes back");
+        // Shown once here (the tours, their offers): not shown again by a backup from before them.
+        for k in SHOWN_ONCE {
+            crate::db::set_setting(&conn, k, &serde_json::json!(1_700_000_000_000i64)).unwrap();
+        }
+        put_back(&mut conn, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        for k in SHOWN_ONCE {
+            assert_eq!(crate::db::get_setting(&conn, k), Some(serde_json::json!(1_700_000_000_000i64)), "{k}: shown here already");
+        }
         // None here: none after either.
         let mut fresh = crate::db::open(&dir.join("fresh.sqlite")).unwrap();
         put_back(&mut fresh, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
         assert_eq!(crate::db::get_setting(&fresh, "file_hosts"), None);
+        assert_eq!(crate::db::get_setting(&fresh, "wall_tour_seen"), None, "never shown on either");
+        // Shown on the computer the backup is from: it stays so on a new one, with its own time.
+        {
+            let c = crate::db::open(&theirs).unwrap();
+            crate::db::set_setting(&c, "wall_tour_seen", &serde_json::json!(5)).unwrap();
+        }
+        put_back(&mut fresh, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        assert_eq!(crate::db::get_setting(&fresh, "wall_tour_seen"), Some(serde_json::json!(5)), "the backup's own is kept");
+        put_back(&mut conn, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
+        assert_eq!(crate::db::get_setting(&conn, "wall_tour_seen"), Some(serde_json::json!(5)), "shown on both: the backup's own");
         // Put back where there are no notes (the recovery screen): none either.
         let backup = dir.join("backup");
         std::fs::create_dir_all(&backup).unwrap();
@@ -2638,12 +2678,13 @@ mod tests {
         // The notes put aside here had their own: those come along (never their backups' state).
         let data = dir.join("data3");
         std::fs::create_dir_all(&data).unwrap();
-        let here = [("backup_dir".to_string(), serde_json::json!(r"D:\Backups")), ("backup_last".to_string(), serde_json::json!(5))];
+        let here = [("backup_dir".to_string(), serde_json::json!(r"D:\Backups")), ("backup_last".to_string(), serde_json::json!(5)), ("wall_tour_offered".to_string(), serde_json::json!(7))];
         put_back_into(&backup, &data, &[], &here).unwrap();
         let back = crate::db::open(&data.join(crate::paths::DB_FILE)).unwrap();
         assert_eq!(crate::db::get_setting(&back, "backup_dir"), Some(serde_json::json!(r"D:\Backups")));
         assert_eq!(crate::db::get_setting(&back, "backup_last"), None);
         assert_eq!(crate::db::get_setting(&back, "file_hosts"), None);
+        assert_eq!(crate::db::get_setting(&back, "wall_tour_offered"), Some(serde_json::json!(7)), "shown here already");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

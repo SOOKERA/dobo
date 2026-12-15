@@ -32,7 +32,7 @@ Dix petits écrans, moins d’une minute :
 5. **Retrouvez-la dans le calendrier** : le bouton **Calendrier**, avec tout ce qui a une heure, jour par jour (voir [Calendrier](calendar.md)).
 6. **Ou glissez-la sur les heures** : les heures du jour.
 7. **Ou faites-en une étape** : déposez une ligne sur une tâche plus grande.
-8. **Étalez tout sur un mur** : chaque tableau a un second côté, son mur, où notes, images et texte se posent librement. Le sélecteur **Colonnes · Mur** (ou **Ctrl+Maj+W**) retourne un tableau ; dans **Tout** ou un dossier, qui n’en ont pas, ouvrez d’abord un tableau, **Travail** ou **Perso** (voir [Le mur](the-wall.md)).
+8. **Étalez tout sur un mur** : chaque tableau a un second côté, son mur, où notes, images et texte se posent librement. Le sélecteur **Colonnes · Mur** (ou **Ctrl+Maj+W**) retourne un tableau ; dans **Tout** ou un dossier, qui n’en ont pas, ouvrez d’abord un tableau, **Travail** ou **Perso** (voir [Le mur](the-wall.md)). Le mur a sa propre petite visite.
 9. **À votre image** : le bouton **Style**.
 10. **L’aide est toujours là** : le **?** au coin du tableau.
 
@@ -53,6 +53,6 @@ Cliquez dans la ligne de saisie en haut (elle est prête dès que Dobo s’ouvre
 
 ## L’aide dans Dobo
 
-- Le **?** en bas à droite du tableau ouvre un petit menu : **Faire la visite**, **Raccourcis clavier**, **Archives**, **Nouveautés**, **Signaler un problème** et **Aide et paramètres**. **F1** l’ouvre ; **F1** une seconde fois ouvre **Paramètres › Aide**.
-- **Paramètres › Aide** contient la visite, les **Touches à connaître** et les **Gestes**.
+- Le **?** en bas à droite du tableau ouvre un petit menu : **Faire la visite**, **Raccourcis clavier**, **Archives**, **Nouveautés**, **Signaler un problème** et **Aide et paramètres**. Sur un mur, **Visite du mur** vient en premier, et la visite rapide, en dessous, s’y appelle **Visite rapide** (voir [Le mur](the-wall.md#visite-du-mur)). **F1** ouvre ce menu ; **F1** une seconde fois ouvre **Paramètres › Aide**.
+- **Paramètres › Aide** contient les deux visites, les **Touches à connaître** et les **Gestes**.
 - Pointez n’importe quel bouton : son info-bulle le nomme et montre ses touches.

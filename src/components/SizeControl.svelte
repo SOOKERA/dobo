@@ -3,7 +3,7 @@
 <script lang="ts">
   // Note size (Small / Normal / Large; stored as compact / comfortable / large), always in reach at the board's corner.
   // Shortcuts: Ctrl+wheel, Ctrl + / Ctrl − / Ctrl 0. After them, "?": a small menu (F1 opens it)
-  // with the quick tour first, the keys, the Archive, What's new, Report a problem, and Help &
+  // with the quick tour first (on a Wall, the Wall's own tour before it), the keys, the Archive, What's new, Report a problem, and Help &
   // settings (F1 again opens Help). Beside them, while some notes are archived, the way to the
   // Archive: "Archive (2)", or in a narrow window its icon alone with the count on it.
   // On a Wall the note size stays as it is: A A A give way to the Wall's zoom (WallZoom; a narrow
@@ -17,6 +17,7 @@
   import Icon from "./Icon.svelte";
   import Menu, { type MenuItem } from "./style/parts/Menu.svelte";
   import { askHelp, askTour, helpMenu } from "../lib/tour.svelte";
+  import { askWallTour } from "../lib/wallTourStart";
   import { store, SIZES, type NoteSize } from "../lib/store.svelte";
   import { tree } from "../lib/tree.svelte";
   import { t, type Key } from "../lib/i18n.svelte";
@@ -41,6 +42,8 @@
     if (helpMenu.open || performance.now() - closedAt < 300) return void (helpMenu.open = false);
     helpMenu.open = true;
   }
+  // (On a Wall its menu has both tours, the Wall's own first.)
+  let helpName = $derived(wallUi.shows ? t("Help and tours") : t("Help and the quick tour"));
   let archived = $derived(store.archived.length);
   // (A narrow window, as the shell's container query sees it: the Archive's tooltip names it, its
   // words being gone.)
@@ -78,8 +81,12 @@
       ease.change(g, () => parseFloat(getComputedStyle(g).width) || g.offsetWidth, { duration: 220, easing: GLIDE, animate: !reduced() });
     });
   });
+  // (On a Wall, the Wall's own tour comes first, the strong one, the quick tour below it, plain,
+  // named as such so the two read apart: "Quick tour" · « Visite rapide ». Owner's call, fix round
+  // L3. On the columns, the quick tour alone, as before.)
   let items = $derived<MenuItem[]>([
-    { icon: "tour", label: t("Take the tour"), hint: t("1 min"), primary: true, run: askTour },
+    ...(wallUi.shows ? [{ icon: "tour", label: t("Tour of the wall"), hint: t("1 min"), primary: true, run: () => askWallTour("menu") } satisfies MenuItem] : []),
+    { icon: "tour", label: wallUi.shows ? t("Quick tour") : t("Take the tour"), hint: t("1 min"), primary: !wallUi.shows, run: askTour },
     { icon: "keyboard", label: t("Keyboard shortcuts"), run: () => askHelp("Keyboard") },
     { icon: "archive", label: t("Archive"), hint: archived ? String(archived) : undefined, run: () => store.openArchive("board") },
     { icon: "sparkle", label: t("What’s new"), sep: true, run: () => store.openWhatsNew("board") },
@@ -117,10 +124,10 @@
     class="size help"
     class:on={helpMenu.open}
     data-tour="help"
-    aria-label={t("Help and the quick tour")}
+    aria-label={helpName}
     aria-haspopup="menu"
     aria-expanded={helpMenu.open}
-    data-tip={t("Help and the quick tour")}
+    data-tip={helpName}
     data-tip-keys="F1"
     onclick={toggle}><Icon name="help" size={17} stroke={1.7} /></button
   >
@@ -130,7 +137,7 @@
   <Menu
     anchor={at}
     {items}
-    label={t("Help and the quick tour")}
+    label={helpName}
     onClose={() => {
       helpMenu.open = false;
       closedAt = performance.now();

@@ -8,6 +8,7 @@
 // back (W3b fix round, audit M1).
 import { store, type NowEntry } from "./store.svelte";
 import { wall } from "./wall.svelte";
+import { wallTour } from "./wallTour.svelte";
 import { firstOpen } from "./wake";
 import type { WhenFields } from "./dayDrop";
 import type { Item } from "./types";
@@ -16,6 +17,8 @@ type Next = Extract<NowEntry, { kind: "next" }>;
 
 /** Open it: the woken note's board opens on its side, the note glowing there; the entry goes. */
 export function openUpNext(e: Next) {
+  // (The Wall's own tour gives way first, your view put back. 1.5.1 audit A5.)
+  wallTour.close("covered");
   store.focusNote(e.note.id);
   void wall.markSeen(e.key);
 }

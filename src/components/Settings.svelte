@@ -27,6 +27,7 @@
   import { arrive, crumbIn, crumbOut, easeHeight, fadeQuick, fold, leave, sheet, reduced } from "../lib/motion";
   import { groupsOf, highlight, matchSettings } from "../lib/settingsFind";
   import { askTour } from "../lib/tour.svelte";
+  import { askWallTour } from "../lib/wallTourStart";
   import { LAYOUTS_BUILT } from "../lib/agendaView";
   import { calendarNames, openOn, showDone, showRepeats } from "../lib/calendarSettings";
   import { NAMES_CHOICES, openOnChoices } from "../lib/calendarChoices";
@@ -1070,6 +1071,12 @@
         <button role="radio" class:on={wallWheels === k} aria-checked={wallWheels === k} onclick={() => wallWheels !== k && store.setSetting("wall_wheel", k)}>{t(label)}</button>
       {/each}
     </div>
+    <!-- (The Wall's own tour: Settings closes, the board turns over (on All or a folder, the
+         space's main board opens on its Wall), then it starts. App.svelte `takeWallTour`.) -->
+    <div class="line">
+      <span>{t("Tour of the wall")} <small>{t("Seven short steps on the wall itself: moving, tools, pictures, the pencil, threads.")}</small></span>
+      <button class="small strong" onclick={() => askWallTour("settings")}>{t("Take the tour")}</button>
+    </div>
     {/if}
   </section>
 
@@ -1336,9 +1343,13 @@
   <section data-key="Help" class:later={!made.has("Help")} style:--room={roomOf("Help")}>
     {#if made.has("Help")}
     <h3>{t("Help")}</h3>
-    <div class="line">
+    <div class="line tour-row">
       <span>{t("Quick tour")} <small>{t("Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.")}</small></span>
       <button class="small strong" onclick={askTour}>{t("Take the tour")}</button>
+    </div>
+    <div class="line tour-row">
+      <span>{t("Tour of the wall")} <small>{t("Seven short steps on the wall itself: moving, tools, pictures, the pencil, threads.")}</small></span>
+      <button class="small" onclick={() => askWallTour("settings")}>{t("Take the tour")}</button>
     </div>
     <h4>{t("Keys to know")}</h4>
     <div class="keymap">
@@ -1612,6 +1623,11 @@
   }
   .line.opts > span:first-child {
     flex: 1 1 200px;
+  }
+  /* (Help's two tours, one under the other, each with a line or more about it: never touching in a
+     narrow panel.) */
+  .line.tour-row {
+    padding-block: 6px;
   }
   /* Updates: "Dobo 1.2.0 · Installed", the kind said quietly after the version. */
   .upd-kind {

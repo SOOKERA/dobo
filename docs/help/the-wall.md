@@ -16,6 +16,16 @@ Each board remembers its side: opened from the tree, from the path or by a space
 
 The Calendar, Search, Settings, Style, Tidy and the Archive open over the Wall as they do over the board, and **‹ Back** from the Calendar brings the Wall back.
 
+## Tour of the wall
+
+The first time you turn a board over to its Wall, a one-minute tour starts by itself, once the notes have landed: seven short steps on the wall itself, each joined to the next by a thread. They show how to move around, the dock's tools, pictures and their tools, the pencil, threads and **Up next**, and the way back to the columns. **→** or **Enter** goes on, **←** goes back, **Esc** or **×** closes, and **Skip** ends it.
+
+It waits for the next time you open a wall if something else is showing (the quick tour, What’s new, Settings or another view), if a reminder is ringing on the **Now card**, if you're in the middle of a drag or of typing, or if Dobo's window isn't tall enough to show it well (you can still take it yourself, see below). It waits too if you came to the Wall for something else: a thread's **→**, **Back to the wall**, **Show**, or a note that a reminder or **Up next** took you to. If something else takes the screen before you've gone past its first step (a reminder, a view you open, a file you drop, the panel hiding), it comes back at your next opening. If you used the Wall before the tour came, it doesn't start by itself: the next time you open a wall with nothing else going on, a small message offers it once, "New: a one-minute tour of the wall.", with **Take the tour**.
+
+The tour never changes your wall. Its steps, its thread and the examples it brings for anything your wall doesn't have yet are only on the screen: nothing is saved, nothing goes into **Undo**, and when it ends, the view goes back exactly where it was.
+
+Take it again whenever you like: **Tour of the wall** at the top of the **?** menu at the Wall's corner (or press **F1**), or **Take the tour** in **Settings › The Wall** or **Settings › Help**. From Settings, the board turns over to its Wall first. In **All** or a folder, which have none, Dobo opens the Wall of the last board you had open that has something on it or, if none has yet, your space's main board's.
+
 ## Move around
 
 - **The wheel** moves the view (with **Shift**, sideways), and so does a touchpad's two-finger scroll (or both zoom, with **Settings › The Wall › The wheel on the wall** set to **Zooms**). **Ctrl+wheel**, or a pinch, zooms about the pointer.
@@ -193,6 +203,7 @@ Its pictures, words, zones and threads go with it, and the question counts them:
 - **Turn a board over** shows its key, **Ctrl+Shift+W**.
 - **Opens on**: **Last side used** (at first: each board opens on the side it was on last) or **Always Columns** (the tree's wall marks go too).
 - **The wheel on the wall**: **Pans** (at first) or **Zooms**. **Ctrl+wheel** zooms either way, and **Space + drag** (or the middle button) moves the view.
+- **Tour of the wall**: **Take the tour** starts it again (see [Tour of the wall](#tour-of-the-wall)). It's in **Settings › Help** too.
 
 **Settings › Keyboard** lists the Wall's keys under **On the wall**.
 

@@ -32,7 +32,7 @@ Ten short steps, under a minute:
 5. **See it on the calendar**: the **Calendar** button, with everything that has a time, day by day (see [Calendar](calendar.md)).
 6. **Or drag it onto the hours**: the hours ruler.
 7. **Or make it a step**: drop a line onto a bigger task.
-8. **Lay it all out on a wall**: every board has a second side, its Wall, where notes, pictures and words go freely. The **Columns · Wall** switch (or **Ctrl+Shift+W**) turns a board over; in **All** or a folder, which have none, open a board, **Work** or **Personal** first (see [The Wall](the-wall.md)).
+8. **Lay it all out on a wall**: every board has a second side, its Wall, where notes, pictures and words go freely. The **Columns · Wall** switch (or **Ctrl+Shift+W**) turns a board over; in **All** or a folder, which have none, open a board, **Work** or **Personal** first (see [The Wall](the-wall.md)). The Wall has its own short tour.
 9. **Make it yours**: the **Style** button.
 10. **Help is always here**: the **?** at the board's corner.
 
@@ -53,6 +53,6 @@ Click the entry line at the top (it's ready as soon as Dobo opens), type, and pr
 
 ## Help inside Dobo
 
-- The **?** at the board's bottom-right corner opens a small menu: **Take the tour**, **Keyboard shortcuts**, **Archive**, **What’s new**, **Report a problem** and **Help & settings**. **F1** opens it; **F1** again opens **Settings › Help**.
-- **Settings › Help** has the tour, **Keys to know** and **Gestures**.
+- The **?** at the board's bottom-right corner opens a small menu: **Take the tour**, **Keyboard shortcuts**, **Archive**, **What’s new**, **Report a problem** and **Help & settings**. On a Wall, **Tour of the wall** comes first, and the quick tour below it reads **Quick tour** (see [The Wall](the-wall.md#tour-of-the-wall)). **F1** opens the menu; **F1** again opens **Settings › Help**.
+- **Settings › Help** has both tours, **Keys to know** and **Gestures**.
 - Point at any button: its tooltip names it and shows its keys.

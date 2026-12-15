@@ -339,6 +339,7 @@ export const views = {
   "Call the bank": "Appeler la banque",
   "Call Lea {when}": "Appeler Léa {when}",
   "Help and the quick tour": "Aide et visite rapide",
+  "Help and tours": "Aide et visites",
   "New here? A one-minute tour.": "Première fois ici ? Une visite d’une minute.",
   "New: a one-minute tour.": "Nouveau : une visite d’une minute.",
   "Not now": "Pas maintenant",

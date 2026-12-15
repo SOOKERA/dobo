@@ -383,7 +383,7 @@ describe("Settings kept at its end (covers M1)", () => {
     expect(guessRoom("Keyboard", 1440, "fr")).toBe(2231);
     // (Another language: as French, the longer.)
     expect(guessRoom("Help", 420, "de")).toBe(guessRoom("Help", 420, "fr"));
-    expect(room("Help", 420, "fr")).toBe(1902);
+    expect(room("Help", 420, "fr")).toBe(1990);
   });
 });
 

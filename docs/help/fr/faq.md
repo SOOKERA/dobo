@@ -39,7 +39,7 @@ Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez
 Ouvrez les Archives (**Archives (2)** en bas à droite du tableau, ou le menu **?**) et cliquez sur **Restaurer**. Voir [Archives](archive.md).
 
 **Comment revoir la visite ?**
-**Faire la visite** dans le menu **?** au coin du tableau (**F1**), le menu **⋯** de l’en-tête, le clic droit sur le tableau, ou **Paramètres › Aide**.
+**Faire la visite** dans le menu **?** au coin du tableau (**F1**), le menu **⋯** de l’en-tête, le clic droit sur le tableau, ou **Paramètres › Aide**. La visite du mur : **Visite du mur** en haut du menu **?** sur un mur, ou **Faire la visite** dans **Paramètres › Le mur** (voir [Le mur](the-wall.md#visite-du-mur)).
 
 **Dobo modifie-t-il mes Pense-bêtes ?**
 Non. Dobo en lit une copie, et ne les récupère que si vous le demandez : au premier lancement, ou plus tard depuis **Paramètres › Démarrage**.

@@ -71,6 +71,9 @@
   import { scrollForPlace, slideWay, treeRows } from "./lib/placeNav";
   import { keepTop } from "./lib/boardTop";
   import { helpMenu, tour } from "./lib/tour.svelte";
+  import { wallTour, type WallTourHow } from "./lib/wallTour.svelte";
+  import { WALL_TOUR_SINCE, maybeStart, noteBoardShown, noteWallTourSince, showingNote, tourBoard, wallTourCovered, wallTourWaits, type WallReach } from "./lib/wallTourStart";
+  import { mainKey } from "./lib/placeNav";
   import { inMemory } from "./lib/sample";
   import { look } from "./lib/look.svelte";
   import { pageInPlace } from "./lib/lookAside";
@@ -195,8 +198,10 @@
         shown = true;
         shownAt = Date.now();
         tourNews();
-        // (Not while the tour shows: the keyboard stays in its bubble.)
-        if (!onboarding && !searchOpen && !tidyOpen && !tour.open) setTimeout(() => !tour.open && captureInput?.focus(), reduce.matches ? 0 : 120);
+        wallOpenedShown();
+        // (Not while a tour shows, the Wall's own too: the keyboard stays in it. Dobo opened again
+        // while it is up already (the tray, a second start) says "shown" as well. 1.5.1 audit B4.)
+        if (!onboarding && !searchOpen && !tidyOpen && !tour.open && !wallTour.open) setTimeout(() => !tour.open && !wallTour.open && captureInput?.focus(), reduce.matches ? 0 : 120);
       }),
     );
   }
@@ -204,6 +209,7 @@
   function hide() {
     if (!shown) return;
     tour.close();
+    wallTour.close("covered");
     shown = false;
     helpMenu.open = false;
     settingsOpen = false;
@@ -290,6 +296,10 @@
       // The terms of use, once, before anything goes online (an installed copy: accepted in
       // Setup). In the browser preview only with ?terms.
       termsOpen = !store.settings.terms_accepted && (inTauri || new URLSearchParams(location.search).has("terms"));
+      // (The Wall's own tour: the first start with it noted, before any wall opens, so a wall item
+      // made before it was made before the tour came; and what the page is doing, for its waits.)
+      noteWallTourSince();
+      wallTourWaits(wallTourWaitsNow);
       started = true;
       watchUpdates();
       store.backend.onEvent("panel-shown", async () => {
@@ -303,6 +313,7 @@
       const asked: Partial<Record<EventName, (payload: unknown) => void>> = {
         "open-tidy": () => {
           tour.close();
+          wallTour.close("covered");
           settingsOpen = false;
           searchOpen = false;
           reportOpen = null;
@@ -312,6 +323,7 @@
         },
         "focus-item": (id) => {
           tour.close();
+          wallTour.close("covered");
           const it = store.items.find((i) => i.id === id);
           if (it) store.focusNote(it.note_id);
         },
@@ -319,9 +331,10 @@
         // since, the choices would wait unseen and open by themselves the next time it rings.)
         "later-item": (id) => {
           tour.close();
+          wallTour.close("covered");
           if (store.ringing.some((i) => i.id === id)) store.laterFor = id as number;
         },
-        "open-lookback": (day) => (tour.close(), store.openLookback(typeof day === "number" ? day : null)),
+        "open-lookback": (day) => (tour.close(), wallTour.close("covered"), store.openLookback(typeof day === "number" ? day : null)),
         "shortcut-taken": (list) => store.sayTakenShortcuts(list),
       };
       for (const [name, run] of Object.entries(asked)) store.backend.onEvent(name as EventName, run);
@@ -330,19 +343,22 @@
       void store.backend.pageReady().then((before) => before.forEach(([name, payload]) => asked[name]?.(payload)));
       store.backend.onEvent("focus-note", (id) => {
         tour.close();
+        wallTour.close("covered");
         if (typeof id === "number" && id > 0) store.focusNote(id);
       });
       // The mouse's side buttons when mouse software sends them as app commands.
       store.backend.onEvent("nav", (dir) => step(dir === "forward" ? "forward" : "back", "app"));
       store.backend.onEvent("peek-shown", () => {
         tour.close();
+        wallTour.close("covered");
         shown = false;
         store.peek = true;
       });
-      window.addEventListener("dobo-tidy", () => (tour.close(), (tidyByItself = false), (tidyOpen = true), (settingsOpen = false), (searchOpen = false), (reportOpen = null), (whatsNew = null)));
+      window.addEventListener("dobo-tidy", () => (tour.close(), wallTour.close("covered"), (tidyByItself = false), (tidyOpen = true), (settingsOpen = false), (searchOpen = false), (reportOpen = null), (whatsNew = null)));
       // The window closed or minimised (its × hides it without the slide-out): the tour ends too.
       document.addEventListener("visibilitychange", () => document.hidden && tour.close());
       window.addEventListener("dobo-tour", startTour);
+      window.addEventListener("dobo-wall-tour", (e) => takeWallTour(wallTourAsked((e as CustomEvent).detail)));
       window.addEventListener("dobo-archive", (e) => openArchive((e as CustomEvent).detail === "settings" ? "settings" : "board"));
       window.addEventListener("dobo-report", (e) => openReport((e as CustomEvent).detail === "settings" ? "settings" : "board"));
       window.addEventListener("dobo-whatsnew", (e) => void reopenWhatsNew((e as CustomEvent).detail === "settings" ? "settings" : "board"));
@@ -357,6 +373,12 @@
       const cap = new Promise<void>((r) => setTimeout(r, 900));
       void Promise.race([Promise.all([store.whenBoardSettled(), document.fonts?.ready]), cap]).then(() => appear());
     });
+  });
+
+  // (A backup from before the tour came, put back: the first start with it is noted again at once,
+  // so a wall item made from here on is never taken for one made before it. 1.5.1 audit B6.)
+  $effect(() => {
+    if (started && store.settings[WALL_TOUR_SINCE] == null) untrack(() => noteWallTourSince());
   });
 
   function typing(): boolean {
@@ -604,6 +626,9 @@
   /** Closes whatever is open, then the tour starts (once what closed has mostly gone). */
   function startTour() {
     if (onboarding || tour.open) return;
+    // (Put back at once, under the quick tour: the Wall turns to its columns right after, so no
+    // glide home under it. Audit M2.)
+    wallTour.close("covered");
     const any = settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || store.lookbackOpen || !!boardMenuAt || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.calendar.open;
     settingsOpen = searchOpen = tidyOpen = false;
     // (The tour shows the board: the Calendar steps away first, and a Wall turns back to its
@@ -626,6 +651,135 @@
     setTimeout(() => {
       if (!onboarding && !settingsOpen && !searchOpen && !tidyOpen && !look.panelOpen && !viewer.open && !store.templatesOpen && !store.archiveOpen && !reportOpen && !whatsNew) tour.start();
     }, any && !reduce.matches ? 200 : 0);
+  }
+
+  // ---- The Wall's own tour: its ways in (wallTourStart.ts) ----
+  /** What the page is doing, for the tour's waits (wallTourStart.ts `WallTourWaits`). */
+  function wallTourWaitsNow() {
+    return {
+      setup: onboarding || termsOpen,
+      quickTour: tour.open,
+      // (What's new goes first: showing, or due at this start and not shown yet.)
+      whatsNew: !!whatsNew || whatsNewDue(),
+      over: settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || !!store.archiveOpen || !!reportOpen || store.calendar.open || wallUi.under || boardCovered(),
+      busy: !!itemDrag.item || store.carrying || fileDrop.over || !!store.ruler || midTyping(),
+      hidden: !shown || document.hidden || store.peek,
+      asking: !!store.toast || !!store.lookback || store.lookbackOpen || store.laterFor != null,
+    };
+  }
+  /** The asked way in, as the event names it. */
+  const wallTourAsked = (how: unknown): Exclude<WallTourHow, "first"> => (how === "settings" || how === "toast" ? how : "menu");
+  /** Each ask for the Wall's tour has its number: a later ask, or a turn meanwhile, stops one. */
+  let wallTourAsk = 0;
+  /** The "?" menu on a Wall, Settings (The Wall, Help) or the 1.5.0 users' toast: closes whatever
+   * is open (the quick tour too), then the tour starts on the Wall showing; from the columns, the
+   * board turns over first (animated, as its switch does, not saved as the side picked); on All
+   * or a folder, which have none, the space's main board comes in, then turns over. */
+  function takeWallTour(how: Exclude<WallTourHow, "first">) {
+    if (onboarding || termsOpen || wallTour.open) return;
+    const any = settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || store.lookbackOpen || !!boardMenuAt || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.calendar.open || tour.open;
+    tour.close();
+    helpMenu.open = false;
+    settingsOpen = searchOpen = tidyOpen = false;
+    store.closeCalendar();
+    store.archiveOpen = null;
+    reportOpen = null;
+    whatsNew = null;
+    look.panelOpen = false;
+    viewer.open = false;
+    store.templatesOpen = false;
+    store.hideLookback();
+    boardMenuAt = null;
+    ideaMenu = null;
+    if (store.ruler) store.ruler = null;
+    store.toast = null;
+    const ask = ++wallTourAsk;
+    // (Once what closed has mostly gone, as the quick tour; not over something opened meanwhile.)
+    setTimeout(() => void wallTourGo(ask, how), any && !reduce.matches ? 200 : 0);
+  }
+  async function wallTourGo(ask: number, how: Exclude<WallTourHow, "first">) {
+    const stale = () => ask !== wallTourAsk || onboarding || termsOpen || wallTour.open || tour.open || settingsOpen || searchOpen || tidyOpen || look.panelOpen || viewer.open || store.templatesOpen || !!store.archiveOpen || !!reportOpen || !!whatsNew || store.calendar.open;
+    if (stale()) return;
+    let key = wallBoard;
+    if (!key) {
+      // (All or a folder: the most recently shown board whose Wall already exists comes in (in
+      // the folder's space), as a place does (on its own side), then turns over as its switch
+      // turns it; none yet, the space's main board: the folder's space, else the one showing, else
+      // the work hours' one. Owner's call, fix round L6. Never opened on its Wall at once: a Wall
+      // opened the first time starts from its columns, its notes where they were.)
+      const within = store.openPlace?.space ?? (store.view === "all" ? null : store.view);
+      const found = tourBoard(within);
+      const space = (found && wall.spaceOf(found)) || store.openPlace?.space || store.space;
+      key = found ?? mainKey(space);
+      if (/^main:/.test(key)) {
+        if (store.view !== space) void store.setView(space);
+        store.openAt(null);
+      } else {
+        if (store.view !== "all" && store.view !== space) void store.setView(space);
+        store.openAt(Number(key));
+      }
+      if (!(await placeReady(key, stale))) return;
+    }
+    // (The board still turning, its notes gliding one way or the other: the ask waits for them, else
+    // the turn back was refused and the tour never came. 1.5.1 audit B5.)
+    if (!(await turnOver(stale)) || wallBoard !== key) return;
+    if (wallUi.on !== key) await toWall(false);
+    if (await wallReady(key, stale)) wallTour.start(how, key);
+  }
+  /** Waits (three seconds at most) for a turn of the board under way to be over; false if it
+   * wasn't, or the ask went stale meanwhile. */
+  async function turnOver(stale: () => boolean): Promise<boolean> {
+    for (const t0 = performance.now(); wallUi.gliding; ) {
+      if (performance.now() - t0 > 3000) return false;
+      await nextFrame();
+      if (stale()) return false;
+    }
+    return true;
+  }
+  /** Waits (a second and a half at most) for `key`'s place to be in, its slide over and its
+   * columns laid out (or its Wall showing, if it opens on it); false if it wasn't, or the ask
+   * went stale meanwhile. */
+  async function placeReady(key: string, stale: () => boolean): Promise<boolean> {
+    let calm = 0;
+    for (let i = 0; i < 90; i++) {
+      if (stale()) return false;
+      const ready = wallBoard === key && !wallGoing && (wallUi.on === key || !!store.board?.spots?.());
+      calm = ready ? calm + 1 : 0;
+      if (calm >= 6) return true;
+      await nextFrame();
+    }
+    return false;
+  }
+  /** Waits (a second and a half at most) for `key`'s Wall to show, its glide or slide over, a
+   * moment calm; false if it didn't, or the ask went stale meanwhile. */
+  async function wallReady(key: string, stale: () => boolean): Promise<boolean> {
+    let calm = 0;
+    for (let i = 0; i < 90; i++) {
+      if (stale()) return false;
+      // (Nothing over it either: it would wait open over a Wall it freezes. Audit M1.)
+      const ready = wallUi.on === key && wallUi.shows && !wallUi.gliding && !wallGoing && !!wallUi.hands && !wallTourCovered();
+      calm = ready ? calm + 1 : 0;
+      // (A few frames once there: the place's slide, the Wall's things in.)
+      if (calm >= 6) return true;
+      await nextFrame();
+    }
+    return false;
+  }
+  /** A board opened on its Wall side as the place changed (`how`: "opened", or "back" / "show"
+   * when it was made to): the tour's first opening, once it has shown a moment; Dobo starting on
+   * a Wall, once the panel shows. */
+  let wallOpenedAt: { key: string; turn: number; how: WallReach } | null = null;
+  function wallOpened(key: string, how: WallReach) {
+    wallOpenedAt = { key, turn: wallTurn, how };
+    if (shown) setTimeout(() => wallOpenedShown(), reduce.matches ? 90 : 260);
+  }
+  function wallOpenedShown() {
+    const o = wallOpenedAt;
+    if (!o || !shown) return;
+    wallOpenedAt = null;
+    const live = () => wallUi.on === o.key && wallTurn === o.turn && wallUi.shows;
+    if (!live()) return;
+    maybeStart({ board: o.key, how: o.how, first: false, narrow: wallUi.narrow, docked: store.win.mode === "docked", cam: wallUi.cam, current: live });
   }
   // A view over the board closes what floats over it from outside it (the board's right-click
   // menu, an idea's, the Copy menu, a board's or folder's menu and its picker, a Calendar line's
@@ -789,6 +943,11 @@
     const id = setTimeout(() => whatsNewOnce(now), reduce.matches ? 200 : 650);
     return () => clearTimeout(id);
   });
+  /** What's new is due at this start and hasn't shown yet (the Wall's own tour waits for it). */
+  function whatsNewDue(): boolean {
+    if (whatsNewDone || !running) return false;
+    return planAfterStart(store.settings.whats_new_seen, running, bundled(i18n.lang)).kind === "show";
+  }
   /** Words being typed: a field with something in it has the keyboard. */
   function midTyping(): boolean {
     const a = document.activeElement as HTMLElement | null;
@@ -1070,6 +1229,9 @@
     // them (Word and Excel put one of what was copied): never a picture, and the typing goes on.
     // W2b extra round, L3.)
     if (typedPaste({ typing: typing(), text: words })) return;
+    // (The Wall's own tour showing: nothing is pasted under it, by Shift+Insert either (its keys stop
+    // Ctrl+V): a picture went into the Inbox, out of sight. 1.5.1 audit A4.)
+    if (wallTour.attached) return void e.preventDefault();
     // (Text pasted on a Wall, nothing being typed in: words in the middle of its view. A link
     // stays its words: nothing is ever fetched. W2a.)
     if (!files.length && wallUi.shows && wallUi.hands && !pageCovered() && !typing() && !onboarding) {
@@ -2101,6 +2263,18 @@
   // and `wall.open()` writes the notes' first rows only then.
   /** The board showing, as its Wall knows it (null: All, a folder: no Wall). */
   let wallBoard = $derived(store.loaded ? wallKeyOf(store.view, store.openPlace) : null);
+  // (Boards shown, the latest first: the Wall's own tour taken from All or a folder comes to the
+  // last one whose Wall exists. Fix round L6.)
+  $effect(() => {
+    const k = wallBoard;
+    if (k) untrack(() => noteBoardShown(k));
+  });
+  // (The Wall's own tour asked for a Wall that went before it could show there: closed, unseen,
+  // never left open to show on the next Wall reached another way. Audit M1.)
+  $effect(() => {
+    if (!wallTour.open || wallTour.attached || !wallTour.board) return;
+    if (wallUi.on !== wallTour.board || !wallUi.shows) untrack(() => wallTour.close("gone"));
+  });
   /** A Wall made ready out of sight (its key): its first showing is then only painted. */
   let wallWarm = $state<string | null>(null);
   /** The board's notes in the columns, for a Wall opened the first time: they start there. */
@@ -2410,6 +2584,10 @@
       const fromWall = change.fromWall;
       if (change.to === "wall") {
         const key = change.key;
+        // (Opened on its Wall side: its own side kept, or made to by "Back to the wall" or a Show;
+        // or opened to show a note (a notification, Up next, the Calendar): a Show too.
+        // wallTourStart.ts.)
+        const forced = wallTrip.lastForced?.board === key ? wallTrip.lastForced.why : showingNote() ? "show" : null;
         if (fromWall && wallUi.columns) wallUi.columns = null;
         wallUi.on = key;
         wallUi.view = key;
@@ -2436,6 +2614,7 @@
             void layBoard(key);
           }, reduce.matches ? 90 : 170);
         }
+        wallOpened(key, forced ?? "opened");
         return;
       }
       if (!fromWall) return;

@@ -118,6 +118,13 @@ export class Nudges<K = number> {
     return this.chain;
   }
 
+  /** The spots changed under nudges not in them yet (a drop's write answered after an arrow was
+   * pressed, a width's, any other): the page has drawn their cards at their spots alone, so they
+   * are drawn again where their nudges take them. Nothing nudged: nothing. */
+  redraw() {
+    for (const n of this.waiting ? [...this.flying, this.waiting] : this.flying) this.draw(n.ids);
+  }
+
   /** The cards of `ids` drawn where their nudges take them. */
   private draw(ids: Iterable<K>) {
     for (const id of ids) {

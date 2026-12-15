@@ -10,6 +10,7 @@ import { tick } from "svelte";
 import { store } from "./store.svelte";
 import { wall } from "./wall.svelte";
 import { wallUi } from "./wallUi.svelte";
+import { wallTour } from "./wallTour.svelte";
 import { mainBoardName } from "./places";
 import { wallChoices } from "./placeEdit";
 import { wallKeyOf } from "./wallView";
@@ -21,6 +22,10 @@ import type { Note, SpaceView } from "./types";
 
 /** Where "Back to the wall" goes: the wall (its board's key) at its camera; and where the page
  * then showed (the note's board), so another move takes the offer away. */
+/** Why a wall was made to open on its Wall side: "Back to the wall", or a Show (a put's toast,
+ * Search's words or zone). */
+export type WallForce = "back" | "show";
+
 export interface WallBack {
   wall: string;
   cam: Camera;
@@ -35,25 +40,34 @@ export interface WallBack {
 class WallTrip {
   /** "Back to the wall" offered (null: not). */
   back = $state.raw<WallBack | null>(null);
-  /** A wall opened by "Back to the wall": it opens on its Wall side, whatever it opens on. Once. */
-  private force: string | null = null;
+  /** A wall opened by "Back to the wall" (or a Show, Search's words or zone): it opens on its Wall
+   * side, whatever it opens on. Once. */
+  private force: { board: string; why: WallForce } | null = null;
+  /** The last place change's opening, as `opensOn` answered it: forced on its Wall, and why (null:
+   * on its own side). Read by App.svelte right after the change, for the Wall's own tour: an
+   * opening forced this way is never a plain one (wallTourStart.ts). */
+  lastForced: { board: string; why: WallForce } | null = null;
 
   /** The side a board opens on as the place changes (App.svelte): its own (`wall.opensOn`), but
    * the wall "Back to the wall" goes to opens on its Wall. */
   opensOn(board: string): "wall" | "columns" {
-    if (this.force === board) {
+    const f = this.force;
+    if (f?.board === board) {
       this.force = null;
+      this.lastForced = f;
       return "wall";
     }
+    this.lastForced = null;
     return wall.opensOn(board);
   }
 
   /** The next place change to `board` opens its Wall (left unused, it lapses once that change
-   * had its chance: the place didn't change). */
-  openOnWall(board: string) {
-    this.force = board;
+   * had its chance: the place didn't change). `why`: "Back to the wall", or a Show (or Search). */
+  openOnWall(board: string, why: WallForce = "show") {
+    const f = { board, why };
+    this.force = f;
     setTimeout(() => {
-      if (this.force === board) this.force = null;
+      if (this.force === f) this.force = null;
     }, 0);
   }
 
@@ -100,6 +114,12 @@ export async function putOnWall(board: string, noteId: number): Promise<boolean>
   return true;
 }
 
+/** The view of the Wall showing, as yours: while the Wall's own tour shows on it, the view you
+ * had (`wallTour.home`), never the tour's camera (audit H2); as the tour has just closed (a toast's
+ * Show closes it in the same press), or its glide home is still under way, where that puts you: the
+ * Wall says (`hands.view`), `wallUi.cam` still being the tour's then (1.5.1 audit A1). */
+const shownCam = (): Camera => (wallTour.attached && wallTour.home) || wallUi.hands?.view() || wallUi.cam;
+
 /** A board's Wall is the one on screen: its side shown, nothing over it (the Calendar). */
 const onScreen = (board: string) => wallUi.shows && wallUi.on === board;
 
@@ -116,7 +136,7 @@ export function showOnWall(board: string, noteId: number) {
     return;
   }
   const from = wallUi.shows ? wallUi.on : null;
-  const cam = wallUi.cam;
+  const cam = shownCam();
   const was = store.view;
   if (from) void wall.saveCamera(from, cam);
   wallTrip.openOnWall(board);
@@ -161,7 +181,7 @@ export function showThing(board: string, id: string) {
 export function showOnItsBoard(noteId: number, from: string) {
   const n = store.notes.find((x) => x.id === noteId);
   if (!n) return;
-  const cam = wallUi.on === from ? wallUi.cam : (wall.camera(from) ?? wallUi.cam);
+  const cam = wallUi.on === from ? shownCam() : (wall.camera(from) ?? shownCam());
   // (The camera as it is now: the wall comes back to it.)
   void wall.saveCamera(from, cam);
   const was = store.view;
@@ -179,7 +199,7 @@ export function backToWall(): boolean {
   void wall.saveCamera(b.wall, b.cam);
   // (Its glow is over: on the wall again, the note never pulls the view to itself.)
   if (store.glow?.id === b.note) store.glow = null;
-  wallTrip.openOnWall(b.wall);
+  wallTrip.openOnWall(b.wall, "back");
   // (In the view it showed in: All for a board opened there.)
   const view = b.from === "all" || b.from === space ? b.from : space;
   if (store.view !== view) void store.setView(view);

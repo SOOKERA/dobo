@@ -25,7 +25,7 @@ The whole board works from the keyboard, and most things have a gesture too. The
 | Ctrl+Shift+W | The board's Wall (again: back to its columns; over the Calendar, close it; over another view, close it, and from the columns, turn over too; in All or a folder, a short tip). Works while you type |
 | Ctrl+Shift+S | Style (again: close it) |
 | Ctrl+Shift+P · Ctrl+, | Settings (again: close them) |
-| F1 | The ? menu: the tour, keys, Archive, What’s new, Help (again: Settings › Help) |
+| F1 | The ? menu: the tour (on a Wall, its own tour first), keys, Archive, What’s new, Help (again: Settings › Help) |
 | Ctrl+Z · Ctrl+Y (or Ctrl+Shift+Z) | Undo · redo |
 | Ctrl + · Ctrl − · Ctrl 0 | Note size: bigger, smaller, back to Normal (on a Wall: its zoom, Ctrl 0 for 100%) |
 | Esc | Close what's open, straight back to the board; with nothing open, hide the docked panel (on a Wall, Esc first goes back to the columns) |
@@ -138,6 +138,7 @@ They work while the Wall shows and you're not typing; with a line selected in a 
 | Arrows, Home / End, Page Up / Page Down, Enter or Space, Esc | A task's calendar (task menu › its time beside **When**): day to day (on into the month before or after), the week's Monday or Sunday, the month before or after (with Shift, the year), pick the day (Enter again, or Enter in the time: **Set**); close |
 | Page Up / Page Down, arrows, Home / End, Esc | A repeating task's **History**: the month (or the year) before or after; in a year of weeks or months, square to square (on into the year before or after at either end), the first or last square of its row; close |
 | → or Enter, ←, Esc | Quick tour: next, back, close |
+| → or Enter, ←, Esc | Tour of the wall: next, back, close |
 | Shift (while dropping on the hours) | The exact minute instead of the quarter hour |
 | Esc (while carrying a line) | Send it back |
 | Enter, Esc (a new note's title, from the board's right-click menu) | Name it and go on to its first line; with nothing typed, Esc takes the note away again |

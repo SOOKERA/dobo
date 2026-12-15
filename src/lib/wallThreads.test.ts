@@ -335,7 +335,7 @@ describe("the Wall's keys for threads", () => {
     let sel = !!o.selected;
     // (W5: a thing picked is the Wall's own `threadPicked`; a thread selected, `thread()`.)
     ui.threadPicked = picked;
-    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: vi.fn(() => false), selected: () => 0, thread: () => sel, deselect: vi.fn(() => (sel ? ((sel = false), true) : false)), newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: vi.fn(() => (picked ? ((picked = false), (ui.threadPicked = false), true) : false)), remove: vi.fn(() => sel), edit: vi.fn(() => sel), paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
+    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, view: () => ({ x: 0, y: 0, zoom: 1 }), glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: vi.fn(() => false), selected: () => 0, thread: () => sel, deselect: vi.fn(() => (sel ? ((sel = false), true) : false)), newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: vi.fn(() => (picked ? ((picked = false), (ui.threadPicked = false), true) : false)), remove: vi.fn(() => sel), edit: vi.fn(() => sel), paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
     ui.hands = h;
     ui.on = "1";
     ui.tool = "select";

@@ -9,6 +9,7 @@
   import { reduced, rise } from "../lib/motion";
   import { toastRoom } from "../lib/toastroom.svelte";
   import { keyboardLost, PASS_ON_MS, reaching } from "../lib/toastReach";
+  import { wallTour } from "../lib/wallTour.svelte";
 
   // A toast replacing another: the old words step aside and fade first, the new ones arrive just
   // after (never both strong at once).
@@ -125,6 +126,9 @@
                   const run = a.run;
                   store.toast = null;
                   pressed(e.detail === 0);
+                  // (The Wall's own tour gives way first, its view put back: an Undo, a Show
+                  // pressed under it is yours, never made from the tour's camera. Audit H2.)
+                  wallTour.close("covered");
                   run();
                 }}>{words(a.label)}</button
               >

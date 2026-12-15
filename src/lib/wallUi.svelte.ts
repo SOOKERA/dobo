@@ -23,6 +23,10 @@ export interface WallHands {
   fit(): void;
   /** The stage's box on the page now. */
   stage(): StageRect | null;
+  /** The view that is yours now: the camera itself, or where it is going while it glides home after
+   * the Wall's own tour. (`wallUi.cam` follows the camera an effect later: never the one to keep in
+   * the task the tour closes in. 1.5.1 audit A1.) */
+  view(): Camera;
   /** The notes glide from their spots in the columns to theirs on the Wall (`first`: the Wall's
    * first opening, where both are the same). */
   glideIn(sp: BoardSpots | null, first: boolean): Promise<void>;

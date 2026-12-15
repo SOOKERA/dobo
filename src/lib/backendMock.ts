@@ -455,6 +455,15 @@ export function mockBackend(): Backend {
   if (params.has("fresh")) delete data.settings.whats_new_seen;
   if (params.get("terms") === "ask") delete data.settings.terms_accepted;
   if (params.get("clock") === "12" || params.get("clock") === "24") data.settings.clock = params.get("clock");
+  // The Wall's own tour (wallTourSettings.ts): ?walltour=new, never seen nor offered (it starts at a
+  // wall's first plain opening, or offers itself to a 1.5.0 Wall user); =seen, seen once; =offered,
+  // its toast shown once.
+  const wallTourFlag = params.get("walltour");
+  if (wallTourFlag === "new") {
+    delete data.settings.wall_tour_seen;
+    delete data.settings.wall_tour_offered;
+  } else if (wallTourFlag === "seen") data.settings.wall_tour_seen = Date.now();
+  else if (wallTourFlag === "offered") data.settings.wall_tour_offered = Date.now();
   const previewKept = `broken-${new Date().toISOString().slice(0, 10)}.sqlite`;
   let previewChosen: RecoveryChoice | null = null;
   let previewContinueFailed = false;

@@ -223,7 +223,7 @@ describe("how the Wall uses them (source)", () => {
     const end = view.slice(view.indexOf("const end = async (ev: PointerEvent | null, cancel = false) => {"), view.indexOf("let dragFrame = 0;"));
     expect(end).not.toMatch(/afterFrame/);
     expect(end).toMatch(/const writing = \(async \(\) => \{[^]*?await nudges\.commit\(\);\s*return wall\.move\(await rowsOfThings\(moving\), Math\.round\(dx\), Math\.round\(dy\), true\);\s*\}\)\(\);/);
-    expect(end).toMatch(/const unhold = store\.holdForUndo\(\(\) => writing\);\s*try \{\s*ok = await writing;\s*\} finally \{\s*unhold\(\);/);
+    expect(end).toMatch(/const unhold = store\.holdForUndo\(\(\) => writing\);\s*try \{\s*(?:\/\/[^\n]*\s*)?ok = await writing\.catch\(\(\) => false\);\s*\} finally \{\s*unhold\(\);/);
     // (Its last frame, all of it, first; only this drag's shift let go after.)
     expect(end.indexOf("if (!cancel) frame(false);")).toBeLessThan(end.indexOf("const writing ="));
     expect(end).toMatch(/if \(shift\?\.ids === moving\) shift = null;/);
@@ -242,7 +242,8 @@ describe("how the Wall uses them (source)", () => {
     expect(grab).toMatch(/started = true;\s*clockFrame = requestAnimationFrame\(clock\);/);
     expect(grab).toMatch(/cancelAnimationFrame\(clockFrame\);/);
     // (The pan at an edge is not strided: audit L3.)
-    expect(grab).toMatch(/else if \(armed\) \{\s*cancelAnimationFrame\(easing\);\s*moveTo\(panBy\(cam, p\.x, p\.y\)\);/);
+    // (Through `stopEase`: a glide home that must land does first, the Wall's tour fix round M6.)
+    expect(grab).toMatch(/else if \(armed\) \{\s*stopEase\(\);\s*moveTo\(panBy\(cam, p\.x, p\.y\)\);/);
     expect(grab).toMatch(/for \(const g of moving\) placeSlot\(g, undefined, undefined, extras\);/);
     expect(grab).toMatch(/if \(extras && JSON\.stringify\(guides\) !== JSON\.stringify\(next\)\) guides = next;/);
     // (Owed: one more frame, the pointer moving or not: audit M2.)

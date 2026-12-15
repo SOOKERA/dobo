@@ -25,7 +25,7 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 | Ctrl+Maj+W | Le mur du tableau (une seconde fois : retour à ses colonnes ; sur le calendrier, le fermer ; sur une autre vue, la fermer et, depuis les colonnes, retourner aussi le tableau ; dans Tout ou un dossier, un court conseil). Marche même pendant que vous écrivez |
 | Ctrl+Maj+S | Style (une seconde fois : le fermer) |
 | Ctrl+Maj+P · Ctrl+, | Paramètres (une seconde fois : les fermer) |
-| F1 | Le menu ? : la visite, les touches, les Archives, les nouveautés, l’aide (une seconde fois : Paramètres › Aide) |
+| F1 | Le menu ? : la visite (sur un mur, sa propre visite d’abord), les touches, les Archives, les nouveautés, l’aide (une seconde fois : Paramètres › Aide) |
 | Ctrl+Z · Ctrl+Y (ou Ctrl+Maj+Z) | Annuler · rétablir |
 | Ctrl + · Ctrl − · Ctrl 0 | Taille des notes : plus grande, plus petite, retour à Normale (sur un mur : son zoom, Ctrl 0 pour 100 %) |
 | Échap | Fermer ce qui est ouvert, retour direct au tableau ; si rien n’est ouvert, masquer le panneau ancré (sur un mur, Échap revient d’abord aux colonnes) |
@@ -138,6 +138,7 @@ Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’
 | Flèches, Début / Fin, Pg préc / Pg suiv, Entrée ou Espace, Échap | Le calendrier d’une tâche (menu de la tâche › son heure à côté de **Quand**) : d’un jour à l’autre (jusque dans le mois d’avant ou d’après), le lundi ou le dimanche de la semaine, le mois d’avant ou d’après (avec Maj, l’année), choisir le jour (Entrée une seconde fois, ou Entrée dans l’heure : **Valider**) ; fermer |
 | Pg préc / Pg suiv, flèches, Début / Fin, Échap | L’**Historique** d’une tâche qui se répète : le mois (ou l’année) d’avant ou d’après ; dans une année de semaines ou de mois, d’un carré à l’autre (jusque dans l’année d’avant ou d’après, aux deux bouts), le premier ou le dernier carré de sa rangée ; fermer |
 | → ou Entrée, ←, Échap | Visite rapide : suivant, retour, fermer |
+| → ou Entrée, ←, Échap | Visite du mur : suivant, retour, fermer |
 | Maj (en déposant sur les heures) | La minute exacte au lieu du quart d’heure |
 | Échap (en portant une ligne) | La renvoyer à sa place |
 | Entrée, Échap (le titre d’une nouvelle note, depuis le clic droit sur le tableau) | La nommer et passer à sa première ligne ; sans rien avoir tapé, Échap retire la note |

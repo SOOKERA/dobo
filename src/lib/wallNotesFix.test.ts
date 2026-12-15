@@ -186,6 +186,104 @@ describe("M1–M3: the arrows' nudges", () => {
     }
   });
 
+  it("an arrow pressed while a drop is still being written: drawn 1 px on as the drop is answered, and written from where it put the card", async () => {
+    await wall.settle(board);
+    const r = wall.itemsOf(board).find((x) => x.kind === "note")!;
+    const { x: x0, y: y0 } = r;
+    // (The drop's write answers late, after the arrows have rested.)
+    const write = s.api.wallWrite;
+    let answer = () => {};
+    const late = new Promise<void>((go) => (answer = go));
+    const slow = vi.spyOn(s.api, "wallWrite").mockImplementationOnce(async (items, links) => {
+      await late;
+      return write.call(s.api, items, links);
+    });
+    // (The card as the page draws it: at its row's spot when that changes, then `redraw`.)
+    let drawn = x0;
+    const n = new Nudges({
+      show: (_id, dx) => void (drawn = wall.byId.get(r.id)!.x + dx),
+      write: async (_ids, dx, dy) => {
+        await wall.answered();
+        return wall.move([r.id], dx, dy);
+      },
+    });
+    try {
+      const drop = wall.move([r.id], 40, 20, true);
+      n.add(new Set([r.note_id!]), 1, 0);
+      const nudged = n.commit();
+      await new Promise((go) => setTimeout(go, 20));
+      expect(slow).toHaveBeenCalledTimes(1);
+      answer();
+      expect(await drop).toBe(true);
+      drawn = wall.byId.get(r.id)!.x;
+      n.redraw();
+      expect(drawn).toBe(x0 + 41);
+      await nudged;
+      expect(wall.byId.get(r.id)).toMatchObject({ x: x0 + 41, y: y0 + 20 });
+      expect(drawn).toBe(x0 + 41);
+      // (Nothing nudged: nothing drawn again.)
+      drawn = -1;
+      n.redraw();
+      expect(drawn).toBe(-1);
+    } finally {
+      slow.mockRestore();
+    }
+  });
+
+  it("a size by the keys right after a drop still being written keeps the drop (fix audit H1-1)", async () => {
+    await wall.settle(board);
+    const r = wall.itemsOf(board).find((x) => x.kind === "note")!;
+    const { x: x0, y: y0 } = r;
+    const write = s.api.wallWrite;
+    let answer = () => {};
+    const late = new Promise<void>((go) => (answer = go));
+    const slow = vi.spyOn(s.api, "wallWrite").mockImplementationOnce(async (items, links) => {
+      await late;
+      return write.call(s.api, items, links);
+    });
+    try {
+      const drop = wall.move([r.id], 40, 20, true);
+      const size = (async () => {
+        await wall.answered();
+        return wall.resize(r.id, { w: 300 });
+      })();
+      setTimeout(answer, 20);
+      expect(await drop).toBe(true);
+      expect(await size).toBe(true);
+      expect(wall.byId.get(r.id)).toMatchObject({ x: x0 + 40, y: y0 + 20, w: 300 });
+    } finally {
+      slow.mockRestore();
+    }
+    const v = view();
+    const keys = v.slice(v.indexOf("const keySizes = new KeySizes"), v.indexOf("function sizeRules("));
+    expect(keys).toMatch(/await rowsOfThings\(\[id\]\);[\s\S]*await wall\.answered\(\);\n\s*const r = [\s\S]*await wall\.resize\(/);
+  });
+
+  it("a drop or a size that can't be saved is put back where it was (fix audit H1-2)", () => {
+    const v = view();
+    const of = (from: string, to: string) => v.slice(v.indexOf(from), v.indexOf(to));
+    expect(of("function grab(", "function widthGrab(")).toMatch(/ok = await writing\.catch\(\(\) => false\);/);
+    expect(of("function widthGrab(", "function boxGrab(")).toMatch(/ok = await wall\.resize\([^;]*\.catch\(\(\) => false\);/);
+    expect(of("function boxGrab(", "function cornerGrab(")).toMatch(/await wall\.resize\(id, want\)\.catch\(\(\) => false\)/);
+  });
+
+  it("the Wall: what waits is drawn again once a drop or a size lands, and is written after what was sent before it", () => {
+    const v = view();
+    expect(v).toMatch(/async function keepNudged\(\) \{\n\s*if \(!nudges\.busy\) return;\n\s*await tick\(\);\n\s*nudges\.redraw\(\);/);
+    // (The drop's once its own shift is let go, or it would be drawn carried twice.)
+    const drop = v.slice(v.indexOf("function grab("), v.indexOf("function widthGrab("));
+    expect(drop).toMatch(/if \(shift\?\.ids === moving\) shift = null;[\s\S]*if \(ok\) await keepNudged\(\);/);
+    for (const [from, to] of [["function widthGrab(", "function boxGrab("], ["function boxGrab(", "function cornerGrab("], ["function cornerGrab(", "function turnGrab("]]) {
+      const gesture = v.slice(v.indexOf(from), v.indexOf(to));
+      expect(gesture.length, from).toBeGreaterThan(500);
+      expect(gesture, from).toMatch(/await keepNudged\(\);/);
+    }
+    const hands = v.slice(v.indexOf("const nudges = new Nudges"), v.indexOf("drawn: () => tick()"));
+    expect(hands).toMatch(/const list = await rowsOfThings\(ids\);[\s\S]*await wall\.answered\(\);\n\s*const ok = await wall\.move\(list, dx, dy\);/);
+    // (A drop that rounds to no move (half a pixel up or left) is put back, never left off its row.)
+    expect(v).toMatch(/\} else if \(!cancel && \(Math\.round\(dx\) \|\| Math\.round\(dy\)\)\) \{/);
+  });
+
   it("the Wall: nudges through `Nudges`, written first by a drag, a width gesture, another selection, an Undo, the end", () => {
     const v = view();
     // (W2a: a zone in the selection carries what it holds: `withHeld`.)
@@ -316,7 +414,7 @@ describe("L1: a fresh note on the Wall taken away again", () => {
 describe("L2: Esc held down", () => {
   it("never walks on to the columns; a press of its own does", () => {
     const key = (k: Partial<KeyboardEvent>) => ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...k }) as KeyboardEvent;
-    wallUi.hands = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: () => false, selected: () => 0, deselect: () => false, newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: () => false, edit: () => false, paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
+    wallUi.hands = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, view: () => ({ x: 0, y: 0, zoom: 1 }), glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: () => false, selected: () => 0, deselect: () => false, newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: () => false, edit: () => false, paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
     wallUi.on = board;
     const pick = vi.fn();
     wallUi.pick = pick;

@@ -39,7 +39,7 @@ Click **+ Add** at the end of the note (or its empty space), or type the line wi
 Open the Archive (**Archive (2)** at the bottom right of the board, or the **?** menu) and click **Restore**. See [Archive](archive.md).
 
 **How do I see the tour again?**
-**Take the tour** in the **?** menu at the board's corner (**F1**), the header's **⋯** menu, the board's right-click menu, or **Settings › Help**.
+**Take the tour** in the **?** menu at the board's corner (**F1**), the header's **⋯** menu, the board's right-click menu, or **Settings › Help**. The Wall's own tour: **Tour of the wall** at the top of the **?** menu on a Wall, or **Take the tour** in **Settings › The Wall** (see [The Wall](the-wall.md#tour-of-the-wall)).
 
 **Will it change my Windows Sticky Notes?**
 No. Dobo reads a copy of them, and brings them in only when you ask: on the first start, or later from **Settings › Start**.

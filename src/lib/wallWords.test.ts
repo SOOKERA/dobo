@@ -159,7 +159,7 @@ describe("a zone and what it holds", () => {
 describe("the Wall's keys for its words and zones", () => {
   const key = (k: Partial<KeyboardEvent>) => ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...k }) as KeyboardEvent;
   function hands(selected: number, one = false) {
-    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: vi.fn(() => selected > 0), selected: () => selected, deselect: vi.fn(() => selected > 0), newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: vi.fn(() => selected > 0), edit: vi.fn(() => one), paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
+    const h = { step: vi.fn(), actual: vi.fn(), fit: vi.fn(), stage: () => null, view: () => ({ x: 0, y: 0, zoom: 1 }), glideIn: async () => {}, glideOut: async () => {}, reveal: vi.fn(), revealNote: vi.fn(), pan: vi.fn(), nudge: vi.fn(() => selected > 0), selected: () => selected, deselect: vi.fn(() => selected > 0), newNote: vi.fn(), put: async () => null, newWords: vi.fn(), newZone: vi.fn(), threadOff: () => false, remove: vi.fn(() => selected > 0), edit: vi.fn(() => one), paste: vi.fn(), pastePictures: async () => {}, dropPictures: async () => {}, pickPictures: async () => {} };
     ui.hands = h;
     ui.on = board;
     return h;

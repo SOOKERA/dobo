@@ -72,6 +72,7 @@
   import PictureBar, { type BarAct } from "./PictureBar.svelte";
   import WallThreads, { type Draft, type Hovered } from "./WallThreads.svelte";
   import LinkMenu from "./LinkMenu.svelte";
+  import WallTour from "./WallTour.svelte";
   import NoteMenu from "../NoteMenu.svelte";
   import { store, type BoardHands } from "../../lib/store.svelte";
   import { wall } from "../../lib/wall.svelte";
@@ -93,6 +94,9 @@
   import { pictureLook } from "../../lib/wallStyle";
   import { erasedWords } from "../../lib/wallPencil";
   import { buttonBit, heldPress, type Held } from "../../lib/wallGesture";
+  import { maybeStart, type WallReach } from "../../lib/wallTourStart";
+  import { wallTour, type WallTourCamera, type WallTourWall } from "../../lib/wallTour.svelte";
+  import { Landing } from "../../lib/wallTourRun.svelte";
   import { KeySizes, keySize, kindWord, movedWords, nextStanding, shortText, stopIndex, stopTurn, thingLabel, threadLabel, walkFrom, walkList, walkTo, type SizeRules, type Stop } from "../../lib/wallA11y";
   import { PAN_STEP } from "../../lib/wallKeys";
   import { linesOf, liveLine, liveNote } from "../../lib/keys";
@@ -168,7 +172,7 @@
    * only while it is the Wall showing: rehearsed off the page or made ready out of sight, it works
    * them out and keeps none (audit H1: its first opening starts from the columns). */
   let spotsWas: ReadonlyMap<number, WallSpot> = new Map();
-  let spots = $derived((spotsWas = sameSpots(spotsWas, wall.spotsFor(board, home, seed, (id, taken, waiting) => untrack(() => arrival(mine ? known : null, middleWorld, () => lastBoxes, GUESS_H)(id, taken, waiting)), live))));
+  let spots = $derived((spotsWas = sameSpots(spotsWas, wall.spotsFor(board, home, seed, (id, taken, waiting) => untrack(() => arrival(mine ? known : null, () => middleWorld(), () => lastBoxes, GUESS_H)(id, taken, waiting)), live))));
   /** The notes drawn on it, bottom first (by their rows' order; one with no row yet on top): its
    * own and its visitors, never one archived, nor one of the other space (a visitor moved there
    * since keeps its row here, hidden: W1c). */
@@ -302,7 +306,9 @@
     // (Where they are too: a picture come near asks for its own size, one gone far for less.)
     settling.moved(live);
     maybeRecull();
-    if (!save) return;
+    // (Nor while the Wall's own tour shows: its moves are never saved, the view you had is put
+    // back as it closes.)
+    if (!save || wallTour.attached) return;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveTimer = undefined;
@@ -310,9 +316,19 @@
     }, 400);
   }
   let easing = 0;
+  /** Where a glide under way must end if it is stopped on its way (the Wall's own tour gliding
+   * home: never left half-way between its view and yours, audit M6). */
+  const landing = new Landing();
+  /** Stops a glide under way (a gesture, a zoom button, another glide): one that must end where
+   * it was going is put there first. */
+  function stopEase() {
+    cancelAnimationFrame(easing);
+    const l = landing.take();
+    if (l) moveTo(l, false);
+  }
   /** Eases the camera to `to` over `ms` (the docked Wall's first opening; Fit, 100 %). */
   function easeTo(to: Camera, ms = 320, save = true): Promise<void> {
-    cancelAnimationFrame(easing);
+    stopEase();
     const from = cam;
     if (reduce.matches || ms <= 0) return Promise.resolve(moveTo(to, save));
     const size = { w: stageW, h: stageH };
@@ -814,6 +830,11 @@
     stopGlides();
     const r = stageRect();
     if (!r) return;
+    // (How it was reached, for the Wall's own tour (wallTourStart.ts): a thread lit, a note shown
+    // (a put's Show) or words or a zone found, else a plain turn. Read now: each is taken as the
+    // glide ends.)
+    const g = store.glow;
+    const how: WallReach = wallUi.light?.board === board ? "thread" : wallUi.seek?.board === board || (!!g && !g.stay && spots.has(g.id) && Date.now() - g.at < 1000) ? "show" : "turn";
     const sz = { w: r.width, h: r.height };
     // (The first opening: as the columns show the board, so nothing moves. After: where it was
     // left, else what is on it from its top-left corner, as when it opens on its Wall side.)
@@ -881,11 +902,13 @@
       else void wall.saveCamera(board, cam);
     }
     if (carried != null && run === glideRun && store.focus?.note === carried) revealNote(carried);
+    // (The opening is over, the docked ease-out too: the Wall's own tour may start by itself.)
+    if (run === glideRun) maybeStart({ board, how, first, narrow: wallUi.narrow, docked: store.win.mode === "docked", cam, current: () => run === glideRun && mine });
   }
 
   async function glideOut(sp: BoardSpots, was: StageRect | null) {
     stopGlides();
-    cancelAnimationFrame(easing);
+    stopEase();
     const r = stageRect();
     if (!r) return;
     const sz = { w: r.width, h: r.height };
@@ -990,11 +1013,81 @@
     });
   });
 
+  /** The camera as the Wall's own tour drives it (WallTour): never saved to the board's view. */
+  const tourCamera: WallTourCamera = {
+    get: () => cam,
+    size,
+    bottom: () => bottomTaken(),
+    ease: (to, ms) => easeTo(to, ms, false),
+    set: (to) => {
+      stopEase();
+      moveTo(to, false);
+    },
+    home: (to, ms) => {
+      const done = easeTo(to, ms, false);
+      landing.aim(to);
+      return done.then(() => landing.done(to));
+    },
+    land: () => {
+      if (landing.aimed) stopEase();
+    },
+    flush: () => {
+      if (saveTimer === undefined) return;
+      clearTimeout(saveTimer);
+      saveTimer = undefined;
+      void wall.saveCamera(board, cam);
+    },
+  };
+  /** What the tour reads of this Wall (world px), and the picture it selects for its bar. */
+  const tourWall: WallTourWall = {
+    things: () => {
+      const own = new Set(home);
+      const notes = cards.flatMap((id) => {
+        const s = spots.get(id);
+        return s ? [{ id: String(id), box: { x: s.x, y: s.y, w: s.w, h: shownH(id) }, own: own.has(id) }] : [];
+      });
+      return {
+        notes,
+        pictures: pictureRows.map((r) => ({ id: r.id, box: looseBox(r) })),
+        threads: threads.filter((x) => x.kind === "then").map((x) => ({ id: x.id, box: x.shape.box, a: x.a.box, b: x.b.box, woken: waking.has(x.id) })),
+        loose: [...wordsRows, ...zoneRows].map((r) => looseBox(r)),
+        words: wordsRows.map((r) => looseBox(r)),
+        // (A zone's name line, at the top of its box: its name and its count, at the size drawn.)
+        labels: zoneRows.map((r) => {
+          const b = looseBox(r);
+          const px = far ? farPx : 19;
+          const words = (r.text ?? "").length * px * 0.56 + (holds.get(r.id) ?? "").length * px * 0.36;
+          return { x: b.x, y: b.y, w: Math.min(b.w, px * 2 + words + px * 0.5), h: px * 2.4 };
+        }),
+      };
+    },
+    select: (id) => {
+      // (The keyboard's place on the Wall too: it follows the selection, and goes back with it.)
+      const was = { things: selected, thread: threadSel, kb, turn };
+      threadSel = null;
+      selected = new Set<Thing>([id]);
+      return () => {
+        // (What you had selected, as long as it is still there.)
+        const alive = (k: Thing) => (isNote(k) ? cards.includes(k) : wall.byId.get(k)?.board === board);
+        selected = new Set([...was.things].filter(alive));
+        threadSel = was.thread && threads.some((x) => x.id === was.thread) ? was.thread : null;
+        // (Once the selection's own effect has moved it: where it was, if that is still there.)
+        void tick().then(() => {
+          const k = was.kb;
+          kb = !k ? null : k.kind === "thread" ? (threads.some((x) => x.id === k.id) ? k : null) : alive(k.key) ? k : null;
+          turn = was.turn;
+        });
+      };
+    },
+  };
+
   // ---- Its hands, while it is the Wall showing ----
   const hands = {
-    step: (dir: 1 | -1) => void easeTo(stepCamera(cam, dir, size()), 180),
-    actual: () => void easeTo(zoomCamera(cam, 1, size()), 220),
+    // (The zoom's buttons and keys wait while the Wall's own tour shows: it drives the camera.)
+    step: (dir: 1 | -1) => void (!wallTour.attached && easeTo(stepCamera(cam, dir, size()), 180)),
+    actual: () => void (!wallTour.attached && easeTo(zoomCamera(cam, 1, size()), 220)),
     fit: () => {
+      if (wallTour.attached) return;
       const boxes: Box[] = [];
       for (const id of cards) {
         const s = spots.get(id);
@@ -1005,12 +1098,13 @@
       void easeTo(fitAbove(boxes, size(), bottomTaken()), 320);
     },
     stage: stageRect,
+    view: () => landing.target ?? cam,
     glideIn,
     glideOut,
     reveal,
     revealNote,
     pan: (dx: number, dy: number) => {
-      cancelAnimationFrame(easing);
+      stopEase();
       moveTo(panBy(cam, dx, dy));
     },
     nudge,
@@ -1097,7 +1191,7 @@
       closeMenus();
       if (far) void easeTo(panBy(cam, dx, dy), 200);
       else {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, dx, dy));
       }
     },
@@ -1439,6 +1533,9 @@
     write: async (id, _from, to) => {
       await nudges.commit();
       const [row] = await rowsOfThings([id]);
+      // (A drop still being written is in the row first, as for the nudges: the size sends the
+      // whole spot, and would put the thing back where it was before the drop.)
+      await wall.answered();
       const r = row ? wall.byId.get(row) : undefined;
       if (!row || !r) return false;
       const ok = await wall.resize(row, r.kind === "note" || r.kind === "words" ? { w: Math.round(to.w) } : { w: Math.round(to.w), h: Math.round(to.h) });
@@ -1815,7 +1912,7 @@
       const p = pan ? edgePan(at, r0) : { x: 0, y: 0 };
       if (!p.x && !p.y) armed = true;
       else if (armed) {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, p.x, p.y));
         if (movedOn(others.at)) others = snapTargets(moving);
       }
@@ -1914,7 +2011,8 @@
       if (!cancel && pic && into != null) {
         // (Let go over a card: into that note, the same file, ONE step. Refused: back where it was.)
         ok = await putIn(pic, into);
-      } else if (!cancel && (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5)) {
+      } else if (!cancel && (Math.round(dx) || Math.round(dy))) {
+        // (Half a pixel up or left rounds to none: put back, never left drawn off its row.)
         // (Written as it is let go. Written a frame later (W4b), the freeze of the write's redraw
         // only came a frame later, no shorter, and an Undo or an arrow pressed in that frame went
         // ahead of it: taken out, fix round, audit M1. An Undo pressed while it is written (its
@@ -1927,7 +2025,8 @@
         dropping = writing;
         const unhold = store.holdForUndo(() => writing);
         try {
-          ok = await writing;
+          // (Refused, the guard has said it: back where it was.)
+          ok = await writing.catch(() => false);
         } finally {
           unhold();
           if (dropping === writing) dropping = null;
@@ -1942,6 +2041,7 @@
         if (!isNote(g)) selEls.get(g)?.classList.remove("lifting");
         if (!ok) placeSlot(g);
       }
+      if (ok) await keepNudged();
     };
     const up = (ev: PointerEvent) => void end(ev);
     const off = (ev: PointerEvent) => void end(ev, true);
@@ -2140,7 +2240,7 @@
       const p = pan ? edgePan({ x: px, y: py }, r0).x : 0;
       if (!p) armed = true;
       else if (armed) {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, p, 0));
         if (movedOn(others.at)) others = snapTargets(new Set([id]));
       }
@@ -2175,14 +2275,14 @@
         // (From where it is now: a nudge that couldn't be written is not carried in by the width.)
         const s = isNote(id) ? spots.get(id) : wall.byId.get(id);
         const [row] = await rowsOfThings([id]);
-        if (row && s) ok = await wall.resize(row, { x: Math.round(now.x + s.x - b0.x), w });
+        if (row && s) ok = await wall.resize(row, { x: Math.round(now.x + s.x - b0.x), w }).catch(() => false);
       }
       if (el) el.style.maxWidth = "";
       if (!ok) {
         const r = isNote(id) ? null : wall.byId.get(id);
         if (el) el.style.width = r && r.w > 0 ? `${r.w}px` : "";
         placeSlot(id, isNote(id) ? spots.get(id)?.w : undefined);
-      }
+      } else await keepNudged();
     };
     const up = () => void end(false);
     const off = () => void end(true);
@@ -2231,7 +2331,7 @@
       const p = pan ? edgePan(pt, r0) : { x: 0, y: 0 };
       if (!p.x && !p.y) armed = true;
       else if (armed) {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, p.x, p.y));
         if (movedOn(others.at)) others = snapTargets(new Set([id]));
       }
@@ -2259,11 +2359,11 @@
       rightClick.carrying = false;
       guides = [];
       const want = { x: Math.round(now.x), y: Math.round(now.y), w: Math.round(now.w), h: Math.round(now.h) };
-      const ok = !cancel && (want.x !== b0.x || want.y !== b0.y || want.w !== b0.w || want.h !== b0.h) && (await wall.resize(id, want));
+      const ok = !cancel && (want.x !== b0.x || want.y !== b0.y || want.w !== b0.w || want.h !== b0.h) && (await wall.resize(id, want).catch(() => false));
       if (!ok) {
         const back = wall.byId.get(id) ?? r;
         draw(back);
-      }
+      } else await keepNudged();
     };
     const up = () => void end(false);
     const off = () => void end(true);
@@ -2313,7 +2413,7 @@
       const p = pan ? edgePan(pt, r0) : { x: 0, y: 0 };
       if (!p.x && !p.y) armed = true;
       else if (armed) {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, p.x, p.y));
       }
       const w = inWorld();
@@ -2349,6 +2449,7 @@
         if (resizing === id) resizing = null;
         busy = false;
       }
+      if (ok) await keepNudged();
     };
     const up = () => void end(false);
     const off = () => void end(true);
@@ -2867,12 +2968,24 @@
       picStir++;
     },
     write: async (ids, dx, dy) => {
-      const ok = await wall.move(await rowsOfThings(ids), dx, dy);
+      const list = await rowsOfThings(ids);
+      // (A drop still being written as the arrow was pressed: the nudge starts from where it puts
+      // the things, or it would write them back beside where they were before it.)
+      await wall.answered();
+      const ok = await wall.move(list, dx, dy);
       if (ok) say(movedWords([...ids].map(nameOf)));
       return ok;
     },
     drawn: () => tick(),
   });
+  /** A drop or a size by a handle just written, with an arrow pressed while it was: the page draws
+   * its things at their rows' new spots alone, so they are drawn again with their nudges, in the
+   * same frame. (A card showed 1 px behind its arrow until that was written.) */
+  async function keepNudged() {
+    if (!nudges.busy) return;
+    await tick();
+    nudges.redraw();
+  }
   /** What the burst of nudges going on carries, kept as it started (wallLoose `heldBurst`,
    * audit M1): a zone nudged over a card never picks it up on the way. */
   let burst: HeldBurst<Thing> | null = null;
@@ -3552,7 +3665,7 @@
       const p = edgePan(at, r0);
       if (!p.x && !p.y) armed = true;
       else if (armed) {
-        cancelAnimationFrame(easing);
+        stopEase();
         moveTo(panBy(cam, p.x, p.y));
       }
       draftTo(from, at.x, at.y);
@@ -3606,7 +3719,8 @@
    * thing joined to it (anything else calls it off); with the thread tool, a thing pressed
    * starts a thread. */
   function downFirst(e: PointerEvent) {
-    if (!mine) return;
+    // (The Wall's own tour showing: no press reaches the Wall. Its layer takes them.)
+    if (!mine || wallTour.attached) return;
     const touch = e.pointerType === "touch";
     // (A finger: only the thread tool, or a thing it picked, does anything here. L9.)
     if (touch && !threadFrom && wallUi.tool !== "thread") return;
@@ -3813,6 +3927,8 @@
       if (a && a !== document.body && a.tagName === "BUTTON") return;
       // (The board's keyboard in a card (a line: Space ticks it; its head), as on the board.)
       if (store.focus) return;
+      // (Nor while the Wall's own tour shows: its keys are its own.)
+      if (wallTour.attached) return;
       e.preventDefault();
       spaceHeld = true;
     };
@@ -3844,9 +3960,11 @@
   function wheel(node: HTMLElement) {
     const on = (e: WheelEvent) => {
       if (!live) return;
+      // (The Wall's own tour showing: the wheel moves nothing, nor scrolls the page.)
+      if (wallTour.attached) return void e.preventDefault();
       if ((e.target as Element).closest?.("[data-wall-menus] > *")) return;
       e.preventDefault();
-      cancelAnimationFrame(easing);
+      stopEase();
       closeMenus();
       moveTo(wheelCamera(cam, { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, ctrl: e.ctrlKey, shift: e.shiftKey }, inStage(e), wall.wheel, size()));
       if (threadFrom) pickFollow(e.clientX, e.clientY);
@@ -3862,7 +3980,7 @@
   let pinch: { d: number; mid: Point } | null = null;
 
   function down(e: PointerEvent) {
-    if (!live || !stage) return;
+    if (!live || !stage || wallTour.attached) return;
     const target = e.target as Element;
     if (target.closest(".wall-dock, [data-wall-menus], [data-wall-bar]")) return;
     const onThing = !!target.closest("[data-wall-note], [data-wall-thing], button, input, textarea, [contenteditable], a");
@@ -3919,7 +4037,7 @@
    * turns the board under it), and Esc ends it where it is; its button let go where no pointerup
    * came, or its capture lost, ends it too (1.5.0 audit G-L1, G-M1). */
   function startPan(id: number, at: Point, button = 0) {
-    cancelAnimationFrame(easing);
+    stopEase();
     closeMenus();
     let last = at;
     panning = true;
@@ -4350,8 +4468,9 @@
   {/if}
   {#if unread}
     <p class="said on-paper">{t("This wall can’t be read just now. Restart Dobo to try again.")}</p>
-  {:else if empty}
-    <p class="said on-paper">{t("Paste or drop pictures here, or add words, zones and notes.")}</p>
+  {:else if empty && !wallTour.attached}
+    <!-- (It steps aside while the Wall's own tour shows: the tour lays its small example there.) -->
+    <p class="said on-paper" transition:fadeQuick={{ duration: 160 }}>{t("Paste or drop pictures here, or add words, zones and notes.")}</p>
   {/if}
   {#if edit && barAt && mine}
     <!-- The look of what is typed in, picked as it is typed: its kind and size, or its colour. -->
@@ -4373,6 +4492,9 @@
     <span class="angle" style:transform="translate({turning.x + 16}px, {turning.y + 18}px)" aria-hidden="true">{Math.round(turning.deg)}°</span>
   {/if}
   <WallDock going={wallUi.on !== board} />
+  <!-- The Wall's own tour: its stations on the wall (its own layer, in the camera's transform) and
+       on the glass, over the cards and the dock. Empty until it starts. -->
+  <WallTour {board} on={mine} {stage} camera={tourCamera} wall={tourWall} narrow={wallUi.narrow} />
   <!-- What moved, changed size or went (by the keys or a drag), said politely. -->
   <span class="visually-hidden" aria-live="polite" bind:this={saidEl}></span>
 </div>

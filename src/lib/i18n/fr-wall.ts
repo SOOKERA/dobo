@@ -238,12 +238,9 @@ export const wall = {
   "moves the view; Ctrl + wheel zooms": "déplace la vue ; Ctrl + molette zoome",
   "zooms; Space + drag moves the view": "zoome ; Espace + glisser déplace la vue",
   // (The tour's step on the board's Columns · Wall switch, after the hours and the step, before
-  // Style; in All or a folder, where there is none, it says where it is.)
+  // Style; in All or a folder, where there is none, it says where it is: its words, with the
+  // Wall's own tour named, are in fr-walltour.ts.)
   "Lay it all out on a wall": "Étalez tout sur un mur",
-  "Every board has a second side: its wall, where notes, pictures and words go freely. Click this switch or press {keys}.":
-    "Chaque tableau a un second côté : son mur, où notes, images et textes se placent librement. Cliquez sur ce bouton ou faites {keys}.",
-  "Every board has a second side: its wall, where notes, pictures and words go freely. Open a board, Work or Personal, then click its Columns · Wall switch, or press {keys}.":
-    "Chaque tableau a un second côté : son mur, où notes, images et textes se placent librement. Ouvrez un tableau, Travail ou Perso, puis cliquez sur son sélecteur Colonnes · Mur, ou faites {keys}.",
   // ---- Phase 2, laid down together (W7-0) so W7, W8 and W9 never share this file ----
   // (W7: a picture's tools. Its Undo steps (wall.setStyle, wall.copy), their words back in
   // undoWords.ts.)
