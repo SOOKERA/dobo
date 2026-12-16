@@ -44,7 +44,7 @@ describe("H1: a big note's spacer and the far rule", () => {
 
   it("is never given `far` while its lines are still coming, nor kept as its own height", () => {
     expect(board).toMatch(/measured: \(id\) => h\[id\] != null && !slicing\.has\(id\)/);
-    expect(board.match(/if \(!slicing\.has\(id\)\) lastHeights\.set\(id, h\)/g)).toHaveLength(2);
+    expect(board.match(/if \(!slicing\.has\(id\)\) lastHeights\.set\(id, h\)/g)).toHaveLength(3);
     expect(board).not.toMatch(/^\s*lastHeights\.set\(id, h\);/m);
     expect(SRC["/src/components/Board.svelte"]).toMatch(/onSlicing=\{\(on\) => sliced\(id, on\)\}/);
     // NoteCard: slicing from its first slice, whole a frame after its last lines (laid out and

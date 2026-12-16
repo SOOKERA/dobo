@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { PICTURE_MAX, backendPromise, onSaveFailed, tooBig, writesInFlight, type Backend, type RingBack, type RingFields } from "./backend";
 import { KeyedCells, KeyedLists, sameList } from "./keyedLists.svelte";
 import { boardRefs, findBoard, findNoteForTag, normalize, parseCapture, sameBoard, titleFromTag, type BoardRef, type Near, type Parsed } from "./capture";
@@ -21,6 +21,7 @@ import { copyText } from "./contextmenu";
 import { lineInNote, titleFromLine } from "./lineNote";
 import { blankIds, blanksOf, isBlank, spaceForSpot, withoutBlank, type BlankIds, type BoardPoint } from "./newNote";
 import type { BoardSpots } from "./wallView";
+import { wallUi } from "./wallUi.svelte";
 import { daysApart, nextOne, shiftDays, waitsUntil } from "./doneLog";
 import { ownDays, parseAt, validAt } from "./repeat";
 import { boardOf, mainBoardName, createProblem, descendants, moveProblem, pathOf, problemText, renameProblem, shownIds, type PlaceProblem } from "./places";
@@ -104,6 +105,9 @@ export interface BoardHands {
   place(id: number, at: BoardPoint): Promise<void> | void;
   /** Where its notes are, for the glide to and from the Wall (read-only; null: not laid out). */
   spots?(): BoardSpots | null;
+  /** Shown again (unseen yet) from under its Wall: its width and every note's height taken now,
+   * and its notes put where they belong, so `spots` says where they will be. */
+  settle?(): Promise<void>;
   /** Before it shows again from under its Wall: its notes far below the view stay undrawn until it
    * is calm again (lib/boardFar), so the frame it comes back in paints those near the view only. */
   farAhead?(): void;
@@ -1308,6 +1312,12 @@ class Store {
   );
   /** Opened by a click (until folded again by a click or Esc). */
   inboxOpen = $state(false);
+  /** Opened by a click on a Wall: its own there, and folded each time a board turns to its Wall
+   * (opened or pinned in the columns, it hid what is on the Wall; it is open again back there). */
+  inboxWall = $state(false);
+  /** The jump opening it in the place it goes to, until that place shows: the side it left, and how
+   * the Inbox was there (`inboxComes`). */
+  private inboxJump: { wall: boolean; was: boolean } | null = null;
   /** Held open by the quick tour while it shows the Inbox (not saved, not the user's choice). */
   inboxTour = $state(false);
   /** The pin: the strip stays open, also the next time (remembered). */
@@ -1315,15 +1325,16 @@ class Store {
     return this.settings.inbox_pinned === true;
   }
   get inboxShown(): boolean {
-    return this.inboxPinned || this.inboxOpen || this.inboxTour;
+    return this.inboxTour || (wallUi.on ? this.inboxWall : this.inboxPinned || this.inboxOpen);
   }
   /** When it was last opened by hand (its toggle; performance.now()): an Inbox opened too long
    * for the board's top that stays goes among the notes, and the board goes up to show it, only
    * then (App.svelte). Not reactive. */
   inboxOpenedAt = -Infinity;
   /** A click on the strip (or its chevron, Enter, F): opens it, or folds it (a pinned strip
-   * folded by hand lets go of its pin). */
+   * folded by hand lets go of its pin). On a Wall, only there: the columns' is left as it is. */
   toggleInbox() {
+    if (wallUi.on) return void (this.inboxWall = !this.inboxWall);
     if (this.inboxOpen || this.inboxPinned) {
       this.inboxOpen = false;
       if (this.inboxPinned) void this.setSetting("inbox_pinned", false);
@@ -1331,6 +1342,36 @@ class Store {
       this.inboxOpen = true;
       this.inboxOpenedAt = performance.now();
     }
+  }
+  /** Opened to show a line of it (Search, a notification), on the side the board shows; `away`: the
+   * jump goes to another place, which may show its other side. (Only that place's own coming, in
+   * this very update: a board opened just after a jump is no part of it, and its Wall has the Inbox
+   * folded as ever. 1.5.3 audit B-L4.) */
+  private jumpToInbox(away: boolean) {
+    const wall = !!wallUi.on;
+    if (!this.inboxShown) this.inboxOpenedAt = performance.now();
+    const jump = away ? { wall, was: wall ? this.inboxWall : this.inboxOpen } : null;
+    this.inboxJump = jump;
+    if (jump)
+      void tick().then(() => {
+        if (this.inboxJump === jump) this.inboxJump = null;
+      });
+    if (wall) this.inboxWall = true;
+    else this.inboxOpen = true;
+  }
+  /** Another place shows, on its Wall (`wall`) or its columns: the Inbox is folded on a Wall. But
+   * if a jump to one of its lines is what brings the place, it is open on the side that comes, and
+   * the side left is as it was. */
+  inboxComes(wall: boolean) {
+    const j = this.inboxJump;
+    this.inboxJump = null;
+    if (!j) {
+      if (wall) this.inboxWall = false;
+      return;
+    }
+    if (j.wall === wall) return;
+    this.inboxWall = wall || j.was;
+    this.inboxOpen = !wall || j.was;
   }
   /** The pin; unpinned, the strip stays open until it is folded. */
   setInboxPinned(on: boolean) {
@@ -1640,7 +1681,8 @@ class Store {
     const n = this.notes.find((x) => x.id === it.note_id);
     if (!n) return false;
     const back = this.calendar.open ? this.calendarHere() : null;
-    if (this.view !== "all" && this.view !== n.space) {
+    const away = this.view !== "all" && this.view !== n.space;
+    if (away) {
       this.banner = null;
       void this.setView(n.space);
     }
@@ -1649,8 +1691,7 @@ class Store {
       this.openAt(this.noteBoard(n));
     }
     if (this.inboxIds.has(n.id)) {
-      if (!this.inboxShown) this.inboxOpenedAt = performance.now();
-      this.inboxOpen = true;
+      this.jumpToInbox(away);
     }
     // (Its note unfolds to show it, as for a reminder.)
     if (n.folded) void this.patchNote(n, { folded: false }, null);
@@ -3164,7 +3205,8 @@ class Store {
     this.closeCalendar();
     // (Elsewhere now: a reminder's banner, whose Back was for where you were, goes. Shown on a
     // main board's wall (`at`, wallTrip `showOnWall`): in its space, All having no Wall.)
-    if (at && at.place == null ? this.view !== n.space : this.view !== "all" && this.view !== n.space) {
+    const away = at && at.place == null ? this.view !== n.space : this.view !== "all" && this.view !== n.space;
+    if (away) {
       this.banner = null;
       void this.setView(n.space);
     }
@@ -3182,8 +3224,7 @@ class Store {
     // (The Inbox opens to show it: as if opened by hand, so a long one going among the notes takes
     // the board up to it: App.svelte `flip`.)
     if (this.inboxIds.has(n.id)) {
-      if (!this.inboxShown) this.inboxOpenedAt = performance.now();
-      this.inboxOpen = true;
+      this.jumpToInbox(away);
     }
     if (back) {
       this.calendarReturn = { ...back, view: this.view, place: this.shownHere(this.view) };

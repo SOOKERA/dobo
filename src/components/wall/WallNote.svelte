@@ -39,6 +39,8 @@
     note,
     from = null,
     spot,
+    w = spot.w,
+    landing = false,
     z,
     index,
     far,
@@ -59,6 +61,10 @@
     from?: string[] | null;
     /** Its top-left and width on the Wall (world px). */
     spot: { x: number; y: number; w: number };
+    /** The width it is drawn at: its own, or the columns' as it glides back to them. */
+    w?: number;
+    /** Gliding back to the columns, drawn as it is there. */
+    landing?: boolean;
     /** Its place in the stack. */
     z: number;
     /** Its place among the Wall's notes (its pin's or its tape's look). */
@@ -147,13 +153,13 @@
   }
 </script>
 
-<div class="slot" data-wall-note={note.id} use:track={note.id} style:width="{spot.w}px" style:transform="translate({spot.x}px, {spot.y}px)" style:z-index={z}>
+<div class="slot" data-wall-note={note.id} use:track={note.id} style:width="{w}px" style:transform="translate({spot.x}px, {spot.y}px)" style:z-index={z}>
   <!-- svelte-ignore a11y_no_static_element_interactions (moved by the keyboard too: the arrows) -->
   <div class="edge" style:--edge="{edge}px" onpointerdown={edgeDown} aria-hidden="true"></div>
   <Holder look={look.showActive} id={note.id} {index} />
   {#if nearMade}
     <div class="form near" bind:this={nearEl} data-away={far && !keepNear ? "" : null} data-leaving={far && keepNear ? "" : null}>
-      <NoteCard {note} items={lines} {tone} {menuOpen} {menuAt} lifted={false} {onMenu} {onGrab} width={spot.w} {from} />
+      <NoteCard {note} items={lines} {tone} {menuOpen} {menuAt} lifted={false} {onMenu} {onGrab} width={w} {landing} {from} />
     </div>
   {/if}
   {#if far}

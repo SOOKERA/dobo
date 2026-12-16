@@ -1,5 +1,18 @@
 # What's new
 
+## 1.5.3
+
+Dobo 1.5.3 makes going from a Wall back to the columns smooth, and keeps an open Inbox out of the Wall’s way.
+
+### Highlights
+
+- **Going back from a Wall to the columns, every note now glides straight to its place**, at its own size. Notes used to crowd together, then jump. See [The Wall](the-wall.md).
+- **An open Inbox no longer hides a Wall.** Left open or pinned in the columns, it folds on the Wall, and is open again when you go back. See [Inbox and quick dump](inbox-and-dump.md).
+
+### Also
+
+- Changing space while the Calendar is open over a Wall no longer leaves that space’s notes out of reach, or the Wall empty when you come back to it.
+
 ## 1.5.2
 
 Dobo 1.5.2 lets you move around a Wall by dragging with the right mouse button, and makes sure every update backs up your notes first.

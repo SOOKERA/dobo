@@ -117,6 +117,9 @@ export interface BoardSpots {
   z: number;
   pos: ReadonlyMap<number, Box>;
   at(id: number): Point | null;
+  /** How far the board still is from its place as it slides in (client px; left out: it is there):
+   * the origin, read where it is seen, counts it. */
+  slide?: Point;
 }
 
 /** A stage's top-left on the page (client px) and its size. */
@@ -129,17 +132,34 @@ export interface StageRect {
 
 /** A note's box in the columns, on screen, in stage px (its height in the board's units × the
  * note size): the board's origin plus its spot × the note size, less the stage's corner (as
- * Board's own `point()` reads the page; never `pos × size − scroll`). */
-export function columnBox(sp: BoardSpots, id: number, stage: Pick<StageRect, "left" | "top">): Box | null {
+ * Board's own `point()` reads the page; never `pos × size − scroll`). `rest`: where it will be
+ * (the notes going back to it), not where a glide of the board's has it now. */
+export function columnBox(sp: BoardSpots, id: number, stage: Pick<StageRect, "left" | "top">, rest = false): Box | null {
   const p = sp.pos.get(id);
   if (!p) return null;
-  const at = sp.at(id) ?? p;
-  return { x: sp.origin.x + at.x * sp.z - stage.left, y: sp.origin.y + at.y * sp.z - stage.top, w: p.w * sp.z, h: p.h * sp.z };
+  const at = (rest ? null : sp.at(id)) ?? p;
+  const o = rest ? restOrigin(sp) : sp.origin;
+  return { x: o.x + at.x * sp.z - stage.left, y: o.y + at.y * sp.z - stage.top, w: p.w * sp.z, h: p.h * sp.z };
 }
 
+/** The board's origin once it is in its place (`slide`). */
+const restOrigin = (sp: Pick<BoardSpots, "origin" | "slide">): Point => ({ x: sp.origin.x - (sp.slide?.x ?? 0), y: sp.origin.y - (sp.slide?.y ?? 0) });
+
+/** How far up the notes come as an open Inbox folds above them (client px): the height its lines
+ * take (`lines`), less what was scrolled away of them when they scroll with the notes (not
+ * `pinned`: folded, the strip is at the top that stays, the first notes whole under it); nothing
+ * when the notes' own top is scrolled out of sight (`seen` false): so is the Inbox, then. */
+export const foldedAway = (o: { lines: number; pinned: boolean; scroll: number; seen: boolean }): number => (o.pinned ? o.lines : o.seen ? o.lines - o.scroll : 0);
+
 /** The camera that shows the world as the columns show the board: its origin on the board's, at
- * the note size (the first opening: wall spots are column spots, so nothing moves). */
-export const columnsCamera = (sp: Pick<BoardSpots, "origin" | "z">, stage: Pick<StageRect, "left" | "top">): Camera => ({ x: sp.origin.x - stage.left, y: sp.origin.y - stage.top, zoom: clampZoom(sp.z) });
+ * the note size (the first opening: wall spots are column spots, so nothing moves). An Inbox open
+ * there folds on the way: the notes are `lost` px up, where the columns have them without its lines
+ * (`foldedAway`; kept where they were, a long one left nothing of them in view, then or at any
+ * later turn: 1.5.3 audit B-H1). */
+export const columnsCamera = (sp: Pick<BoardSpots, "origin" | "z" | "slide">, stage: Pick<StageRect, "left" | "top">, lost = 0): Camera => {
+  const o = restOrigin(sp);
+  return { x: o.x - stage.left, y: o.y - lost - stage.top, zoom: clampZoom(sp.z) };
+};
 
 /** A thing's box on screen (stage px) at a camera (its height `h` world px). */
 export function screenBox(cam: Camera, spot: Pick<WallSpot, "x" | "y" | "w">, h: number): Box {
@@ -151,6 +171,17 @@ export function screenBox(cam: Camera, spot: Pick<WallSpot, "x" | "y" | "w">, h:
  * `col` on screen (stage px), its width there (`col.w`) for its width on the wall. */
 export function glideTransform(col: Box, spot: Pick<WallSpot, "w">, cam: Camera): { x: number; y: number; s: number } {
   return { x: (col.x - cam.x) / cam.zoom, y: (col.y - cam.y) / cam.zoom, s: col.w / Math.max(1, spot.w * cam.zoom) };
+}
+
+/** A card going back to the columns is, from the first frame, the note it is there: its width
+ * there (`w`, the board's units), so its lines break as they will and it lands at its own height,
+ * never a narrow card blown up over the ones under it. `s`: its scale as the glide starts, as wide
+ * on screen as the card was on the Wall. Null: the same size on both sides (`h`: its height on the
+ * Wall), nothing to change. */
+export function landsAs(sp: Pick<BoardSpots, "pos">, id: number, spot: Pick<WallSpot, "w">, h: number): { w: number; s: number } | null {
+  const p = sp.pos.get(id);
+  if (!p || p.w <= 0 || (Math.abs(p.w - spot.w) <= 0.5 && Math.abs(p.h - h) <= 1)) return null;
+  return { w: p.w, s: spot.w / p.w };
 }
 
 /** How the notes go between the columns and the Wall: those seen at either end glide (at most

@@ -14,6 +14,7 @@
   import { store, type ListNote } from "../lib/store.svelte";
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
+  import { SEE_THROUGH } from "../lib/wallView";
   import type { Item, Note, Space } from "../lib/types";
   import { arrange, moveTo, sameSeq, type Step } from "../lib/arrange";
   import { nextNoteSlot } from "../lib/lineNote";
@@ -233,6 +234,21 @@
   /** How far above the pointer the new card's top grows in (the pointer on its title). */
   const BORN_LIFT = 18;
   let spotBorn: { id: number; x: number; y: number; at: number } | null = null;
+  /** What is left of its slide in, with its place (opened a moment ago) or from under the Calendar:
+   * the notes going back to it from its Wall go to where it ends. (Read in the middle of it, they
+   * landed 32 px aside, then jumped: 1.5.3 audit A-L3.) */
+  function slideLeft(): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    for (const el of [boardEl?.closest(".place"), boardEl?.closest(".board-place")]) {
+      const at = el ? getComputedStyle(el).transform : "none";
+      if (at === "none") continue;
+      const m = new DOMMatrixReadOnly(at);
+      (x += m.m41), (y += m.m42);
+    }
+    // (Both are under the note size's own zoom.)
+    return { x: x * z, y: y * z };
+  }
   $effect(() => {
     const hands: NonNullable<typeof store.board> = {
       point: (p) => {
@@ -253,9 +269,20 @@
       // (Read only: the glide to and from the Wall reads where the notes are, on the page, where
       // a gliding one is now, and the note size. Never while the board is away: it has no room.)
       spots: () => {
-        if (!boardEl?.isConnected || width <= 0 || boardEl.closest(".board-place[data-away]")) return null;
+        if (!boardEl?.isConnected || width <= 0 || boardEl.closest(".board-place[data-away], .place[data-leaving]")) return null;
         const b = boardEl.getBoundingClientRect();
-        return { origin: { x: b.left, y: b.top }, z, pos: layout.pos, at: (id: number) => glidingAt(id) ?? seen.get(id) ?? null };
+        return { origin: { x: b.left, y: b.top }, z, pos: layout.pos, at: (id: number) => glidingAt(id) ?? seen.get(id) ?? null, slide: slideLeft() };
+      },
+      settle: async () => {
+        if (!boardEl?.isConnected || boardEl.closest(".board-place[data-away], [data-leaving]")) return;
+        // (Its own glides, a resize's just before, go: the notes are where they were going.)
+        for (const id of slots.keys()) stopSlot(id, true);
+        for (let k = 0; k < 4; k++) {
+          takeWidth(parseFloat(getComputedStyle(boardEl).width));
+          await tick();
+          if (gone || !boardEl?.isConnected || !measureAll()) return;
+          await tick();
+        }
       },
       // (Coming back from under its Wall: armed as for a change of the whole board, so the notes
       // below the view (from a quarter of a screen, `AHEAD_ON`) keep their boxes and skip the frame
@@ -273,10 +300,15 @@
     // to the columns; the Wall's stay on the page's.)
     if (untrack(() => wallUi.on)) wallUi.columns = hands;
     else store.board = hands;
-    // (Between two places, the board leaving is let go after the new one is in: only its own.)
+    wallUi.boards.push(hands);
+    // (Between two places, the board leaving is let go after the new one is in: only its own. Left
+    // and come back to at once, a board still sliding out is kept, not made again: the hands are
+    // its again once the one between has gone, never nobody's. 1.5.3 audit A-M1.)
     return () => {
-      if (store.board === hands) store.board = null;
-      if (wallUi.columns === hands) wallUi.columns = null;
+      wallUi.boards.splice(wallUi.boards.indexOf(hands), 1);
+      const back = wallUi.boards.at(-1) ?? null;
+      if (store.board === hands) store.board = back;
+      if (wallUi.columns === hands) wallUi.columns = back;
     };
   });
   /** A new note growing in: left to finish while its place stays the same (its own first
@@ -552,6 +584,23 @@
       if (!slicing.has(id)) lastHeights.set(id, h);
     }
     if (next) heights = next;
+  }
+  /** Every note made, measured now (at the height it is easing to, if it is): whether one had
+   * changed. The columns hold as for any note changing height. */
+  function measureAll(): boolean {
+    let next: Record<number, number> | null = null;
+    for (const [id, node] of measureEls) {
+      if (!node.isConnected) continue;
+      const own = reduce.matches ? undefined : movingIn.get(node)?.running();
+      const h = own?.length ? settled(node, own).h : node.offsetHeight;
+      if (heights[id] === h) continue;
+      if (heights[id] != null) holdColumns();
+      next ??= { ...heights };
+      next[id] = h;
+      if (!slicing.has(id)) lastHeights.set(id, h);
+    }
+    if (next) heights = next;
+    return !!next;
   }
   let sliceFrame = 0;
   let gone = false;
@@ -953,6 +1002,8 @@
     first = !measured && !added;
     if (colsChanged) reflowUntil = t + 160;
     const reflow = !live && (colsChanged || t < reflowUntil);
+    const place = boardEl.closest<HTMLElement>(".board-place");
+    const underWall = !!place && (place.hasAttribute("data-away") || place.style.opacity === SEE_THROUGH);
     // In step with a note easing its height (its own ease-out, for the time it has left).
     const step = inStep && inStep.total - inStep.at > 40 ? inStep : null;
     inStep = null;
@@ -1059,7 +1110,8 @@
       }
       // (While the width is dragged, a glide from a step before would end on a place that is no
       // longer the note's: the note just takes its place, as it does at every step of the drag.)
-      if (live) {
+      // (Nor under its Wall, unseen: the Wall's notes go to where these are.)
+      if (live || underWall) {
         stopSlot(id, true);
         continue;
       }

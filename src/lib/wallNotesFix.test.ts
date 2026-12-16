@@ -371,7 +371,7 @@ describe("M7: the older fixes and the far form's moment", () => {
   it("a Board made under its Wall puts its hands aside for the way back (the Wall's stay on the page)", () => {
     const b = src("/src/components/Board.svelte");
     expect(b).toMatch(/if \(untrack\(\(\) => wallUi\.on\)\) wallUi\.columns = hands;\n\s*else store\.board = hands;/);
-    expect(b).toMatch(/if \(wallUi\.columns === hands\) wallUi\.columns = null;/);
+    expect(b).toMatch(/if \(wallUi\.columns === hands\) wallUi\.columns = back;/);
   });
   it("a board away under its Wall takes no right-click: neither its notes' nor its lines'", () => {
     expect(src("/src/components/Board.svelte")).toMatch(/if \(!byId\.has\(id\) \|\| carrying \|\| boardEl\?\.closest\("\.board-place\[data-away\]"\)\) return;/);

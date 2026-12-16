@@ -28,8 +28,9 @@ export interface WallHands {
    * the task the tour closes in. 1.5.1 audit A1.) */
   view(): Camera;
   /** The notes glide from their spots in the columns to theirs on the Wall (`first`: the Wall's
-   * first opening, where both are the same). */
-  glideIn(sp: BoardSpots | null, first: boolean): Promise<void>;
+   * first opening, where both are the same, but for what an Inbox open there took above them:
+   * `lost`, lib/wallView `foldedAway`). */
+  glideIn(sp: BoardSpots | null, first: boolean, lost?: number): Promise<void>;
   /** The notes glide back to their spots in the columns (`was`: the stage's box before the top
    * changed for the columns: what moved is made up for, so nothing jumps). */
   glideOut(sp: BoardSpots, was: StageRect | null): Promise<void>;
@@ -150,10 +151,16 @@ class WallUi {
   menusUp = $state(false);
   /** A glide under way (the switch waits for it). */
   gliding = $state(false);
+  /** The side is changing with the place, in this very update: the Inbox's lines come and go at
+   * once (App.svelte `inboxSwaps`; read as they do, never to draw). */
+  swaps = false;
   /** The Wall showing's own hands (null: none shows). */
   hands: WallHands | null = null;
   /** The board's hands, kept aside while its Wall shows (put back once the columns show). */
   columns: BoardHands | null = null;
+  /** The hands of every board on the page, in the order they were made: two while one slides out
+   * (Board.svelte). */
+  readonly boards: BoardHands[] = [];
   /** The Wall's own hands on `store.board` while it shows (a point on it is a world point; a note
    * made there gets its row there), set by the Wall showing (never at mount). */
   board: BoardHands | null = null;

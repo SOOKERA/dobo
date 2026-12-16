@@ -35,6 +35,14 @@ export function inboxGroups(): InboxGroup[] {
     .filter((g) => g.tasks.length || g.ideas.length || g.pictures.length);
 }
 
+/** Where the board's keyboard was on the Inbox as the board turned to its Wall (`item` null: its
+ * head), and where it is put back once the columns show again: there, if the Inbox still shows that
+ * line (`lines`), else on its head (a line undone, put in a note or folded away meanwhile: the keys
+ * would act on nothing. 1.5.3 audit B-L1). */
+export function keysBack(was: { note: number; item: number | null }, lines: readonly Pick<Item, "id">[]): { note: number; item: number | null } {
+  return { note: was.note, item: was.item != null && lines.some((l) => l.id === was.item) ? was.item : null };
+}
+
 /** Every line the strip shows, steps under their line (ordered as their note orders them). */
 export function inboxLines(): Item[] {
   if (!store.inboxShown) return [];

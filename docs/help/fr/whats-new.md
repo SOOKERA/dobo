@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 1.5.3
+
+Dobo 1.5.3 rend fluide le retour du mur aux colonnes, et veille à ce que le bandeau « À trier » ouvert ne cache plus le mur.
+
+### L’essentiel
+
+- **En revenant du mur aux colonnes, chaque note glisse maintenant droit à sa place**, à sa taille. Avant, elles s’entassaient puis sautaient. Voir [Le mur](the-wall.md).
+- **Le bandeau « À trier » ouvert ne cache plus le mur.** Laissé ouvert ou épinglé dans les colonnes, il se replie sur le mur, et vous le retrouvez ouvert au retour. Voir [À trier et dépôt rapide](inbox-and-dump.md).
+
+### Aussi
+
+- Changer d’espace alors que le calendrier est ouvert par-dessus un mur ne rend plus les notes de cet espace inaccessibles, et ne vide plus le mur quand vous y revenez.
+
 ## 1.5.2
 
 Dobo 1.5.2 vous permet de vous déplacer sur un mur en glissant avec le bouton droit de la souris, et veille à ce que chaque mise à jour sauvegarde d’abord vos notes.

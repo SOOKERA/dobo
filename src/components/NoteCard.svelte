@@ -48,6 +48,7 @@
     onGrab,
     onWiden = null,
     width = null,
+    landing = false,
     onSlicing = null,
     from = null,
   }: {
@@ -65,6 +66,8 @@
     onWiden?: ((e: PointerEvent) => void) | null;
     /** Its width on the board (its pictures show from their thumbs when sharp enough). */
     width?: number | null;
+    /** On a Wall, gliding back to the columns: drawn as it is there (its "Then" foot, its tab). */
+    landing?: boolean;
     /** Its lines are still coming a few a frame (true), or it is whole again (false). */
     onSlicing?: ((on: boolean) => void) | null;
     /** On a Wall, a visitor's path (its board's, where it lives), shown over its title. */
@@ -273,7 +276,7 @@
   const wakeChange = new Changing(() => woke, 420);
   /** In the columns, its "Then" threads out on its board's Wall: a quiet "→ Delivery" at its foot
    * ("→ Delivery +2"), which goes to the Wall with that thread lit. */
-  let footOn = $derived(footWall(!!onWall, store.view, store.openPlace));
+  let footOn = $derived(footWall(!!onWall && !landing, store.view, store.openPlace));
   let out = $derived(footOn ? wall.outOf(footOn, note.id) : null);
   function toThread() {
     const board = footOn;
@@ -529,7 +532,7 @@
   class:changing={dropChange.on}
   class:done
   class:woke
-  class:woke-in={woke && !onWall}
+  class:woke-in={woke && (!onWall || landing)}
   class:wake-changing={wakeChange.on}
   class:has-foot={!!out}
   aria-label={woke ? t("Up next: {note}", { note: noteTitle(note) }) : noteTitle(note)}
@@ -545,7 +548,7 @@
   <div class="peel" style:--peel={tone.corner} aria-hidden="true"></div>
   {#if woke}
     <!-- (Said in the card's own label, "Up next: Walkthrough".) -->
-    <span class="next-tab" aria-hidden="true" class:inside={!onWall} transition:tab={{ down: !onWall }}><Icon name="sparkle" size={12} stroke={2.2} />{t("Up next")}</span>
+    <span class="next-tab" aria-hidden="true" class:inside={!onWall || landing} transition:tab={{ down: !onWall }}><Icon name="sparkle" size={12} stroke={2.2} />{t("Up next")}</span>
   {/if}
   {#if onWiden && !note.folded}
     <!-- svelte-ignore a11y_no_static_element_interactions -->

@@ -10,6 +10,8 @@ Chaque tableau a un second côté : son mur. Les mêmes notes, posées libremen
 
 Les notes glissent de leur place dans les colonnes jusqu’à leur place sur le mur ; puis les fils se dessinent, et les images, le texte et les zones apparaissent en fondu. Le retour fait le même chemin à l’envers. La première fois que vous ouvrez le mur d’un tableau, ses notes restent exactement là où les colonnes les avaient mises, rien ne saute : arrangez-les à partir de là.
 
+Le bandeau « À trier », laissé ouvert ou épinglé dans les colonnes, se replie quand le tableau passe côté mur, pour ne rien y cacher, et vous le retrouvez ouvert au retour.
+
 Sur le mur d’un tableau principal, une petite barre en haut réunit **‹ Retour**, le nom du tableau et le sélecteur. **Tout** n’a pas de mur, puisqu’il mélange deux espaces et qu’un mur appartient à un seul tableau, et un dossier non plus : là, **Ctrl+Maj+W** dit simplement « Ouvrez un tableau, Travail ou Perso, pour voir son mur. »
 
 Chaque tableau se souvient de son côté : ouvert depuis l’arbre, depuis le chemin ou en changeant d’espace, il montre le côté sur lequel vous l’avez laissé, et, dans l’arbre, une petite marque de mur signale les tableaux qui s’ouvrent sur leur mur (« S’ouvre sur son mur »). Pour toujours ouvrir les tableaux sur leurs colonnes, voir [Paramètres](#paramètres).

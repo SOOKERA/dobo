@@ -150,7 +150,7 @@ describe("the glow over the Calendar's way back waits for the board at rest (boa
     expect(a).toContain("(hold ? hold(true) : (returning.on = false))");
     // (The hold's `kept` runs in the same task as its last scroll write: the glow's own frame
     // always comes after it.)
-    const stop = a.slice(a.indexOf("const stop = (keep = true) => {"), a.indexOf("frame();\n    return (letHoldGo = stop);"));
+    const stop = a.slice(a.indexOf("const stop = (keep = true) => {"), a.indexOf("frame();\n    return stop;"));
     expect(stop.indexOf("kept?.()")).toBeLessThan(stop.indexOf("s.scrollTop = letGo("));
     expect(stop).not.toMatch(/await|setTimeout|requestAnimationFrame\(/);
   });

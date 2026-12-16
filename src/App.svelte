@@ -60,7 +60,7 @@
   import { wallUi } from "./lib/wallUi.svelte";
   import { PasteAim, typedPaste } from "./lib/wallPics";
   import { wall } from "./lib/wall.svelte";
-  import { awayStale, heldSeeThrough, letShow, placeChange, wallKeyOf, wallTopUnder, type AwayShape } from "./lib/wallView";
+  import { awayStale, foldedAway, heldSeeThrough, letShow, placeChange, wallKeyOf, wallTopUnder, type AwayShape } from "./lib/wallView";
   import { wallKey, wallKeyUp, wallKeysLost } from "./lib/wallKeyRun";
   import { isWallKey, wallToggle } from "./lib/wallKeys";
   import { seedSpots } from "./lib/wallGeo";
@@ -1953,6 +1953,10 @@
   // (`y` may follow a note instead: `swapCalendar`'s return, the note size changed; L4.)
   function holdBoard(b: HTMLElement, y: number | (() => number), free = false, kept?: () => void) {
     letHoldGo?.(false);
+    return (letHoldGo = holdAt(b, y, free, kept));
+  }
+  /** The hold itself, let go by what it gives back (`holdBoard`'s; `inboxSwaps`' has its own). */
+  function holdAt(b: HTMLElement, y: number | (() => number), free = false, kept?: () => void) {
     const s = scroller;
     let by = 0;
     let f = 0;
@@ -1981,7 +1985,7 @@
       by = 0;
     };
     frame();
-    return (letHoldGo = stop);
+    return stop;
   }
   /** As the board comes back: the top as it was before the Calendar (pinned, or among the notes),
    * if the board and the Inbox still let it, decided now (not a frame later from its own look,
@@ -2100,6 +2104,10 @@
     }
     if (!b || open === calendarWas) return;
     if (wallUi.on) return swapOverWall(open, c);
+    // (Opened over a Wall whose board turned to its columns meanwhile, another space picked under
+    // the Calendar: that Wall is no longer kept for it. Left so, no Wall showed again: 1.5.3 audit
+    // A-H1.)
+    if (!open) wallHidden = wallUi.under = false;
     calendarWas = open;
     clearTimeout(backTimer);
     const stage = b.parentElement;
@@ -2237,7 +2245,8 @@
     // Calendar has gone, a frame later at least.)
     backTimer = setTimeout(
       () => {
-        if (calendarWas) return;
+        // (Turned to its Wall meanwhile, Ctrl+Shift+W twice: away under it, it stays. G-L3.)
+        if (calendarWas || wallUi.on) return;
         b.style.opacity = "0";
         b.toggleAttribute("data-away", false);
       },
@@ -2247,7 +2256,7 @@
       .then(() => {
         if (calendarWas) return;
         clearTimeout(backTimer);
-        if (b.hasAttribute("data-away")) {
+        if (b.hasAttribute("data-away") && !wallUi.on) {
           b.style.opacity = "0";
           b.toggleAttribute("data-away", false);
         }
@@ -2369,7 +2378,10 @@
    * change reached every note, 570 ms.) */
   function boardAway(on: boolean) {
     const b = boardPlace;
-    if (!b || store.calendar.open) return;
+    if (!b) return;
+    // (Away under a Wall, the Calendar opened over that Wall meanwhile or not: it never takes the
+    // board away itself there, `swapOverWall`. Left in place, its notes were in reach under the
+    // Wall once the Calendar closed: 1.5.3 audit A-L2.)
     if (on) {
       if (!b.hasAttribute("data-away")) {
         wallScroll = scroller?.scrollTop ?? 0;
@@ -2379,9 +2391,10 @@
       setShield(b, true);
       return;
     }
-    if (!b.hasAttribute("data-away")) return;
-    b.removeAttribute("data-away");
+    // (The shield is the Wall's, and goes with it; under the Calendar, only `data-away` is the
+    // Calendar's own, and stays. Both kept, the board came back out of reach: A-H1, A-L1.)
     setShield(b, false);
+    if (!store.calendar.open) b.removeAttribute("data-away");
   }
   // (The board's hands go aside while its Wall shows: a board made meanwhile, a place opened
   // on its Wall side, gives its hands there too. The Wall's own stay: WallView's, on it.)
@@ -2423,9 +2436,13 @@
     const turn = ++wallTurn;
     backAfterGlide = false;
     const follow = switchFollows();
-    if (save) void wall.setSide(key, "wall");
     const hands = store.board;
     const sp = hands?.spots?.() ?? null;
+    // (Read before the Inbox folds.)
+    const lost = sp ? inboxRoom(sp.origin.y) : 0;
+    if (store.inboxShown) inboxGhost();
+    store.inboxWall = false;
+    if (save) void wall.setSide(key, "wall");
     const first = !wall.itemsOf(key).some((r) => r.kind === "note");
     const seed = first && sp ? seedSpots(sp.pos) : null;
     if (first) wallSeed = seed;
@@ -2448,7 +2465,7 @@
     else boardAway(true);
     await tick();
     if (turn === wallTurn) follow();
-    await wallUi.hands?.glideIn(sp, first);
+    await wallUi.hands?.glideIn(sp, first, lost);
     if (fade) {
       if (turn === wallTurn) boardAway(true);
       b?.removeAttribute("data-leaving");
@@ -2496,7 +2513,13 @@
     // paints only those in view, the rest come back once it is calm. And it shows again a frame
     // after the click, whose own frame is the Wall's side changing over: the two together were
     // one frame of 120 ms at a slow CPU. W4.)
-    if (b && glide && b.hasAttribute("data-away")) {
+    // (Pressed as the board still opens on its Wall, not away yet, the same two frames: the top
+    // settles in them, an Inbox open in the columns back among the notes or pinned. And that
+    // Inbox's hold on the place (`inboxSwaps`) goes first. Without both, the notes landed where they
+    // are without it, up to 457 px too high, then jumped: 1.5.3 audit G-L1.)
+    const early = wallGoing;
+    if (early) stayPut?.();
+    if (b && glide && (early || b.hasAttribute("data-away"))) {
       store.board?.farAhead?.();
       // (Two: the first runs just before the click's own frame is drawn.)
       await nextFrame();
@@ -2511,6 +2534,14 @@
       await tick();
       if (scroller) scroller.scrollTop = wallScroll;
       if (!cut()) follow();
+      // (Its notes measured as they are now, before the Wall's go to them: lines added, a note
+      // made or the window resized meanwhile, they went where the columns had them before, then
+      // jumped. And its scroll again, a longer board reaching further.)
+      if (glide && !cut()) {
+        await store.board?.settle?.();
+        if (cut()) return;
+        if (scroller) scroller.scrollTop = wallScroll;
+      }
       let sp = glide ? (store.board?.spots?.() ?? null) : null;
       // (A board not laid out yet, just made: a frame or two.)
       for (let i = 0; glide && !sp && i < 6 && !cut(); i++) {
@@ -2590,17 +2621,25 @@
       wallWarm = null;
       wallSlides = change.slide;
       letShow(boardPlace);
+      stayPut?.();
       const fromWall = change.fromWall;
+      const sideWas = !!wallUi.on;
       if (change.to === "wall") {
         const key = change.key;
         // (Opened on its Wall side: its own side kept, or made to by "Back to the wall" or a Show;
         // or opened to show a note (a notification, Up next, the Calendar): a Show too.
         // wallTourStart.ts.)
         const forced = wallTrip.lastForced?.board === key ? wallTrip.lastForced.why : showingNote() ? "show" : null;
-        if (fromWall && wallUi.columns) wallUi.columns = null;
+        // (The columns' hands go aside, as at a turn (`toWall`), or stay there, from a Wall. Both
+        // spaces' main boards are one Board, which gives its hands once: let go here, or written over
+        // by the Wall's, the way back had no columns to glide to, nor any turn after it: 1.5.3 audit
+        // A-M1. A board made for its place gives its own; one that goes takes its own away.)
+        if (store.board && !store.board.wall) wallUi.columns = store.board;
+        store.inboxComes(true);
         wallUi.on = key;
         wallUi.view = key;
         wallUi.gliding = false;
+        if (!sideWas) inboxSwaps();
         wallScroll = 0;
         if (change.away === "now") {
           const away = () => {
@@ -2618,6 +2657,7 @@
           wallGoing = true;
           goingTimer = setTimeout(() => {
             wallGoing = false;
+            stayPut?.();
             if (wallUi.on !== key) return;
             boardAway(true);
             void layBoard(key);
@@ -2626,13 +2666,15 @@
         wallOpened(key, forced ?? "opened");
         return;
       }
+      store.inboxComes(false);
       if (!fromWall) return;
       wallUi.on = null;
       wallUi.view = null;
       wallUi.gliding = false;
       if (wallUi.columns) store.board = wallUi.columns;
       wallUi.columns = null;
-      wallScroll = 0;
+      if (sideWas) inboxSwaps();
+      wallScroll = boardTop = 0;
       boardAway(false);
       clearTimeout(leavingTimer);
       wallLeaving = true;
@@ -2643,23 +2685,73 @@
    * (the glide reads where the cards land from the top as it will be), and a copy of it fades
    * where it was, over the Wall, with a small slide back (out of reach, read by no one). */
   function barGhost() {
+    const bar = boardCol?.querySelector<HTMLElement>(".wall-bar");
+    if (bar) leaveGhost(bar, 1, "translateX(-10px)", 120);
+  }
+  /** An open Inbox as the board turns to its Wall, where it is folded: the same, a copy of it
+   * fading up out of the notes' way. */
+  function inboxGhost() {
+    const strip = inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]");
+    if (strip?.querySelector(":scope > .body")) leaveGhost(strip, store.zoom, "translateY(-8px)", 180);
+  }
+  /** How far up the notes (their board's top at `y`, on the page) come as the open Inbox folds
+   * (lib/wallView `foldedAway`). */
+  function inboxRoom(y: number): number {
+    const strip = store.inboxShown ? inboxHost?.querySelector<HTMLElement>("[data-inbox-strip]") : null;
+    const head = strip?.querySelector(":scope > .head");
+    if (!strip || !head || !boardCol) return 0;
+    // (The room they take now, still opening or not.)
+    const lines = strip.getBoundingClientRect().height - head.getBoundingClientRect().height - (strip.offsetHeight - strip.clientHeight) * store.zoom;
+    return foldedAway({ lines, pinned: pinTop, scroll: scroller?.scrollTop ?? 0, seen: y >= boardCol.getBoundingClientRect().top });
+  }
+  /** Lets go what `inboxSwaps` holds still. */
+  let stayPut: (() => void) | null = null;
+  /** The side changes with the place (called once the state says so, the page not yet): the Inbox
+   * open on one side only takes or gives back its room at once (`wallUi.swaps`), as at a turn, a
+   * copy of it fading; what is on its way out (the board's old place, the Calendar) stays where it
+   * was seen. (Eased, it carried both places some 400 px up or down as they slid past each other:
+   * 1.5.3 audit B-M1.) Not under the Calendar, where nothing slides: it opens there as by hand. */
+  function inboxSwaps() {
+    const open = !!inboxHost?.querySelector("[data-inbox-strip] > .body");
+    if (store.calendar.open || (!open && !store.inboxShown)) return;
+    wallUi.swaps = true;
+    void tick().then(() => (wallUi.swaps = false));
+    if (open && !store.inboxShown) inboxGhost();
+    const el = calendarUi.shown ? calendarPlace : wallUi.on ? boardPlace : null;
+    if (!el) return;
+    const hold = holdAt(el, el.getBoundingClientRect().top);
+    const done = setTimeout(() => stayPut?.(), 220);
+    stayPut = () => {
+      stayPut = null;
+      clearTimeout(done);
+      hold(false);
+    };
+  }
+  /** A copy of `bar`, drawn at `zoom`, fading where it was with a small move. */
+  function leaveGhost(bar: HTMLElement, zoom: number, to: string, ms: number) {
     const col = boardCol;
-    const bar = col?.querySelector<HTMLElement>(".wall-bar");
-    const looks = bar?.parentElement;
-    if (!col || !bar || !looks) return;
+    const looks = bar.parentElement;
+    if (!col || !looks) return;
     const r = bar.getBoundingClientRect();
     const c = col.getBoundingClientRect();
     const wrap = document.createElement("div");
     wrap.className = looks.className;
     wrap.setAttribute("aria-hidden", "true");
+    wrap.setAttribute("data-leaving", "");
     wrap.inert = true;
+    // (Cut at the board's column: an Inbox scrolled half away never over the header.)
+    Object.assign(wrap.style, { position: "absolute", inset: "0", overflow: "hidden", zIndex: "3", pointerEvents: "none" });
     const g = bar.cloneNode(true) as HTMLElement;
-    Object.assign(g.style, { position: "absolute", left: `${r.left - c.left}px`, top: `${r.top - c.top}px`, width: `${r.width}px`, margin: "0", zIndex: "3", pointerEvents: "none" });
+    // (Never found for the strip it is a copy of, nor dropped on.)
+    for (const n of [g, ...g.querySelectorAll("*")]) for (const a of ["id", "data-inbox-strip", "data-drop-inbox", "data-tour", "data-boards-chip"]) n.removeAttribute(a);
+    Object.assign(g.style, { position: "absolute", zoom: String(zoom), left: `${(r.left - c.left) / zoom}px`, top: `${(r.top - c.top) / zoom}px`, width: `${r.width / zoom}px`, margin: "0", zIndex: "3", pointerEvents: "none" });
     wrap.appendChild(g);
     col.appendChild(wrap);
     const quick = reduce.matches;
-    const a = g.animate(quick ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-10px)" }], { duration: quick ? 100 : 120, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    const a = g.animate(quick ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: to }], { duration: quick ? 100 : ms, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
     void a.finished.catch(() => {}).finally(() => wrap.remove());
+    // (Its end may never be told, the window hidden meanwhile: gone all the same. A-L4.)
+    setTimeout(() => wrap.remove(), ms + 300);
   }
   /** The Wall's slide between places, only then (the glide is its move between its sides). */
   const wallIn = (node: Element, p: { dir?: number }) => (wallSlides ? placeIn(node, p) : { duration: 0 });
@@ -2693,6 +2785,10 @@
     const quick = reduce.matches;
     wallOutAnim?.cancel();
     if (open) {
+      // (The board's own place, should it be what the Calendar gives back to (its columns, or
+      // another space's, asked for meanwhile): the scroll it waits with. Left out, it came back at
+      // the scroll of the last Calendar opened over the columns. Found with 1.5.3 audit A-H1.)
+      (boardTop = wallScroll), (boardY = null), (boardNote = null), (pinBefore = pinTop);
       pinTop = true;
       wallUi.under = true;
       const hide = () => void (wallHidden = true);

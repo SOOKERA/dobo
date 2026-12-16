@@ -131,8 +131,8 @@ describe("the board under its Wall", () => {
     expect(LIVE).toContain("[data-away] *");
     const app = src("/src/App.svelte");
     expect(app).toMatch(/class="wall-host looks"[\s\S]*?data-away=\{wallLive \? null : ""\}/);
-    // (Board's own guards look for `.board-place[data-away]`: its spots are read only once back.)
-    expect(src("/src/components/Board.svelte")).toMatch(/spots: \(\) => \{\n\s*if \(!boardEl\?\.isConnected \|\| width <= 0 \|\| boardEl\.closest\("\.board-place\[data-away\]"\)\) return null;/);
+    // (Board's own guards look for `.board-place[data-away]`: its spots are read only once back, and never from one on its way out.)
+    expect(src("/src/components/Board.svelte")).toMatch(/spots: \(\) => \{\n\s*if \(!boardEl\?\.isConnected \|\| width <= 0 \|\| boardEl\.closest\("\.board-place\[data-away\], \.place\[data-leaving\]"\)\) return null;/);
     // (A card out of sight never glows nor takes a new note's title.)
     const card = src("/src/components/NoteCard.svelte");
     expect(card).toMatch(/if \(cardEl\.closest\("\[data-away\]"\)\) return;/);

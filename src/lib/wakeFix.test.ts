@@ -113,9 +113,9 @@ describe("how the components use the wake", () => {
   });
 
   it("the card: its tab inside it in the columns only, said in its label (L6); its foot only where a Wall is, going there lit (M6)", () => {
-    expect(card).toMatch(/class="next-tab" aria-hidden="true" class:inside=\{!onWall\}/);
+    expect(card).toMatch(/class="next-tab" aria-hidden="true" class:inside=\{!onWall \|\| landing\}/);
     expect(card).toMatch(/aria-label=\{woke \? t\("Up next: \{note\}", \{ note: noteTitle\(note\) \}\) : noteTitle\(note\)\}/);
-    expect(card).toMatch(/let footOn = \$derived\(footWall\(!!onWall, store\.view, store\.openPlace\)\);/);
+    expect(card).toMatch(/let footOn = \$derived\(footWall\(!!onWall && !landing, store\.view, store\.openPlace\)\);/);
     expect(card).toMatch(/wallUi\.light = \{ board, id: out\.link\.id, at: Date\.now\(\), keys: !!document\.activeElement\?\.matches\(":focus-visible"\) \};\s*wallUi\.pick\("wall"\);/);
     expect(view).toMatch(/const plan = lightPlan\(cam, x\.shape\.box, size\(\), bottomTaken\(\), l\.at, Date\.now\(\)\);/);
     expect(view).toMatch(/litTimer = setTimeout\(\(\) => \(lit = null\), LIT_MS\);/);

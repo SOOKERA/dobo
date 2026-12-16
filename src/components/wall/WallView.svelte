@@ -84,7 +84,7 @@
   import { lastHeights } from "../../lib/boardSlices";
   import { CullGrid, FIT_MARGIN, NOTE_W, bounds, clampZoom, fit, meets, pickRung, readingOrder, toWorld, viewBox, type Camera, type Point } from "../../lib/wallGeo";
   import { WORDS_MAX_W, WORDS_MIN_W, WORDS_ROOM, ZONE_MIN, ZONE_PAD, ZONE_SIZE, barSpot, freeSpot, cardGuessH, carried, heldBurst, lassoLoose, offTheWall, snapResize, spotInView, stack, typingEnds, wallBare, wordsAt, wordsGuess, wordsStyle, zoneAround, zoneColour, zoneHolds, zoneSpot, zoneStack, type Handle, type HeldBurst } from "../../lib/wallLoose";
-  import { DOCKED_ZOOM, GLIDE_MS, LOOSE_MS, NEAR_BATCH, VIEW_BATCH, arrival, arrivalSpot, arrivals, cameraBetween, sameSpots, revealShift, columnBox, columnsCamera, cullPlan, fitAbove, glidePlan, LIT_MS, lightPlan, homeCamera, glideTransform, isNarrow, panBy, screenBox, stepCamera, wheelCamera, zoomCamera, type BoardSpots, type StageRect } from "../../lib/wallView";
+  import { DOCKED_ZOOM, GLIDE_MS, LOOSE_MS, NEAR_BATCH, VIEW_BATCH, arrival, arrivalSpot, arrivals, cameraBetween, sameSpots, revealShift, columnBox, columnsCamera, cullPlan, fitAbove, glidePlan, landsAs, LIT_MS, lightPlan, homeCamera, glideTransform, isNarrow, panBy, screenBox, stepCamera, wheelCamera, zoomCamera, type BoardSpots, type StageRect } from "../../lib/wallView";
   import { NOTE_MAX_W, NOTE_MIN_W, SNAP_PX, TITLE_AT, around, clickSelect, edgeBand, edgePan, farForm, farLines, farTitle, grabSelect, inView, lassoBox, lassoSelect, noteAt, snapMove, snapWidth, type Guide } from "../../lib/wallPick";
   import { Nudges } from "../../lib/wallNudge";
   import { Stride, atSettle, formAt, keptItems, keptList, picsStep, placesKey, sameForm, sameList, type CardForm } from "../../lib/wallPace";
@@ -566,6 +566,8 @@
     for (const e of es) {
       const el = e.target as HTMLElement;
       const id = Number(el.dataset.wallNote);
+      // (Gliding back at the columns' width: not its height on the Wall.)
+      if (landW.has(id)) continue;
       const h = e.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
       if (!id || !h || drawnH.get(id) === h) continue;
       drawnH.set(id, h);
@@ -812,12 +814,37 @@
 
   // ---- The glides between the columns and the Wall ----
   let glides: Animation[] = [];
+  /** The notes gliding back to the columns that are another size there: their width there
+   * (wallView `landsAs`), until they are there. */
+  let landW = $state.raw<ReadonlyMap<number, number>>(new Map());
+  /** Each one as it was on the Wall, fading out over it as it goes (never a card of the page's:
+   * out of reach, read by no one). */
+  let ghosts: HTMLElement[] = [];
+  const MORPH_MS = 160;
+  /** How many of them are made what they land as in a frame. */
+  const TURN_BATCH = 3;
+  /** The Wall's paper fading off the board's own, on the way back. */
+  const PAPER_MS = 260;
+  function wallGhost(el: HTMLElement, w: number, s: number): HTMLElement | null {
+    const form = el.querySelector<HTMLElement>(":scope > .near:not([data-away])");
+    if (!form) return null;
+    const g = form.cloneNode(true) as HTMLElement;
+    g.inert = true;
+    g.setAttribute("aria-hidden", "true");
+    g.setAttribute("data-leaving", "");
+    for (const n of [g, ...g.querySelectorAll("[id], [data-drop-note]")]) for (const a of ["id", "data-drop-note"]) n.removeAttribute(a);
+    Object.assign(g.style, { position: "absolute", left: "0", top: "0", width: `${w}px`, transformOrigin: "0 0", transform: `scale(${1 / s})`, pointerEvents: "none" });
+    return g;
+  }
   /** Each glide's turn: one stopped (cut short) goes no further after a wait. */
   let glideRun = 0;
   function stopGlides() {
     glideRun++;
     for (const a of glides) a.cancel();
     glides = [];
+    for (const g of ghosts) g.remove();
+    ghosts = [];
+    if (landW.size) landW = new Map();
     threadsUi?.reset();
   }
   /** The stage's box on the page. */
@@ -825,9 +852,10 @@
     const r = stage?.getBoundingClientRect();
     return r && r.width > 0 ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
   }
-  const whenDone = (list: Animation[]) => Promise.all(list.map((a) => a.finished.catch(() => {}))).then(() => {});
+  // (One let go already never ends: its `finished` is a new promise, kept waiting.)
+  const whenDone = (list: Animation[]) => Promise.all(list.filter((a) => a.playState !== "idle").map((a) => a.finished.catch(() => {}))).then(() => {});
 
-  async function glideIn(sp: BoardSpots | null, first: boolean) {
+  async function glideIn(sp: BoardSpots | null, first: boolean, lost = 0) {
     stopGlides();
     const r = stageRect();
     if (!r) return;
@@ -837,9 +865,12 @@
     const g = store.glow;
     const how: WallReach = wallUi.light?.board === board ? "thread" : wallUi.seek?.board === board || (!!g && !g.stay && spots.has(g.id) && Date.now() - g.at < 1000) ? "show" : "turn";
     const sz = { w: r.width, h: r.height };
-    // (The first opening: as the columns show the board, so nothing moves. After: where it was
-    // left, else what is on it from its top-left corner, as when it opens on its Wall side.)
-    const c = sp && first ? columnsCamera(sp, r) : (wall.camera(board) ?? homeCamera(homeBoxes(), store.zoom));
+    // (A Wall made in the very update its turn folds a long Inbox in was measured with that still
+    // above it, no height left: taken as none, no card was drawn to glide. 1.5.3 audit B-H1.)
+    if (stage) (stageW = stage.clientWidth), (stageH = stage.clientHeight);
+    // (The first opening: as the columns show the board, so nothing moves (but up into the room of
+    // an Inbox open there, folded now: `lost`). After: where it was left, else what is on it from its top-left corner, as when it opens on its Wall side.)
+    const c = sp && first ? columnsCamera(sp, r, lost) : (wall.camera(board) ?? homeCamera(homeBoxes(), store.zoom));
     cam = c;
     picsSettle(c);
     linePaper(c);
@@ -920,12 +951,13 @@
     cam = c;
     const list = cards.map((id) => {
       const s = spots.get(id);
-      return { id, from: s ? screenBox(c, s, hOf(id)) : null, to: columnBox(sp, id, r) };
+      return { id, from: s ? screenBox(c, s, hOf(id)) : null, to: columnBox(sp, id, r, true) };
     });
     // (Seen on the Wall only, not on this board's columns (a visitor): it fades where it is.)
     const plan = glidePlan(list, sz);
     extra = new Set([...plan.glide.map((g) => g.id), ...plan.fade]);
     // (They go back as the notes they are in the columns.)
+    const wereFar = new Set(plan.glide.filter((g) => isFar(g.id)).map((g) => g.id));
     setForms(plan.glide.map((g) => g.id), false);
     recull();
     const run = glideRun;
@@ -933,19 +965,76 @@
     if (reduce.matches) {
       if (stage) glides.push(stage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" }));
     } else {
+      // (Its paper fades off the board's own, which is lined up as the columns have it and holds an
+      // Inbox open there: neither jumps into place once the notes land.)
+      const paper = stage?.querySelector(":scope > .paper");
+      if (paper) glides.push(paper.animate([{ opacity: 1 }, { opacity: 0 }], { duration: PAPER_MS, easing: "ease-in-out", fill: "forwards" }));
       // (Its own marks fade as the notes leave for the columns; its threads undraw first, head to
       // tail, so none is left pointing where a card was.)
       for (const el of [...looseEls.values(), ...selEls.values(), ...labelEls.values()]) glides.push(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: LOOSE_MS, easing: "ease-out", fill: "forwards" }));
-      await threadsUi?.undraw(viewBox(c, sz, 0), UNDRAW_MS);
+      const undrawn = threadsUi?.undraw(viewBox(c, sz, 0), UNDRAW_MS);
+      // (A note the same on the Wall as there only moves. Another width, or height (its "Then" foot
+      // is only there): it is that note from here on, and the card it was fades out over it. Made
+      // now, while the threads undraw and nothing moves: in the frame the notes leave, it held them
+      // back. No copy of one out of view, or in its far form, which fades off the note itself. Only
+      // those that land in view, a few a frame, from the one after the board shows again: all of
+      // them in that one, it took 60 ms more at a slow CPU. 1.5.3 audit A-L5.)
+      const view: Box = { x: 0, y: 0, w: sz.w, h: sz.h };
+      const turned = new Map<number, { w: number; s: number }>();
+      const boxes = new Map(list.map((n) => [n.id, n]));
+      const veils: Animation[] = [];
+      const turning = plan.glide.flatMap((g) => {
+        const n = boxes.get(g.id);
+        const s = spots.get(g.id);
+        const l = s && n?.to && meets(n.to, view) ? landsAs(sp, g.id, s, hOf(g.id)) : null;
+        return s && l ? [{ id: g.id, s, l, seen: !wereFar.has(g.id) && !!n?.from && meets(n.from, view) }] : [];
+      });
+      // (More at a time with many in view, never more than some six frames of it: a big window at a
+      // slow CPU stood still 2 s before its notes left. 1.5.3 audit G-L2.)
+      const batch = Math.max(TURN_BATCH, Math.ceil(turning.length / 6));
+      for (let i = 0; i < turning.length; i += batch) {
+        await new Promise((r) => requestAnimationFrame(r));
+        if (run !== glideRun) return;
+        const copies: HTMLElement[] = [];
+        for (const { id, s, l, seen } of turning.slice(i, i + batch)) {
+          const el = slotEls.get(id);
+          if (!el) continue;
+          turned.set(id, l);
+          const was = seen ? wallGhost(el, s.w, l.s) : null;
+          if (was) copies.push(was), el.appendChild(was);
+          // (As wide on screen as it was, until it leaves.)
+          const at = `translate(${s.x}px, ${s.y}px) scale(${l.s})`;
+          glides.push(el.animate([{ transform: at }, { transform: at }], { duration: 1, fill: "forwards" }));
+        }
+        ghosts.push(...copies);
+        landW = new Map([...turned].map(([id, l]) => [id, l.w]));
+        await tick();
+        if (run !== glideRun) return;
+        // (Unseen under their copies meanwhile.)
+        for (const g of copies) {
+          const now = g.parentElement?.querySelector(":scope > .near:not([data-leaving])");
+          const veil = now?.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "forwards" });
+          if (veil) veils.push(veil), glides.push(veil);
+        }
+      }
+      await undrawn;
       if (run !== glideRun) return;
       const to = new Map(list.map((n) => [n.id, n.to]));
+      // (The copies fade once their notes leave.)
+      for (const g of ghosts) {
+        glides.push(g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: MORPH_MS, easing: "linear", fill: "forwards" }));
+        const now = g.parentElement?.querySelector(":scope > .near:not([data-leaving])");
+        if (now) glides.push(now.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MORPH_MS * 0.25, easing: "linear" }));
+      }
+      for (const a of veils) a.cancel();
       for (const g of plan.glide) {
         const el = slotEls.get(g.id);
         const s = spots.get(g.id);
         const e = to.get(g.id);
         if (!el || !s || !e) continue;
-        const b = glideTransform(e, s, c);
-        glides.push(el.animate([{ transform: `translate(${s.x}px, ${s.y}px)` }, { transform: `translate(${b.x}px, ${b.y}px) scale(${b.s})` }], { duration: GLIDE_MS, delay: g.delay, easing: GLIDE, fill: "both" }));
+        const l = turned.get(g.id);
+        const b = glideTransform(e, l ?? s, c);
+        glides.push(el.animate([{ transform: `translate(${s.x}px, ${s.y}px)${l ? ` scale(${l.s})` : ""}` }, { transform: `translate(${b.x}px, ${b.y}px) scale(${b.s})` }], { duration: GLIDE_MS, delay: g.delay, easing: GLIDE, fill: "both" }));
       }
       for (const id of plan.fade) {
         const el = slotEls.get(id);
@@ -1218,7 +1307,8 @@
     nudging: () => nudges.busy,
     nudgeHold: (on: boolean) => nudges.hold(on),
     size: (dx: number, dy: number) => sizeByKeys(dx, dy),
-    out: (id: number) => keysOn({ kind: "thing", key: id }),
+    // (A line of the Inbox open over the Wall: no card of it to come out onto. 1.5.3 audit B-L2.)
+    out: (id: number) => void (cards.includes(id) && keysOn({ kind: "thing", key: id })),
     menu: () => keyMenu(),
     selectAll: () => {
       if (!mine) return;
@@ -4404,6 +4494,8 @@
           {note}
           from={wall.isVisitor(board, note) ? notePath(note) : null}
           spot={s}
+          w={landW.get(id) ?? s.w}
+          landing={landW.has(id)}
           z={menuFor === id || menus.notes.has(id) ? 99999 : (rank.get(id) ?? (idOrder.get(id) ?? 0) + 1)}
           index={idOrder.get(id) ?? 0}
           far={isFar(id)}

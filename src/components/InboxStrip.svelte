@@ -16,6 +16,9 @@
   // the main board shows its columns (the way to its Wall). On a Wall, folded, the strip is two
   // chips at the right of the bar, Boards and Inbox (none under 760 px: the header's Inbox
   // stays); opened there, it is the strip again, under the bar, taking no more than its share.
+  // Open in the columns (or pinned), it is still folded as the board turns to its Wall, where it
+  // would hide what is on it, and open again back in the columns (`store.inboxWall`); so no pin
+  // there.
   import Icon from "./Icon.svelte";
   import WallSwitch from "./wall/WallSwitch.svelte";
   import { mainKey } from "../lib/placeNav";
@@ -26,9 +29,9 @@
   import NotePictures from "./NotePictures.svelte";
   import { store } from "../lib/store.svelte";
   import { itemDrag } from "../lib/itemdrag.svelte";
-  import { inboxGroups } from "../lib/inbox";
+  import { inboxGroups, inboxLines, keysBack } from "../lib/inbox";
   import { isStrip } from "../lib/keys";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { pushLayer } from "../lib/layers";
   import { swatchOf } from "../lib/palette";
   import { look } from "../lib/look.svelte";
@@ -50,6 +53,8 @@
   let tone = $derived(swatchOf({ palette: "soft", color: "Butter" }, store.custom)[look.dark ? "dark" : "light"]);
   let pinned = $derived(store.inboxPinned);
   let onWall = $derived(wallUi.shows);
+  /** The board is on its Wall side, the Calendar over it or not: the Inbox is the Wall's own. */
+  let wallSide = $derived(!!wallUi.on);
   /** On a Wall, folded: the Boards and Inbox chips. */
   let chips = $derived(onWall && !shown);
   /** The main board's way to its Wall, on its columns only (lib/wallView `stripSwitch`). */
@@ -57,18 +62,81 @@
 
   // Opened by hand (not pinned): Esc folds it, as it closes anything open beside the board.
   $effect(() => {
-    if (store.inboxOpen && !store.inboxPinned && !store.inboxTour) return pushLayer(() => (store.inboxOpen = false), undefined, { beside: true });
+    if (store.inboxTour) return;
+    if (wallSide) {
+      if (store.inboxWall) return pushLayer(() => (store.inboxWall = false), undefined, { beside: true });
+    } else if (store.inboxOpen && !store.inboxPinned) return pushLayer(() => (store.inboxOpen = false), undefined, { beside: true });
   });
 
   // Folded while the keyboard was on one of its lines: the keyboard stays on the strip's head
-  // (not on a line no longer shown).
+  // (not on a line no longer shown). On a Wall, whose keys know nothing of the strip (docked, it
+  // isn't even shown), it lets go instead (1.5.3 audit B-L2); let go by the board turning to it,
+  // it is back where it was once the columns show again (`keysBack`), unless it went elsewhere
+  // meanwhile (a press, a thing on the Wall, a button, another space's Inbox).
+  let keysKept: { note: number; item: number | null } | null = null;
+  let sideWas: boolean | null = null;
   $effect(() => {
-    if (shown) return;
     const f = store.focus;
-    if (f && f.item != null && isStrip(f.note))
-      untrack(() => {
-        store.focus = { note: f.note, item: null };
+    const open = shown;
+    const onSide = wallSide;
+    untrack(() => {
+      const turned = sideWas !== null && sideWas !== onSide;
+      sideWas = onSide;
+      if (onSide) {
+        if (f && isStrip(f.note) && (!open || f.item == null)) {
+          if (turned) keysKept = f;
+          store.focus = null;
+        } else if (f) keysKept = null;
+        return;
+      }
+      const k = keysKept;
+      keysKept = null;
+      if (k && !f && stripNow(k.note)) store.focus = keysBack(k, inboxLines());
+      else if (!open && f && f.item != null && isStrip(f.note)) store.focus = { note: f.note, item: null };
+    });
+  });
+  /** The strip shows this note's lines (an empty one, its space without an Inbox yet: any). */
+  const stripNow = (note: number) => (ids.size ? ids.has(note) : isStrip(note));
+
+  // The keyboard on Tidy, the pin or the chevron as the board turns to its Wall, where they go
+  // (docked, the Inbox and Boards chips too: 1.5.3 audit G-L4): on the Inbox chip there, and back on them in the columns if it is still there (docked, with no
+  // chip, on nothing). It fell on the page, and stayed there (1.5.3 audit B-L3). (As the main
+  // board's switch, App.svelte `switchFollows`.)
+  let endKept: string | null = null;
+  let endSide: boolean | null = null;
+  $effect.pre(() => {
+    const onSide = wallSide;
+    untrack(() => {
+      const turned = endSide !== null && endSide !== onSide;
+      endSide = onSide;
+      if (!turned) return;
+      // (Read before the page changes: what goes lets go of the keyboard.)
+      const had = document.activeElement;
+      const strip = el;
+      const back = endKept;
+      endKept = onSide && had && strip?.contains(had) ? ([".tidy", ".pin", ".chev", ".opener", ".boards"].find((c) => had.matches(c)) ?? null) : null;
+      const to = onSide ? endKept && ".opener" : back && (!had || had === document.body || had === strip?.querySelector(".opener")) ? back : null;
+      if (!to || !strip) return;
+      void tick().then(() => {
+        const now = document.activeElement;
+        // (Still there, the Inbox open over the Wall; or taken by something else.)
+        if (now && now !== document.body && (now !== had || (onSide && now.getClientRects().length))) return;
+        strip.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
       });
+    });
+  });
+  // (A press anywhere while the Wall shows: neither goes back; nor the first, once anything there
+  // has taken the keyboard.)
+  $effect(() => {
+    if (!wallSide) return;
+    const pressed = () => void (keysKept = endKept = null);
+    const taken = () => void (keysKept = null);
+    window.addEventListener("pointerdown", pressed, true);
+    window.addEventListener("focusin", taken, true);
+    return () => {
+      window.removeEventListener("pointerdown", pressed, true);
+      window.removeEventListener("focusin", taken, true);
+    };
   });
 
   function toggle() {
@@ -112,7 +180,8 @@
     const el = body;
     const from = shareFrom;
     shareFrom = null;
-    if (el && from != null) untrack(() => easeShare(el, from, capped ? 240 : 150));
+    // (Not as the board turns: the notes go to where they are once it has its whole height.)
+    if (el && from != null && !turning()) untrack(() => easeShare(el, from, capped ? 240 : 150));
   });
 
   // (Between the bar's chips and the strip, the Wall turning back to the columns or over: it
@@ -125,6 +194,28 @@
     if (was === null || was === now || !el || reduced()) return;
     el.animate([{ opacity: 0, transform: "translateY(-4px)" }, { opacity: 1, transform: "none" }], { duration: 220, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" });
   });
+
+  /** The board turns to its Wall or back, or another place comes showing its other side. */
+  const turning = () => untrack(() => wallUi.gliding) || wallUi.swaps;
+  /** Its lines then: their room comes and goes at once (as the Wall's bar does), so the notes glide
+   * to where they really go, and places slide past each other level, never on a board still moving. */
+  const linesIn = (node: Element, _: unknown, o?: Way) => atOnce(node, () => fold(node, { y: -6, duration: 340, room: 1, show: 0.15 }, o));
+  /** A space's lines, another space's coming in their place: the same. */
+  const spaceIn = (node: Element, _: unknown, o?: Way) => atOnce(node, () => fold(node, {}, o));
+  type Way = { direction?: "in" | "out" | "both" };
+  /** (Asked again each time they come or go, never once for both: the board turned while they were
+   * still opening, they would fold over what was left of that.) */
+  function atOnce(node: Element, eased: () => ReturnType<typeof fold>) {
+    let own: ReturnType<typeof fold> | null = null;
+    return () => {
+      if (!turning()) {
+        own ??= eased();
+        return typeof own === "function" ? own() : own;
+      }
+      for (const a of node.getAnimations()) a.cancel();
+      return { duration: 0 };
+    };
+  }
 
   let count = $derived(waiting ? t("{n} waiting", { n: waiting }) : t("empty"));
   // (A narrow strip says only the number: "Inbox · 4".)
@@ -188,15 +279,17 @@
       {#if waiting}
         <button class="tidy" data-tour="tidy" transition:widen={{ gap: 8 }} data-tip={t("Tidy the Inbox, one card at a time")} onclick={() => window.dispatchEvent(new CustomEvent("dobo-tidy"))}>{t("Tidy")}</button>
       {/if}
-      <button
-        class="small pin"
-        class:on={pinned}
-        aria-label={t("Keep the Inbox open")}
-        aria-pressed={pinned}
-        data-tip={pinned ? t("Keep the Inbox open · on") : t("Keep the Inbox open · off")}
-        onclick={() => store.setInboxPinned(!pinned)}><Icon name="pin" size={15} /></button
-      >
-      <button class="small chev" class:up={shown} aria-label={tip} aria-expanded={shown} aria-controls="inbox-lines" data-tip={tip} data-tip-keys={shown && !pinned ? "Esc" : null} onclick={toggle}
+      {#if !wallSide}
+        <button
+          class="small pin"
+          class:on={pinned}
+          aria-label={t("Keep the Inbox open")}
+          aria-pressed={pinned}
+          data-tip={pinned ? t("Keep the Inbox open · on") : t("Keep the Inbox open · off")}
+          onclick={() => store.setInboxPinned(!pinned)}><Icon name="pin" size={15} /></button
+        >
+      {/if}
+      <button class="small chev" class:up={shown} aria-label={tip} aria-expanded={shown} aria-controls="inbox-lines" data-tip={tip} data-tip-keys={shown && (wallSide || !pinned) ? "Esc" : null} onclick={toggle}
         ><Icon name="chev-down" size={15} stroke={2.2} /></button
       >
     </span>
@@ -204,10 +297,10 @@
 
   {#if shown}
     <!-- (Open over the Calendar, it takes no more than its share of the board, and scrolls.) -->
-    <div class="body" bind:this={body} class:capped data-capped={capped || undefined} id="inbox-lines" transition:fold={{ y: -6, duration: 340, room: 1, show: 0.15 }}>
+    <div class="body" bind:this={body} class:capped data-capped={capped || undefined} id="inbox-lines" transition:linesIn>
       {#each groups as g (g.space)}
         <!-- (A line dropped over a space's lines goes to that space's Inbox.) -->
-        <div class="group" transition:fold data-drop-inbox={g.space}>
+        <div class="group" transition:spaceIn data-drop-inbox={g.space}>
           {#if labelled}<span class="space" transition:fold>{g.space === "work" ? t("Work") : t("Personal")}</span>{/if}
           <ul class="lines" use:gridGlide>
             {#each g.tasks as it (it.id)}

@@ -220,10 +220,12 @@ describe("how the Wall uses them", () => {
     expect(gin.indexOf("threadsUi?.hide()")).toBeLessThan(gin.indexOf("await tick()"));
     expect(gin).toContain("if (run === glideRun) void threadsUi?.draw(");
     const gout = fn("glideOut");
-    const und = gout.indexOf("await threadsUi?.undraw(");
+    expect(gout).toContain("const undrawn = threadsUi?.undraw(");
+    const und = gout.indexOf("await undrawn;");
     expect(und).toBeGreaterThan(-1);
     expect(gout.indexOf("if (run !== glideRun) return;", und)).toBeGreaterThan(und);
     expect(gout.indexOf("GLIDE_MS", und)).toBeGreaterThan(und);
+    expect(gout.indexOf("GLIDE_MS")).toBeGreaterThan(und);
     // (A glide stopped: the threads as they were, shown.)
     expect(fn("stopGlides")).toContain("threadsUi?.reset()");
   });

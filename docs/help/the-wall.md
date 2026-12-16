@@ -10,6 +10,8 @@ Every board has a second side: its Wall. The same notes, laid out freely on a bi
 
 The notes glide from their places in the columns to their places on the Wall; then the threads draw themselves and the pictures, words and zones fade in. Going back plays it in reverse. The first time you open a board's Wall, its notes stay exactly where the columns had them, so nothing jumps: arrange them from there.
 
+An Inbox you left open or pinned in the columns folds as the board turns to its Wall, so it never covers it, and is open again when you go back.
+
 On a main board's Wall, a small bar at the top holds **‹ Back**, the board's name and the switch. **All** has no Wall, since it mixes two spaces and a wall belongs to one board, and neither does a folder: there **Ctrl+Shift+W** just says "Open a board, Work or Personal to see its wall."
 
 Each board remembers its side: opened from the tree, from the path or by a space switch, it shows the side you left it on, and the tree marks the boards that open on their Wall with a small wall mark ("Opens on its wall"). To always open boards on their columns, see [Settings](#settings).
