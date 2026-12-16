@@ -27,7 +27,7 @@ Chaque type garde ses propres dernières sauvegardes : en faire à la main ne c
 | **Quotidienne** | une fois par jour | les 14 dernières |
 | **À la main** | avec **Sauvegarder** | les 10 dernières |
 | **Avant une restauration** | par **Restaurer…**, des notes que vous aviez | les 5 dernières |
-| **Avant une mise à jour** | quand une nouvelle version de Dobo ouvre vos notes pour la première fois, avant d’y ajouter quoi que ce soit (« Pour Dobo 1.1.0 », avec le numéro de la version) | les 3 dernières |
+| **Avant une mise à jour** | après chaque mise à jour, avant que la nouvelle version n’ajoute quoi que ce soit à vos notes (« Pour Dobo 1.1.0 », avec le numéro de la version) | les 3 dernières |
 
 Un dossier de sauvegardes hors du dossier des données est plus sûr : il reste même si le dossier des données est supprimé, ou si le disque lâche.
 

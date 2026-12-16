@@ -2,12 +2,12 @@
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
   // The ghost hand of the Wall's own tour (direction C's, borrowed twice): an open hand that
-  // carries the view with Space held, or a pen that rings a detail on a picture, with its keys
-  // beside it. Its point is at (0, 0): WallTour.svelte moves it. And the bar a picture has once it
+  // carries the view, a small mouse beside it, its right button held, or a pen that rings a detail
+  // on a picture, its key beside it. Its point is at (0, 0): WallTour.svelte moves it. And the bar a picture has once it
   // is selected (`bar`), drawn still over the sample picture, which can't be: PictureBar's own, its
   // drawings and its sizes, its words left out (the station says them). Only drawn, never in the way.
   import Icon from "../Icon.svelte";
-  let { kind, keys = [], down = false, word = "", narrow = false }: { kind: "hand" | "pen" | "bar"; keys?: string[]; down?: boolean; word?: string; narrow?: boolean } = $props();
+  let { kind, key = "", down = false, word = "", narrow = false }: { kind: "hand" | "pen" | "bar"; key?: string; down?: boolean; word?: string; narrow?: boolean } = $props();
 </script>
 
 {#snippet ico(name: "actual" | "rotate" | "flip" | "crop" | "grey" | "see" | "viewer")}
@@ -51,10 +51,13 @@
   {:else}
     <svg class="pen" width="26" height="26" viewBox="0 0 26 26"><path d="M2 24 L4 17 L18 3 L23 8 L9 22 Z" /><path class="nib" d="M2 24 L4 17 L9 22 Z" /></svg>
   {/if}
-  {#if keys.length}
-    <span class="keys">
-      {#each keys as k, n (k)}<span class="glue"><kbd class:down>{k}</kbd>{#if word && n === keys.length - 1}{word}{/if}</span>{/each}
+  {#if kind === "hand"}
+    <span class="with" class:down>
+      <svg class="mouse" width="15" height="21" viewBox="0 0 15 21"><path class="right" d="M7.5 1H8A6 6 0 0 1 14 7V9H7.5Z" /><rect x="1" y="1" width="13" height="19" rx="6.25" /><path d="M1 9H14M7.5 1V9" /></svg>
+      <span>{word}</span>
     </span>
+  {:else if key}
+    <span class="with key"><kbd>{key}</kbd></span>
   {/if}
 </div>
 {/if}
@@ -149,11 +152,13 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .ghost svg {
+  .hand,
+  .pen {
     position: absolute;
     overflow: visible;
   }
-  .ghost svg path {
+  .hand path,
+  .pen path {
     fill: var(--card);
     stroke: var(--ink);
     stroke-width: 1.5;
@@ -168,17 +173,17 @@
     left: -2px;
     top: -24px;
   }
-  .ghost .pen .nib {
+  .pen .nib {
     fill: var(--ink);
   }
-  .keys {
+  .with {
     position: absolute;
     left: 24px;
     top: 14px;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 6px;
+    gap: 6px;
+    padding: 4px 9px 4px 8px;
     border-radius: var(--r-md);
     background: var(--card);
     border: 1px solid var(--line);
@@ -187,6 +192,9 @@
     font-size: var(--t-sm);
     color: var(--soft);
     white-space: nowrap;
+  }
+  .with.key {
+    padding: 4px 6px;
   }
   kbd {
     display: inline-block;
@@ -199,16 +207,27 @@
     font-weight: 500;
     line-height: 19px;
     color: var(--soft);
-    transition: transform 0.12s var(--ease-out), background-color 0.12s, border-bottom-width 0.12s;
   }
-  kbd.down {
+  /* (Its right button: tinted, then full and the mouse a touch lower as it is held.) */
+  .mouse {
+    flex: none;
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 1.4;
+    stroke-linejoin: round;
+    transition: transform 0.12s var(--ease-out), stroke 0.12s;
+  }
+  .mouse .right {
+    fill: var(--accent);
+    stroke: none;
+    opacity: 0.28;
+    transition: opacity 0.12s;
+  }
+  .down .mouse {
     transform: translateY(1px);
-    border-bottom-width: 1px;
-    background: var(--chip);
-    color: var(--ink);
+    stroke: var(--ink);
   }
-  /* ("[Space]+drag": the words tight to the cap, as the station writes them.) */
-  .glue {
-    white-space: nowrap;
+  .down .mouse .right {
+    opacity: 1;
   }
 </style>

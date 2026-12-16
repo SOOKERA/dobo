@@ -27,7 +27,7 @@ Each kind keeps its own last few, so making backups by hand never pushes the dai
 | **Daily** | once a day | the last 14 |
 | **By hand** | with **Back up now** | the last 10 |
 | **Before a restore** | by **Restore…**, of the notes you had | the last 5 |
-| **Before an update** | when a new version of Dobo first opens your notes, before it adds anything to them ("For Dobo 1.1.0", with the version's number) | the last 3 |
+| **Before an update** | after each update, before the new version adds anything to your notes ("For Dobo 1.1.0", with the version's number) | the last 3 |
 
 A backups folder outside the data folder is safer: it stays even if the data folder is deleted, or the drive fails.
 

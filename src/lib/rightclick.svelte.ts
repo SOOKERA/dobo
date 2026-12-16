@@ -77,6 +77,23 @@ export function swallowed(): boolean {
   return yes;
 }
 
+// ---- The right button held to move a Wall's view ----
+// Windows sends the right-click as the button comes back up, after a drag too: the one that ends
+// such a drag (or comes after Esc ended it, the button still held) opens no menu. Only that one:
+// the next press of any button is a press of its own.
+let dragged = false;
+/** The right button has moved the view: the right-click sent for that press is set aside. */
+export function rightDragged(on: EventTarget | undefined = typeof window === "undefined" ? undefined : window) {
+  dragged = true;
+  on?.addEventListener("pointerdown", () => (dragged = false), { once: true, capture: true });
+}
+/** Is this the right-click sent for a press that moved the view? True once, then not. */
+export function endsDrag(e: MouseEvent): boolean {
+  if (!dragged || e.button !== 2) return false;
+  dragged = false;
+  return true;
+}
+
 /** A menu opened at the pointer (`use:atPointer={{ at, motion }}`; `at` null: where its CSS puts
  * it, at its ⋯):
  * to the right of it and below, else flipped or moved in to stay whole inside the board (or the

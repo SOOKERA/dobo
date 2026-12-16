@@ -79,7 +79,8 @@
   import { penciling, wallUi } from "../../lib/wallUi.svelte";
   import { floatFor, wallFloat } from "../../lib/wallFloat.svelte";
   import { WALL_CTX, WallMenus as Menus, menuAnchor, type WallCtx } from "../../lib/wallMenus.svelte";
-  import { askMenu, fromKeys, openedByKey, rightClick, takeMenu, type Point as MenuPoint } from "../../lib/rightclick.svelte";
+  import { browserMenuAllowed } from "../../lib/contextmenu";
+  import { askMenu, fromKeys, openedByKey, rightClick, rightDragged, takeMenu, type Point as MenuPoint } from "../../lib/rightclick.svelte";
   import { lastHeights } from "../../lib/boardSlices";
   import { CullGrid, FIT_MARGIN, NOTE_W, bounds, clampZoom, fit, meets, pickRung, readingOrder, toWorld, viewBox, type Camera, type Point } from "../../lib/wallGeo";
   import { WORDS_MAX_W, WORDS_MIN_W, WORDS_ROOM, ZONE_MIN, ZONE_PAD, ZONE_SIZE, barSpot, freeSpot, cardGuessH, carried, heldBurst, lassoLoose, offTheWall, snapResize, spotInView, stack, typingEnds, wallBare, wordsAt, wordsGuess, wordsStyle, zoneAround, zoneColour, zoneHolds, zoneSpot, zoneStack, type Handle, type HeldBurst } from "../../lib/wallLoose";
@@ -1122,6 +1123,12 @@
     newWords: () => newWords(),
     newZone: () => newZone(),
     threadOff: () => threadOff(),
+    rightPress: (e: PointerEvent) => {
+      if (!mine || wallTour.attached) return;
+      // (What the veil covers there: the Wall, never a view over it.)
+      const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x !== e.target);
+      if (under && stage?.contains(under)) rightPress(e, under);
+    },
     remove: () => {
       // (A thread selected: taken off, ONE step.)
       if (mine && threadSel) {
@@ -3301,7 +3308,8 @@
   /** The row the words', zone's or picture's menu was opened on (kept as it closes). */
   let menuThing = "";
   function openThingMenu(id: string, e: MouseEvent | null, at: MenuPoint | null = null) {
-    if (!mine) return;
+    // (Never in the middle of a carry, as for the notes and the board.)
+    if (!mine || rightClick.carrying) return;
     keysHere();
     if (!selected.has(id)) selected = new Set([id]);
     menuFor = null;
@@ -3722,6 +3730,8 @@
     // (The Wall's own tour showing: no press reaches the Wall. Its layer takes them.)
     if (!mine || wallTour.attached) return;
     const touch = e.pointerType === "touch";
+    // (The right button: a drag moves the view, a click is a right-click, as ever.)
+    if (e.button === 2 && !touch) return rightPress(e);
     // (A finger: only the thread tool, or a thing it picked, does anything here. L9.)
     if (touch && !threadFrom && wallUi.tool !== "thread") return;
     const t = e.target as Element;
@@ -4032,6 +4042,78 @@
     startLasso(e);
   }
 
+  /** The right button pressed anywhere on the Wall, on its things too, whatever the tool: dragged
+   * past a click's few pixels, it moves the view, and no menu opens as it is let go; let go before
+   * that, it is a right-click. (The pointer is captured only once it drags: captured sooner, the
+   * right-click would be the stage's, not the thing's.) A thing picked for a thread stays picked
+   * while the view moves, as with the other pans; a right-click lets it go. (`on`: what it is on,
+   * under the veil of a menu that the press closes.) */
+  function rightPress(e: PointerEvent, on = e.target as Element) {
+    if (!stage) return;
+    if (on.closest(".wall-dock, [data-wall-menus], [data-wall-bar]")) return void threadOff();
+    const from = inStage(e);
+    const was = document.activeElement as HTMLElement | null;
+    const caret = caretOf(was);
+    const held = heldPress(e, (ev: PointerEvent) => {
+      // (The board turned over, or the Wall's tour begun, the button held still meanwhile.)
+      if (!mine || wallTour.attached) return off();
+      const p = inStage(ev);
+      if (Math.hypot(p.x - from.x, p.y - from.y) < CLICK_PX) return;
+      off();
+      rightDragged();
+      // (The press gave the keyboard to the field it began on, a note's entry line for one: back
+      // where it was.)
+      const now = document.activeElement as HTMLElement | null;
+      if (now && now !== was && stage?.contains(now)) {
+        if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true });
+        else now.blur();
+      } else if (now === document.body && was?.isConnected && stage?.contains(was)) {
+        // (Or it took the keyboard off the thing on the Wall it was on: back there too.)
+        was.focus({ preventScroll: true });
+      }
+      // (In the field being typed in, the press moved the caret: back too.)
+      if (was && document.activeElement === was) caret?.();
+      // (From where it was pressed, so what was under the pointer stays under it: this move goes on
+      // to the stage, or the next one does, and the pan takes it from there.)
+      startPan(ev.pointerId, from, 2);
+    }, () => (off(), threadOff()), presses);
+    const off = () => {
+      window.removeEventListener("pointermove", held.move, true);
+      held.done();
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== e.pointerId) return;
+      off();
+      threadOff();
+    };
+    window.addEventListener("pointermove", held.move, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+  }
+
+  /** Where the caret (or the words selected) is in the field `el`: what puts it back (null: not a
+   * field). */
+  function caretOf(el: HTMLElement | null): (() => void) | null {
+    if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.selectionStart != null)) {
+      const { selectionStart, selectionEnd, selectionDirection } = el;
+      return () => el.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
+    }
+    const s = el?.isContentEditable ? getSelection() : null;
+    if (!s?.anchorNode || !s.focusNode) return null;
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = s;
+    return () => void (anchorNode.isConnected && focusNode.isConnected && s.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset));
+  }
+
+  /** The right button pressed while something is being typed (a line, the words of a Wall, the entry
+   * line): the typing goes on while the view moves, as with the other pans (the press would take
+   * the keyboard, and a line half typed would be added). A menu that opens takes it then. (On a
+   * field, the press is the field's: WebView2's own menu there pastes into it.) */
+  function rightKeepsTyping(e: MouseEvent) {
+    if (e.button === 2 && live && browserMenuAllowed(document.activeElement) && !browserMenuAllowed(e.target)) e.preventDefault();
+  }
+
   /** A drag that moves the view, by the pointer `id` from `at` (stage px), its `button` as
    * pressed. It holds the keys while it goes on, as the other gestures do (Ctrl+Shift+W never
    * turns the board under it), and Esc ends it where it is; its button let go where no pointerup
@@ -4214,7 +4296,7 @@
   </div>
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_interactive_supports_focus (the keys: App's `wallKey`; the things are reached by Tab, through the Wall's stop) -->
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions, a11y_interactive_supports_focus (the keys: App's `wallKey`; the things are reached by Tab, through the Wall's stop) -->
 <div
   class="stage"
   role="application"
@@ -4233,6 +4315,7 @@
   bind:clientHeight={stageH}
   use:wheel
   onpointerdowncapture={downFirst}
+  onmousedown={rightKeepsTyping}
   onpointerdown={down}
   onpointerover={hoverAt}
   onpointermove={(e) => (pointerAt(e), touchMove(e), threadMove(e))}

@@ -661,13 +661,16 @@ describe("the rest of the round, where it is", () => {
     expect(tourSrc).toContain('if (el.closest?.("input, textarea, select, [contenteditable]:not([contenteditable=\'false\'])")) wallTour.close("covered");');
   });
 
-  it("L2: one form, \"[Space]+drag\" (« [Espace]+glisser »), tight to the cap in the station and by the ghost hand", () => {
+  it("Move around: a drag with the right button, in its words and by the ghost hand (a small mouse, its right button lit as the hand holds)", () => {
     const fr = src("/src/lib/i18n/fr-walltour.ts");
-    expect(fr).toContain('"+drag": "+glisser",');
-    expect(fr).not.toContain('"+ drag"');
-    expect(station).toMatch(/\.glue\.plus kbd \{\n\s+margin-right: 0;/);
-    expect(tourSrc).toContain('word={t("+drag")}');
-    expect(src("/src/components/wall/WallTourGhost.svelte")).toContain('<span class="glue"><kbd class:down>{k}</kbd>{#if word && n === keys.length - 1}{word}{/if}</span>');
+    expect(fr).toContain('drag: "glisser",');
+    expect(fr).not.toContain("{pan}");
+    expect(tourSrc).toContain('<WallTourGhost kind="hand" down={hand.down} word={t("drag")} />');
+    const ghost = src("/src/components/wall/WallTourGhost.svelte");
+    // (With less motion it is drawn still: lit from the start.)
+    expect(tourSrc).toContain("hand = { ...p0, down: reduced() };");
+    expect(ghost).toMatch(/<span class="with" class:down>\n\s+<svg class="mouse"/);
+    expect(ghost).toMatch(/\.down \.mouse \.right \{\n\s+opacity: 1;/);
   });
 
   it("L8: no unused pieces: no `docked` prop, the demo's animations stopped, the quick tour's old Wall-step words gone", () => {

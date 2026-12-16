@@ -236,13 +236,13 @@ describe("the samples a station brings", () => {
 
 describe("a step's words with their keycaps", () => {
   it("are cut round the keycaps, what follows a keycap kept on its line with it", () => {
-    const filled = `The wheel moves the view and ${capMark(0)} zooms. ${capMark(1)}+drag carries it anywhere.`;
-    expect(capPieces(filled, ["Ctrl+wheel", "Space"])).toEqual([
+    const filled = `The wheel moves the view and ${capMark(0)} zooms; ${capMark(1)}, then drag.`;
+    expect(capPieces(filled, ["Ctrl+wheel", "Shift+1"])).toEqual([
       { text: "The wheel moves the view and " },
       { cap: "Ctrl+wheel", glue: "" },
-      { text: " zooms. " },
-      { cap: "Space", glue: "+drag" },
-      { text: " carries it anywhere." },
+      { text: " zooms; " },
+      { cap: "Shift+1", glue: "," },
+      { text: " then drag." },
     ]);
     expect(capPieces(`in the ${capMark(0)} menu`, ["?"])[1]).toEqual({ cap: "?", glue: "" });
     expect(capPieces(`menu ${capMark(0)}.`, ["?"])).toEqual([{ text: "menu " }, { cap: "?", glue: "." }]);

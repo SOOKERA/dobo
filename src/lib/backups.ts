@@ -60,23 +60,23 @@ export function noticeText(n: BackupNotice): string {
       const { why, ...args } = n.args;
       switch (why) {
         case "not_writable":
-          return t("The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) can’t be written to.", args);
+          return t("The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) can’t be written to.", args);
         case "full":
-          return t("The backup made before {app} {version} first opened your notes is in {path}: the drive of the backups folder you chose ({chosen}) is full.", args);
+          return t("The backup made before the update to {app} {version} is in {path}: the drive of the backups folder you chose ({chosen}) is full.", args);
         case "failed":
-          return t("The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) couldn’t be used.", args);
+          return t("The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) couldn’t be used.", args);
         default:
-          return t("The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) didn’t answer in time.", args);
+          return t("The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) didn’t answer in time.", args);
       }
     }
     case "update_backup_failed": {
       // (A cause of its own in the language of the moment; any other, Windows' or SQLite's words.)
       const { why, ...args } = n.args;
       return why === "full"
-        ? t("No backup could be made before {app} {version} first opened your notes: the drive is full.", args)
+        ? t("No backup could be made before the update to {app} {version}: the drive is full.", args)
         : why === "not_writable"
-          ? t("No backup could be made before {app} {version} first opened your notes: the data folder can’t be written to.", args)
-          : t("No backup could be made before {app} {version} first opened your notes: {error}", args);
+          ? t("No backup could be made before the update to {app} {version}: the data folder can’t be written to.", args)
+          : t("No backup could be made before the update to {app} {version}: {error}", args);
     }
   }
 }

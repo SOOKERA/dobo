@@ -4,7 +4,7 @@
 // itself (wallTourPlan.ts, WallTour.svelte), and the ways in (the "?" menu on a Wall, Settings, the
 // 1.5.0 users' toast, the quick tour's Wall step). « Visite du mur » for the tour, « Ensuite » for a
 // Then thread, « À suivre » for Up next, as in fr-wall.ts. A keycap in a step's words is a
-// placeholder ({pan}, {esc}…), its keys named by keysText (« Espace », « Échap », « Ctrl+Maj+W »).
+// placeholder ({fit}, {esc}…), its keys named by keysText (« Échap », « Ctrl+Maj+W »).
 // Laid down together (T0) so the engine (T1) and the way in (T2) never share this file.
 import type { Entry } from "../i18n.svelte";
 
@@ -29,14 +29,14 @@ export const walltour = {
   "The other side of your board": "L’autre côté de votre tableau",
   "The same notes, live: tick a task here and it’s ticked in the columns too. Notes from other boards can visit, their path over their title.":
     "Les mêmes notes, en direct : cochez une tâche ici, elle l’est aussi dans les colonnes. Des notes d’autres tableaux peuvent venir en visite, leur chemin au-dessus du titre.",
-  // 2. Beside the zoom (the ghost hand shows Space+drag). {zoom}: Ctrl+wheel; {pan}: Space; {fit}:
+  // 2. Beside the zoom (the ghost hand drags with the right button). {zoom}: Ctrl+wheel; {fit}:
   // Shift+1 (its key, never "Fit": docked, the zoom's button has no such word). The second line is
   // for someone whose wheel zooms the wall (Settings › The Wall).
   "Move around": "Se déplacer",
-  "The wheel moves the view and {zoom} zooms. {pan}+drag carries it anywhere; {fit} shows the whole wall.":
-    "La molette déplace la vue et {zoom} zoome. {pan}+glisser l’emmène où vous voulez ; {fit} montre tout le mur.",
-  "The wheel zooms. {pan}+drag carries the view anywhere; {fit} shows the whole wall.":
-    "La molette zoome. {pan}+glisser emmène la vue où vous voulez ; {fit} montre tout le mur.",
+  "The wheel moves the view and {zoom} zooms. Hold the right button and drag to go anywhere; {fit} shows the whole wall.":
+    "La molette déplace la vue et {zoom} zoome. Maintenez le bouton droit et glissez pour aller où vous voulez ; {fit} montre tout le mur.",
+  "The wheel zooms. Hold the right button and drag to go anywhere; {fit} shows the whole wall.":
+    "La molette zoome. Maintenez le bouton droit et glissez pour aller où vous voulez ; {fit} montre tout le mur.",
   // (A keycap that is a key and the wheel.)
   "Ctrl+wheel": "Ctrl+molette",
   // 3. Beside the dock (each tool's key over it). {words}: T; {zone}: Z.
@@ -76,9 +76,8 @@ export const walltour = {
   "Sample picture": "Image d’exemple",
   // (Under the sample picture, small: it is only shown, never kept.)
   "Sample · in memory": "Exemple · en mémoire",
-  // (Beside the ghost hand on the Move around step, tight after the Space keycap, as the step's
-  // words write it: "[Space]+drag".)
-  "+drag": "+glisser",
+  // (Beside the ghost hand on the Move around step, after a small mouse, its right button lit.)
+  drag: "glisser",
 
   // ---- The ways in ----
   // (The "?" menu on a Wall: first, a touch stronger, the quick tour below it.)

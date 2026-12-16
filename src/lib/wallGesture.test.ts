@@ -185,4 +185,43 @@ describe("the Wall's gestures use it (source)", () => {
     // (The lasso's Esc: called off, the selection back as it was.)
     expect(fn("startLasso")).toMatch(/escCalls\(\(\) => \{\n\s*end\(\);\n\s*if \(mine\) selected = base;/);
   });
+
+  it("the right button: a click until it has moved, then a pan; no capture before (the menu is the thing's)", () => {
+    expect(fn("downFirst")).toMatch(/if \(e\.button === 2 && !touch\) return rightPress\(e\);/);
+    const f = fn("rightPress");
+    expect(f).toMatch(/heldPress\(e, /);
+    expect(f).toMatch(/, presses\);\n/);
+    expect(f).toMatch(/< CLICK_PX\) return;\n\s*off\(\);\n\s*rightDragged\(\);/);
+    expect(f).toMatch(/startPan\(ev\.pointerId, from, 2\);/);
+    expect(f).not.toContain("setPointerCapture");
+    // (A thing picked for a thread: let go by a right-click, kept by the pan.)
+    expect(f.slice(f.indexOf("const up ="))).toMatch(/off\(\);\n\s*threadOff\(\);/);
+    expect(f.slice(f.indexOf("const held ="), f.indexOf("startPan("))).not.toContain("threadOff");
+  });
+
+  it("a right press on the paper keeps what is being typed; on a field it is the field's", () => {
+    expect(src("/src/components/wall/WallView.svelte")).toContain("onmousedown={rightKeepsTyping}");
+    expect(fn("rightKeepsTyping")).toMatch(/e\.button === 2 && live && browserMenuAllowed\(document\.activeElement\) && !browserMenuAllowed\(e\.target\)\) e\.preventDefault\(\);/);
+  });
+
+  it("a right-click held long keeps a new note that has no title yet: its menu takes the keyboard as the button comes up", () => {
+    // (On a Wall the press leaves the keyboard in the title (above), so only the right-click itself
+    // says the title was left for something in its note: 1.5.2 audit M1, the note went.)
+    const card = import.meta.glob<string>("/src/components/NoteCard.svelte", { query: "?raw", import: "default", eager: true })["/src/components/NoteCard.svelte"];
+    expect(card).toContain("oncontextmenucapture={() => (pressedAt = performance.now())}");
+  });
+
+  it("a right drag gives the keyboard back to the thing of the Wall it was on; no thing's menu mid-carry (1.5.2 audit L1, L3)", () => {
+    expect(fn("rightPress")).toMatch(/\} else if \(now === document\.body && was\?\.isConnected && stage\?\.contains\(was\)\) \{[^}]*was\.focus\(\{ preventScroll: true \}\);/);
+    expect(fn("openThingMenu")).toMatch(/if \(!mine \|\| rightClick\.carrying\) return;/);
+  });
+
+  it("a right press on an open menu's veil goes on to the Wall; turned over meanwhile, it ends (audit L1-L4)", () => {
+    const f = fn("rightPress");
+    expect(f).toMatch(/if \(!mine \|\| wallTour\.attached\) return off\(\);/);
+    expect(f).toMatch(/\}, \(\) => \(off\(\), threadOff\(\)\), presses\);/);
+    expect(f).toMatch(/if \(was && document\.activeElement === was\) caret\?\.\(\);/);
+    const app = import.meta.glob<string>("/src/App.svelte", { query: "?raw", import: "default", eager: true })["/src/App.svelte"];
+    expect([...app.matchAll(/class="ctx-veil[^\n]*veilPress\(e\)/g)].length).toBe(3);
+  });
 });

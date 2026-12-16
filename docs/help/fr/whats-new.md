@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 1.5.2
+
+Dobo 1.5.2 vous permet de vous déplacer sur un mur en glissant avec le bouton droit de la souris, et veille à ce que chaque mise à jour sauvegarde d’abord vos notes.
+
+### L’essentiel
+
+- **Maintenez le bouton droit et faites glisser pour déplacer la vue du mur**, depuis n’importe quel endroit, même une note ou une image, quel que soit l’outil en main, et même quand un menu est ouvert. Sans glisser, un clic droit ouvre le menu habituel. La visite du mur le montre aussi. Voir [Le mur](the-wall.md#se-déplacer).
+
+### Aussi
+
+- Si vous revenez à une version plus ancienne de Dobo, puis refaites la mise à jour, Dobo fait désormais une nouvelle sauvegarde de vos notes avant, comme à chaque mise à jour. Voir [Installer et mettre à jour](install-and-update.md#mises-à-jour).
+- Si le dossier des sauvegardes que vous avez choisi cesse de répondre pendant la sauvegarde faite avant une mise à jour, celle-ci va maintenant toujours dans le dossier des données.
+
 ## 1.5.1
 
 Dobo 1.5.1 ajoute une courte visite du mur, faite directement sur le vôtre, qu’elle laisse exactement comme il était.

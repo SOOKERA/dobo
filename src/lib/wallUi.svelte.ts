@@ -58,6 +58,9 @@ export interface WallHands {
   /** A thread being drawn from a thing picked (the thread tool, a dot clicked) called off; false:
    * none was (Esc). */
   threadOff(): boolean;
+  /** The right button pressed on the veil of a menu over it (App's): the menu closes, and a drag
+   * moves the view, as a press on the Wall itself. */
+  rightPress(e: PointerEvent): void;
   /** The words, zones and pictures selected taken off the wall, ONE step (Delete), or the thread
    * selected; notes stay. Whether anything was selected (the key is the Wall's then). */
   remove(): boolean;

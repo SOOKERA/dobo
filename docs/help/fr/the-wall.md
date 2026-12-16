@@ -29,7 +29,7 @@ Refaites-la quand vous voulez : **Visite du mur** en haut du menu **?** dans le
 ## Se déplacer
 
 - **La molette** déplace la vue (avec **Maj**, de côté), tout comme le défilement à deux doigts d’un pavé tactile (ou les deux zooment, si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome**). **Ctrl+molette**, ou un pincement, zoome autour du pointeur.
-- **Espace + glisser**, le bouton du milieu de la souris, ou l’outil **Déplacer la vue** (la main) fait glisser la vue.
+- **Glissez avec le bouton droit de la souris**, depuis n’importe quel endroit du mur, même une note ou une image, pour déplacer la vue. Sans glisser, un clic droit ouvre le menu habituel. **Espace + glisser**, le bouton du milieu ou l’outil **Déplacer la vue** (la main) la déplacent aussi.
 - **Le zoom**, en bas à droite, là où sont les **A A A** sur les colonnes : **−** et **+**, le pourcentage (cliquez dessus pour revenir à 100 %) et **Ajuster**, qui montre tout le mur d’un coup. De 10 % à 400 %. Au clavier : **+** / **−** (ou **Ctrl +** / **Ctrl −**), **Ctrl 0** pour 100 % et **Maj+1** pour tout afficher.
 
 Sur le mur, la taille des notes ne bouge pas : **Ctrl+molette** et **Ctrl +** / **Ctrl −** zooment le mur à la place. Chaque tableau se souvient de l’endroit où vous avez laissé sa vue.
@@ -105,7 +105,7 @@ Sélectionnez une image : une petite barre apparaît au-dessus (en dessous quan
 - **Taille réelle** : un pixel de l’image pour un pixel du mur à 100 %, sans bouger son centre.
 - **Pivoter d’un quart de tour**, dans le sens des aiguilles d’une montre. Pour faire pivoter une image librement, maintenez **Maj** et faites tourner l’un de ses coins : elle s’arrête d’elle-même quand elle est droite, à chaque quart de tour et sur les diagonales (ajoutez **Alt** pour tourner sans ces arrêts), et affiche son angle pendant que vous tournez ; **Échap** annule le geste.
 - **Retourner de gauche à droite**, telle que vous la voyez, même pivotée. **Retourner de haut en bas** est dans **⋯**.
-- **Rogner** : l’image entière apparaît, assombrie, autour d’un cadre. Faites glisser les coins et les côtés du cadre, ou le cadre lui-même ; les flèches le déplacent et **Ctrl+flèches** le redimensionnent, tel que vous le voyez, même sur une image pivotée. **Entrée**, **Rogner** à nouveau ou un clic ailleurs valident le cadrage (déplacer la vue entre-temps, avec **Espace** ou le bouton du milieu, laisse le cadre ouvert) ; **Échap** ou **Ctrl+Z** laisse l’image comme avant. Un message dit que l’image est rognée et que l’original est conservé, avec **Annuler** : le fichier lui-même n’est jamais modifié. **Afficher l’image entière**, dans **⋯**, la rend en entier.
+- **Rogner** : l’image entière apparaît, assombrie, autour d’un cadre. Faites glisser les coins et les côtés du cadre, ou le cadre lui-même ; les flèches le déplacent et **Ctrl+flèches** le redimensionnent, tel que vous le voyez, même sur une image pivotée. **Entrée**, **Rogner** à nouveau ou un clic ailleurs valident le cadrage (déplacer la vue entre-temps, avec le bouton droit, **Espace** ou le bouton du milieu, laisse le cadre ouvert) ; **Échap** ou **Ctrl+Z** laisse l’image comme avant. Un message dit que l’image est rognée et que l’original est conservé, avec **Annuler** : le fichier lui-même n’est jamais modifié. **Afficher l’image entière**, dans **⋯**, la rend en entier.
 - **Niveaux de gris** : l’image en nuances de gris (un nouveau clic lui rend ses couleurs).
 - **Transparence** : de 10 % à 100 %. L’image change pendant que vous faites glisser le curseur, et le changement s’annule d’un seul coup une fois relâché.
 - **Ouvrir dans la visionneuse**, et **Faire flotter par-dessus tout** (une image à la fois : voir [Faire flotter par-dessus tout](#faire-flotter-par-dessus-tout)). Dans une fenêtre étroite, ils sont dans **⋯**.
@@ -123,7 +123,7 @@ Prenez le **Crayon** dans la barre d’outils (ou appuyez sur **D**) pour annote
 - **Chaque trait s’annule d’un seul coup.** **Échap** pendant que vous dessinez ne laisse rien.
 - **La Gomme** (**E**, ou la gomme du plateau) efface des traits entiers : cliquez sur l’un d’eux, ou glissez sur plusieurs. Ils s’estompent à mesure et s’effacent ensemble quand vous relâchez, ce qui s’annule d’un seul coup. **Échap** pendant que vous glissez n’efface rien. Elle n’atteint que les traits visibles, jamais ceux qu’une note, un texte ou une autre image recouvre.
 - **Effacer ses traits**, dans le menu d’une image, efface tous ses traits d’un coup, ce qui s’annule aussi d’un seul coup. C’est le chemin du clavier : les traits ne sont pas des arrêts quand vous parcourez le mur avec **Tab**.
-- Le crayon en main, la molette, **Espace + glisser** et le bouton du milieu déplacent toujours la vue, tout comme un doigt sur un écran tactile ; un stylet dessine comme la souris.
+- Le crayon en main, la molette, le bouton droit, **Espace + glisser** et le bouton du milieu déplacent toujours la vue, tout comme un doigt sur un écran tactile ; un stylet dessine comme la souris.
 
 Un trait garde l’épaisseur qu’il avait à l’écran quand vous l’avez tracé : en zoomant, vous dessinez plus fin.
 
@@ -184,7 +184,7 @@ Un tableau, un style, sur ses deux côtés : le panneau Style marche aussi depu
 
 En bas, la barre d’outils réunit : **Sélectionner**, **Déplacer la vue** | **Nouvelle note**, **Texte**, **Zone**, **Fil**, **Crayon**, **Ajouter des images…** | **Annuler**. Pointez un outil pour voir son nom et sa touche.
 
-Dans une fenêtre étroite (ancrée, ou une petite fenêtre flottante), elle est plus courte : **Sélectionner** | **Nouvelle note**, **Texte**, **Fil**, **Crayon**, **Ajouter des images…** | le pourcentage du zoom, qui ouvre un petit menu : **Revenir à 100 %** et **Tout afficher**. **Z** fait toujours une zone, et **Espace + glisser** déplace toujours la vue. Les pastilles « À trier » quittent alors la barre du mur ; le bouton « À trier » de l’en-tête reste.
+Dans une fenêtre étroite (ancrée, ou une petite fenêtre flottante), elle est plus courte : **Sélectionner** | **Nouvelle note**, **Texte**, **Fil**, **Crayon**, **Ajouter des images…** | le pourcentage du zoom, qui ouvre un petit menu : **Revenir à 100 %** et **Tout afficher**. **Z** fait toujours une zone, et glisser avec le bouton droit, ou **Espace + glisser**, déplace toujours la vue. Les pastilles « À trier » quittent alors la barre du mur ; le bouton « À trier » de l’en-tête reste.
 
 Le crayon en main, son plateau de couleurs et la gomme se tiennent au-dessus de la barre, quelle que soit la largeur.
 
@@ -202,7 +202,7 @@ Ses images, son texte, ses zones et ses fils partent avec lui, et la question le
 
 - **Retourner un tableau** indique sa touche, **Ctrl+Maj+W**.
 - **S’ouvre sur** : **Dernier côté utilisé** (au départ : chaque tableau s’ouvre sur le côté où il était la dernière fois) ou **Toujours les colonnes** (les marques de mur de l’arbre disparaissent aussi).
-- **La molette sur le mur** : **Déplace la vue** (au départ) ou **Zoome**. **Ctrl+molette** zoome dans les deux cas, et **Espace + glisser** (ou le bouton du milieu) déplace la vue.
+- **La molette sur le mur** : **Déplace la vue** (au départ) ou **Zoome**. **Ctrl+molette** zoome dans les deux cas, et glisser avec le bouton droit (ou **Espace + glisser**, ou le bouton du milieu) déplace la vue.
 - **Visite du mur** : **Faire la visite** la relance (voir [Visite du mur](#visite-du-mur)). Elle est aussi dans **Paramètres › Aide**.
 
 **Paramètres › Clavier** liste les touches du mur sous **Sur le mur**.
@@ -237,7 +237,7 @@ Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’
 | Maj+F10 · touche Menu | Le menu de l’élément où se trouve le clavier |
 | + / − · Ctrl + / Ctrl − | Zoom avant, zoom arrière |
 | Ctrl 0 · Maj+1 | 100 % · tout afficher |
-| Espace + glisser | Déplacer la vue |
+| Espace + glisser · glisser avec le bouton droit | Déplacer la vue |
 | Échap | Fermer un menu ; puis quitter la ligne, pour revenir sur sa note ; puis lâcher l’élément choisi pour un fil, puis l’outil en main, puis la sélection ; puis revenir aux colonnes (maintenue enfoncée, elle s’arrête avant) |
 | Retour arrière (rien de sélectionné) · Alt+Gauche · bouton Précédent | Revenir aux colonnes |
 | Ctrl+Z · Ctrl+Y | Annuler · rétablir |

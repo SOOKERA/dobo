@@ -29,7 +29,7 @@ Take it again whenever you like: **Tour of the wall** at the top of the **?** me
 ## Move around
 
 - **The wheel** moves the view (with **Shift**, sideways), and so does a touchpad's two-finger scroll (or both zoom, with **Settings › The Wall › The wheel on the wall** set to **Zooms**). **Ctrl+wheel**, or a pinch, zooms about the pointer.
-- **Space + drag**, the middle mouse button, or the **Move the view** tool (the hand) drags the view.
+- **Drag with the right mouse button**, from anywhere on the Wall, a note or a picture too, to move the view. Without dragging, a right-click opens the usual menu. **Space + drag**, the middle button, or the **Move the view** tool (the hand) drags it too.
 - **The zoom**, at the bottom right where **A A A** sits on the columns: **−** and **+**, the percentage (click it for 100%) and **Fit**, which shows everything on the Wall at once. From 10% to 400%. The keys are **+** / **−** (or **Ctrl +** / **Ctrl −**), **Ctrl 0** for 100% and **Shift+1** to fit.
 
 On the Wall the note size stays as it is: **Ctrl+wheel** and **Ctrl +** / **Ctrl −** zoom the Wall instead. Each board remembers where you left its view.
@@ -105,7 +105,7 @@ Select a picture and a small bar comes over it (under it when there's no room ab
 - **Actual size**: one pixel of the picture for one pixel of the Wall at 100%, its middle where it was.
 - **Rotate a quarter turn**, clockwise. To turn a picture freely, hold **Shift** and drag one of its corners round: it snaps to upright, to each quarter turn and to the diagonals (hold **Alt** as well to turn it without snapping), and shows its angle as you go; **Esc** calls it off.
 - **Flip left to right**, as you see it, whatever its turn. **Flip upside down** is in **⋯**.
-- **Crop**: the whole picture shows, darkened, round a frame. Drag the frame's corners and sides, or the frame itself; the arrows move it and **Ctrl+arrows** size it, as you see it, even on a turned picture. **Enter**, **Crop** again or a click elsewhere keeps the crop (moving the view meanwhile, with **Space** or the middle button, leaves the frame open); **Esc** or **Ctrl+Z** leaves the picture as it was. A message says "Cropped “Hangar”. The original is kept", with **Undo**: the file itself is never changed. **Show the whole picture**, in **⋯**, brings all of it back.
+- **Crop**: the whole picture shows, darkened, round a frame. Drag the frame's corners and sides, or the frame itself; the arrows move it and **Ctrl+arrows** size it, as you see it, even on a turned picture. **Enter**, **Crop** again or a click elsewhere keeps the crop (moving the view meanwhile, with the right button, **Space** or the middle button, leaves the frame open); **Esc** or **Ctrl+Z** leaves the picture as it was. A message says "Cropped “Hangar”. The original is kept", with **Undo**: the file itself is never changed. **Show the whole picture**, in **⋯**, brings all of it back.
 - **Grey**: the picture in shades of grey (press it again for its colours).
 - **See-through**: from 10% to 100%. The picture changes as you slide, and the change is one **Undo** once you let go.
 - **Open in the Viewer**, and **Float on top** (one picture at a time: see [Float on top](#float-on-top)). In a narrow window, they're in **⋯**.
@@ -123,7 +123,7 @@ Pick the **Pencil** in the dock (or press **D**) to mark up a picture: a ring ro
 - **Each stroke is one Undo.** **Esc** while you draw leaves nothing.
 - **The Eraser** (**E**, or the eraser in the tray) takes off whole strokes: click one, or drag across several. They fade as you go and are erased together when you let go, as one **Undo**. **Esc** while you drag erases nothing. It reaches only the strokes you can see, never those under a note, some words or another picture.
 - **Erase its strokes**, in a picture's menu, takes off all of its strokes at once, as one **Undo**. It's the keyboard's way to them: strokes aren't stops when you **Tab** through the Wall.
-- With the pencil in hand, the wheel, **Space + drag** and the middle button still move the view, and so does a finger on a touch screen; a pen draws as the mouse does.
+- With the pencil in hand, the wheel, the right button, **Space + drag** and the middle button still move the view, and so does a finger on a touch screen; a pen draws as the mouse does.
 
 A stroke keeps the width it had on screen as you drew it: zoomed in, you draw finer.
 
@@ -184,7 +184,7 @@ One board, one look, on both sides: the Style panel works from the Wall too, and
 
 At the bottom, the dock holds the tools: **Select**, **Move the view** | **New note**, **Words**, **Zone**, **Thread**, **Pencil**, **Add pictures…** | **Undo**. Point at one to see its name and its key.
 
-In a narrow window (docked, or a small floating one), the dock is shorter: **Select** | **New note**, **Words**, **Thread**, **Pencil**, **Add pictures…** | the zoom's percentage, which opens a small menu: **Back to 100%** and **Fit everything in view**. **Z** still makes a zone, and **Space + drag** still moves the view. The Inbox's chips leave the Wall's bar there; the header's Inbox stays.
+In a narrow window (docked, or a small floating one), the dock is shorter: **Select** | **New note**, **Words**, **Thread**, **Pencil**, **Add pictures…** | the zoom's percentage, which opens a small menu: **Back to 100%** and **Fit everything in view**. **Z** still makes a zone, and a drag with the right button, or **Space + drag**, still moves the view. The Inbox's chips leave the Wall's bar there; the header's Inbox stays.
 
 With the pencil in hand, its tray of colours and the eraser sits over the dock, at every width.
 
@@ -202,7 +202,7 @@ Its pictures, words, zones and threads go with it, and the question counts them:
 
 - **Turn a board over** shows its key, **Ctrl+Shift+W**.
 - **Opens on**: **Last side used** (at first: each board opens on the side it was on last) or **Always Columns** (the tree's wall marks go too).
-- **The wheel on the wall**: **Pans** (at first) or **Zooms**. **Ctrl+wheel** zooms either way, and **Space + drag** (or the middle button) moves the view.
+- **The wheel on the wall**: **Pans** (at first) or **Zooms**. **Ctrl+wheel** zooms either way, and a drag with the right button (or **Space + drag**, or the middle button) moves the view.
 - **Tour of the wall**: **Take the tour** starts it again (see [Tour of the wall](#tour-of-the-wall)). It's in **Settings › Help** too.
 
 **Settings › Keyboard** lists the Wall's keys under **On the wall**.
@@ -237,7 +237,7 @@ These work while the Wall shows and you're not typing. With a line selected insi
 | Shift+F10 · Menu key | The menu of the thing the keyboard is on |
 | + / − · Ctrl + / Ctrl − | Zoom in, zoom out |
 | Ctrl 0 · Shift+1 | 100% · fit everything in view |
-| Space + drag | Move the view |
+| Space + drag · right-button drag | Move the view |
 | Esc | Close a menu; then leave the line, back onto its note; then let go of a thing picked for a thread, then the tool in hand, then the selection; then back to the columns (held down, it stops before that) |
 | Backspace (nothing selected) · Alt+Left · mouse back | Back to the columns |
 | Ctrl+Z · Ctrl+Y | Undo · redo |

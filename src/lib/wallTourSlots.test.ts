@@ -68,12 +68,12 @@ describe("the Wall tour's words", () => {
   it("each step's placeholders are its keycaps, and read naturally in both languages", () => {
     for (const id of WALL_STEPS) expect(placeholders(WALL_PLAN[id].text), id).toEqual(Object.keys(WALL_PLAN[id].caps).sort());
     // (The wheel set to zoom: its own line, with the same keys, D2.)
-    expect(placeholders(WALL_PLAN.move.zoomText!)).toEqual(["fit", "pan"]);
+    expect(placeholders(WALL_PLAN.move.zoomText!)).toEqual(["fit"]);
     expect(WALL_PLAN.move.zoomText).toContain("The wheel zooms.");
-    expect(say("move")).toBe("The wheel moves the view and [[Ctrl+wheel]] zooms. [[Space]]+drag carries it anywhere; [[Shift+1]] shows the whole wall.");
+    expect(say("move")).toBe("The wheel moves the view and [[Ctrl+wheel]] zooms. Hold the right button and drag to go anywhere; [[Shift+1]] shows the whole wall.");
     expect(say("back")).toBe("After the tour, ‹\u00a0Back, [[Esc]] or [[Ctrl+Shift+W]] turns the board over again. Find this tour in the [[?]] menu.");
     i18n.choice = "fr";
-    expect(say("move")).toBe("La molette déplace la vue et [[Ctrl+molette]] zoome. [[Espace]]+glisser l’emmène où vous voulez\u202f; [[Maj+1]] montre tout le mur.");
+    expect(say("move")).toBe("La molette déplace la vue et [[Ctrl+molette]] zoome. Maintenez le bouton droit et glissez pour aller où vous voulez\u202f; [[Maj+1]] montre tout le mur.");
     expect(say("back")).toBe("Après la visite, ‹\u00a0Retour, [[Échap]] ou [[Ctrl+Maj+W]] vous ramène aux colonnes. Retrouvez cette visite dans le menu [[?]].");
     expect(say("pencil")).toBe("[[D]] prend le crayon\u00a0: dessinez sur une image comme sur un tirage, les traits la suivent. [[E]] pour la gomme.");
   });
@@ -85,7 +85,7 @@ describe("the Wall tour's plan", () => {
     expect(Object.keys(WALL_PLAN).sort()).toEqual([...WALL_STEPS].sort());
     expect(WALL_STEPS.map((id) => WALL_PLAN[id].beside)).toEqual(["notes", "zoom", "dock", "picture", "picture", "thread", "switch"]);
     expect(WALL_STEPS.map((id) => WALL_PLAN[id].layer)).toEqual(["world", "glass", "glass", "world", "world", "world", "glass"]);
-    // (The ghost hand, only where pointing can't teach: Space+drag, the pencil's ring.)
+    // (The ghost hand, only where pointing can't teach: the right button's drag, the pencil's ring.)
     expect(WALL_STEPS.filter((id) => WALL_PLAN[id].hand)).toEqual(["move", "pencil"]);
     // (A thing of the wall's own brings a sample when the wall has none; a control never does.)
     for (const id of WALL_STEPS) expect(WALL_PLAN[id].sample != null, id).toBe(WALL_PLAN[id].layer === "world");

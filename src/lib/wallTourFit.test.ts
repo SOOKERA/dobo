@@ -111,7 +111,7 @@ describe("C1, C2 · the thread ends under its station", () => {
       expect(holds(st, grow({ ...p, w: 0, h: 0 }, 21))).toBe(true);
     }
   });
-  it("and stays under it as the view is carried by Space+drag (it goes further in, either way)", () => {
+  it("and stays under it as the view is carried by the ghost hand (it goes further in, either way)", () => {
     for (const [x, y] of [[22, 22], [318, 22], [22, 148], [318, 148], [170, 85]]) {
       const d = panWay({ x, y }, st);
       expect(Math.abs(d.x)).toBe(120);

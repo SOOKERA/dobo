@@ -119,7 +119,7 @@ The arrows and the line's keys work while the keyboard is in the Calendar; Page 
 | Ctrl+A · Ctrl+D | Select everything · duplicate the selected words and zones (held down: one copy) |
 | Shift+F10 · Menu key | The menu of the thing the keyboard is on |
 | + / − · Ctrl + / Ctrl − · Ctrl 0 · Shift+1 | Zoom in, zoom out, 100%, fit everything in view |
-| Space + drag | Move the view |
+| Space + drag · right-button drag | Move the view |
 | Esc | Close a menu; then leave the line, back onto its note; then let go of a thing picked for a thread, then the tool in hand, then the selection; then back to the columns (held down, it stops before that) |
 | Backspace (nothing selected) · Alt+Left · mouse back | Back to the columns |
 
@@ -187,6 +187,7 @@ They work while the Wall shows and you're not typing; with a line selected in a 
 | Drop a .ztheme file on the board | Import a look |
 | Mouse side buttons (back / forward) | Back one level / forward again |
 | Wheel, or two fingers on a touchpad, on a Wall | Move the view (Shift: sideways), or zoom with **Settings › The Wall › The wheel on the wall** set to **Zooms**; a pinch zooms |
+| Drag with the right button (or the middle one), anywhere on a Wall | Move the view; without dragging, a right-click opens the usual menu |
 | Drag on a Wall's bare paper | Select what the box touches (Shift: add to the selection) |
 | Drag a note on a Wall by its title bar | Move it (and what's selected with it); Alt: no lining up |
 | Drag a zone by its name or edge | Move it with what's inside (Alt: the zone alone) |

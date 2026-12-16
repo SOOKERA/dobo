@@ -761,6 +761,7 @@
   /** Its gestures, under Help (the wheel's follows the setting). */
   const WALL_GESTURES: [Key, Key][] = [
     ["Drag on a wall’s bare paper", "selects with a box"],
+    ["Drag with the right button on a wall", "moves the view, wherever you start"],
     ["Drag from a dot beside a thing on a wall", "draws a thread to another"],
     ["Drop or paste pictures on a wall", "puts them there"],
   ];
@@ -1064,7 +1065,7 @@
       {/each}
     </div>
     <div class="line">
-      <span>{t("The wheel on the wall")} <small>{t("Ctrl + wheel zooms either way; Space + drag moves the view.")}</small></span>
+      <span>{t("The wheel on the wall")} <small>{t("Ctrl + wheel zooms either way; dragging with the right button moves the view.")}</small></span>
     </div>
     <div class="tabs two" role="radiogroup" aria-label={t("The wheel on the wall")} use:roving>
       {#each WALL_WHEEL_CHOICES as [k, label] (k)}
@@ -1357,7 +1358,7 @@
         <span class="keys">{k.split(" · ").map(keysText).join(" · ")}</span><span class="what">{what}</span>
       {/each}
       <h4 class="span">{t("Gestures")}</h4>
-      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over a Boards button", "opens the boards, to drop it on one"], ["Click the word Next", "opens the Calendar"], ["Click a line in the Calendar", "changes its words (right-click: its menu)"], ["Click a day’s number in the Month", "opens that day in the Agenda"], ["Drag a line onto a day of the Calendar", "opens its When card there, its time ready"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size (on a wall: its zoom)"], ...WALL_GESTURES, ["The wheel on a wall", wallWheels === "zoom" ? "zooms; Space + drag moves the view" : "moves the view; Ctrl + wheel zooms"]] as const as [g, what] (g)}
+      {#each [["Click the Inbox strip", "opens or folds it; its pin keeps it open"], ["Drag a line out of the Inbox", "files it in the note you drop it on"], ["Drag a task just under the Inbox", "opens today’s hours there, to give it a time"], ["Drag a line onto a task", "makes it one of its steps"], ["Drag a line onto a note", "moves it there"], ["Drag a line onto an empty spot", "starts a new note with it, right there"], ["Drag a note", "rearranges the board"], ["Drag a note’s right edge", "makes it wide"], ["Drag a note onto a board in the tree", "moves it to that board"], ["Hold a note over a Boards button", "opens the boards, to drop it on one"], ["Click the word Next", "opens the Calendar"], ["Click a line in the Calendar", "changes its words (right-click: its menu)"], ["Click a day’s number in the Month", "opens that day in the Agenda"], ["Drag a line onto a day of the Calendar", "opens its When card there, its time ready"], ["Drag a board or folder in the tree", "reorders it, or puts it in a folder"], ["Double-click a board or folder", "renames it"], ["Drop a picture or a file on a note", "keeps it there"], ["Right-click the board", "starts a new note there, or changes the background"], ["Ctrl + wheel", "note size (on a wall: its zoom)"], ...WALL_GESTURES, ["The wheel on a wall", wallWheels === "zoom" ? "zooms; dragging with the right button moves the view" : "moves the view; Ctrl + wheel zooms"]] as const as [g, what] (g)}
         <span class="gesture">{t(g)}</span><span class="what">{t(what)}</span>
       {/each}
     </div>

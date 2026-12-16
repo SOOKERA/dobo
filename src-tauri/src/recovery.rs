@@ -1477,9 +1477,9 @@ mod tests {
     }
 
     /// A start that goes no further than the backup (the notes then don't open): the next one
-    /// makes none again for the same version, so the others are never pushed out.
+    /// makes none again for the same notes, so the others are never pushed out.
     #[test]
-    fn one_backup_per_version_however_many_starts() {
+    fn one_backup_per_update_however_many_starts() {
         let data = temp("onceper");
         notes_with(&data, "Mine");
         let conn = peek(&notes_file(&data), true).unwrap();
@@ -1488,8 +1488,116 @@ mod tests {
         for k in 1..4 {
             assert_eq!(backup::before_update(&conn, &data, "9.1.0", db::now_ms() + k * 2000).unwrap(), None);
         }
+        drop(conn);
+        // (Opened afresh each time, as a start does.)
+        for k in 4..7 {
+            let conn = peek(&notes_file(&data), k % 2 == 0).unwrap();
+            assert_eq!(backup::before_update(&conn, &data, "9.1.0", db::now_ms() + k * 2000).unwrap(), None);
+        }
         assert_eq!(backups_in(&data).len(), 1);
+        // A start that stopped half-way through adding what the new version needs: one more, and
+        // none after it, whether those changes are still in the journal or folded in.
+        {
+            let held = db::open(&notes_file(&data)).unwrap();
+            held.execute_batch("ALTER TABLE notes ADD COLUMN half_way INTEGER").unwrap();
+            assert!(std::fs::metadata(data.join(format!("{}-wal", paths::DB_FILE))).is_ok_and(|m| m.len() > 0), "in the journal");
+            assert!(backup::before_update(&held, &data, "9.1.0", db::now_ms() + 14_000).unwrap().is_some());
+            assert_eq!(backup::before_update(&held, &data, "9.1.0", db::now_ms() + 16_000).unwrap(), None);
+            held.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+            assert_eq!(backup::before_update(&held, &data, "9.1.0", db::now_ms() + 18_000).unwrap(), None);
+        }
+        assert_eq!(backups_in(&data).len(), 2);
+        // Back and forth with notes written between: each update its own, the oldest going first.
+        let mut made = backups_in(&data);
+        for k in 10..15 {
+            let conn = db::open(&notes_file(&data)).unwrap();
+            db::create_note(&conn, &format!("Since {k}"), "work", "soft", "Butter").unwrap();
+            let b = backup::before_update(&conn, &data, "9.1.0", db::now_ms() + k * 2000).unwrap().expect("its own");
+            made.push(b.dir.file_name().unwrap().to_string_lossy().to_string());
+        }
+        let left = backups_in(&data);
+        // (The last 3, beside the one just made, which is never removed.)
+        assert_eq!(left.len(), 4, "cleaned up as any of its kind: {left:?}");
+        assert_eq!(left, made[made.len() - left.len()..], "the newest stay");
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// Back to the older version, notes written there, then the same new version again: a second
+    /// real update, with a backup of its own, the first one kept; and none at the starts between.
+    /// (In the data folder's own backups, or in the folder chosen in Settings.)
+    #[test]
+    fn updating_again_to_the_same_version_backs_up_what_was_written_since() {
+        for chosen in [false, true] {
+            let data = temp(if chosen { "again-chosen" } else { "again" });
+            let root = if chosen { data.join("Mine") } else { data.join("backups") };
+            let now = db::now_ms();
+            let mut at = now;
+            let mut start = |v: &str| {
+                at += 2000;
+                let Look::Open(conn) = look_with(&data, v, at) else { panic!("{v} opens the notes") };
+                conn
+            };
+            let made = || -> Vec<PathBuf> {
+                let mut v: Vec<PathBuf> = std::fs::read_dir(&root).map(|it| it.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+                v.sort();
+                v
+            };
+            let held = |dir: &Path| titles(&Connection::open(dir.join(paths::DB_FILE)).unwrap());
+            {
+                let conn = start("1.5.1");
+                db::create_note(&conn, "First", "work", "soft", "Butter").unwrap();
+                if chosen {
+                    db::set_setting(&conn, "backup_dir", &serde_json::json!(root.to_string_lossy())).unwrap();
+                }
+            }
+            drop(start("9.1.0"));
+            drop(start("9.1.0"));
+            assert_eq!(made().len(), 1);
+            let first = made()[0].clone();
+            {
+                let conn = start("1.5.1");
+                db::create_note(&conn, "Written since", "work", "soft", "Butter").unwrap();
+            }
+            drop(start("1.5.1"));
+            assert_eq!(made().len(), 1, "none for the older version");
+            drop(start("9.1.0"));
+            let both = made();
+            assert_eq!(both.len(), 2, "a backup of its own for the second update: {both:?}");
+            assert_eq!(both[0], first, "the first one kept");
+            assert_eq!(held(&both[0]), ["First"]);
+            assert_eq!(held(&both[1]), ["First", "Written since"]);
+            // The same version's next starts, whatever is written there: none.
+            for k in 0..3 {
+                let conn = start("9.1.0");
+                db::create_note(&conn, &format!("Later {k}"), "work", "soft", "Butter").unwrap();
+            }
+            assert_eq!(made(), both);
+            let _ = std::fs::remove_dir_all(&data);
+        }
+    }
+
+    /// Two updates to the same version at the same second of the clock (set back between them, as
+    /// each autumn): the second has its backup all the same, under the next second's name.
+    #[test]
+    fn a_clock_set_back_never_hides_an_updates_backup() {
+        for chosen in [false, true] {
+            let data = temp(if chosen { "clock-chosen" } else { "clock" });
+            notes_with(&data, "Mine");
+            let conn = db::open(&notes_file(&data)).unwrap();
+            if chosen {
+                db::set_setting(&conn, "backup_dir", &serde_json::json!(data.join("Mine").to_string_lossy())).unwrap();
+            }
+            let now = db::now_ms();
+            let first = backup::before_update(&conn, &data, "9.1.0", now).unwrap().expect("the first").dir;
+            db::create_note(&conn, "Written since", "work", "soft", "Butter").unwrap();
+            let second = backup::before_update(&conn, &data, "9.1.0", now).unwrap().expect("the second").dir;
+            assert!(first != second && second.to_string_lossy().ends_with("-before-update-9.1.0"));
+            assert_eq!(second.parent(), first.parent());
+            let held = |dir: &Path| titles(&Connection::open(dir.join(paths::DB_FILE)).unwrap());
+            assert_eq!((held(&first), held(&second)), (vec!["Mine".to_string()], vec!["Mine".to_string(), "Written since".to_string()]));
+            drop(conn);
+            let _ = std::fs::remove_dir_all(&data);
+        }
     }
 
     /// The backups folder chosen in Settings can't be used (a drive that is gone): the backup

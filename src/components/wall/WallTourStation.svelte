@@ -58,7 +58,7 @@
   <button class="x" aria-label={last ? t("Close the tour") : t("Skip the tour")} data-tip={last ? t("Close the tour") : t("Skip the tour")} data-tip-keys="Esc" onclick={onClose}><Icon name="close" size={14} stroke={2} /></button>
   <h2 class="title" id="{uid}-title">{title}</h2>
   <p class="text" class:more id="{uid}-text" bind:this={textEl} onscroll={most != null ? look : undefined} {...most != null ? { tabindex: -1 } : {}}>
-    {#each pieces as p, k (k)}{#if "cap" in p}<span class="glue" class:plus={p.glue.startsWith("+")}><kbd>{p.cap}</kbd>{p.glue}</span>{:else}{p.text}{/if}{/each}
+    {#each pieces as p, k (k)}{#if "cap" in p}<span class="glue"><kbd>{p.cap}</kbd>{p.glue}</span>{:else}{p.text}{/if}{/each}
   </p>
   <div class="foot">
     <div class="dots" aria-hidden="true">
@@ -248,13 +248,9 @@
     color: var(--soft);
     white-space: nowrap;
   }
-  /* A keycap and what is glued after it ("." or "+drag"): one piece, on one line; "+drag" tight
-     to its cap, as the ghost hand writes it. */
+  /* A keycap and what is glued after it ("." or ","): one piece, on one line. */
   .glue {
     white-space: nowrap;
-  }
-  .glue.plus kbd {
-    margin-right: 0;
   }
   .foot {
     display: flex;

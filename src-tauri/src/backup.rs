@@ -1247,8 +1247,12 @@ fn older(stored: Option<&str>, running: &str) -> bool {
 /// yet changed: `db::open` adds what the new version needs), a backup of them as they are, with
 /// their pictures, in the backups folder (the one chosen in Settings, or `data`'s): its own kind,
 /// "before-update-<version>". None when none is needed (the notes were opened by this version or
-/// a newer one, or there are none yet), or one was made for this version already (a start that
-/// went no further: never a new one at each start, pushing out the others).
+/// a newer one, or there are none yet), or one made for this version holds these very notes (a
+/// start that went no further: never a new one at each start, pushing out the others). One made
+/// for this version that holds other notes is from an update before this one (back to an older
+/// version since, and notes written there): it stays, and this update gets its own. (A start that
+/// stopped half-way through adding what the new version needs leaves changed notes: one more
+/// backup at the next start, and none after it.)
 ///
 /// It never holds up the start for long. The notes are copied at once into the data folder (one
 /// local file, never skipped), then into the chosen folder: everything done there (reaching it,
@@ -1259,6 +1263,11 @@ fn older(stored: Option<&str>, running: &str) -> bool {
 /// board has started (they are still in the data folder). Until then the backup says so
 /// (`FILES_TO_COME`): a start that ends first leaves it to the next one.
 pub fn before_update(conn: &rusqlite::Connection, data: &Path, running: &str, now: i64) -> Result<Option<UpdateBackup>, UpdateFailed> {
+    before_update_within(conn, data, running, now, UPDATE_LIMIT)
+}
+
+/// `before_update`, the chosen folder given `limit` (tests ask for less).
+fn before_update_within(conn: &rusqlite::Connection, data: &Path, running: &str, now: i64, limit: std::time::Duration) -> Result<Option<UpdateBackup>, UpdateFailed> {
     let fail = |e: String| UpdateFailed { why: Missed::of(&e), error: e };
     let has_notes: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'notes')", [], |r| r.get(0)).map_err(|e| fail(e.to_string()))?;
     let stored = db::get_setting(conn, OPENED_BY).and_then(|v| v.as_str().map(String::from));
@@ -1266,15 +1275,11 @@ pub fn before_update(conn: &rusqlite::Connection, data: &Path, running: &str, no
         return Ok(None);
     }
     let default = data.join("backups");
-    if made_for(&default, running) {
-        return Ok(None);
-    }
     // (Compared as written: a share that is gone may take a minute to say where it leads.)
     let as_written = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
     let chosen = db::get_setting(conn, "backup_dir")
         .and_then(|v| v.as_str().map(PathBuf::from))
         .filter(|p| !p.as_os_str().is_empty() && !p.to_string_lossy().trim().is_empty() && as_written(p) != as_written(&default));
-    let name = format!("{PREFIX}{}{BEFORE_UPDATE}{running}", crate::clock::stamp(now));
     // The notes, copied at once (nothing else has them yet) into a local file.
     let copy = data.join(NOTES_COPY);
     let _ = std::fs::remove_file(&copy);
@@ -1283,15 +1288,21 @@ pub fn before_update(conn: &rusqlite::Connection, data: &Path, running: &str, no
         std::fs::OpenOptions::new().write(true).open(&copy).and_then(|f| f.sync_all()).map_err(|e| e.to_string())
     })();
     let made = copied.map_err(fail).and_then(|()| {
+        if made_of(&default, running, &copy) {
+            return Ok(None);
+        }
         let mut instead_of = None;
         if let Some(c) = chosen {
-            match into_chosen(&c, &name, UPDATE_LIMIT, chosen_work(&c, &copy, &name, running)) {
+            match into_chosen(limit, chosen_work(&c, &copy, running, now)) {
                 Chosen::Made(dir) => return Ok(Some(UpdateBackup { dir, instead_of: None })),
                 Chosen::There => return Ok(None),
                 Chosen::Missed(why) => instead_of = Some((c, why)),
             }
         }
-        let dir = into_root(&default, &copy, &name, true, &|| true).map_err(fail)?;
+        // (Moved there, unless the chosen folder was given up on: its thread may still be reading
+        // the copy, which couldn't be moved then.)
+        let given_up = matches!(instead_of, Some((_, Missed::NoAnswer)));
+        let dir = into_root(&default, &copy, running, now, !given_up, &|_| true).map_err(fail)?;
         // (Same drive: linked at once. Else, or should a link be refused: `finish_later`.)
         if link_files(data, &dir, &std::sync::atomic::AtomicBool::new(false), false).is_ok_and(|all| all) {
             let _ = std::fs::remove_file(dir.join(FILES_TO_COME));
@@ -1369,41 +1380,74 @@ fn within<T: Send + 'static>(limit: std::time::Duration, f: impl FnOnce() -> T +
     rx.recv_timeout(limit).ok()
 }
 
-/// Is there a finished backup made before `running` first opened the notes, in `root`?
-fn made_for(root: &Path, running: &str) -> bool {
+/// Is there a finished backup made before `running` opened the notes, in `root`, that holds these
+/// very notes (`copy`, as SQLite writes them out: the same notes, the same file)?
+fn made_of(root: &Path, running: &str, copy: &Path) -> bool {
     std::fs::read_dir(root).is_ok_and(|it| {
         it.flatten().any(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            is_backup(&e.path()) && kind_of(&name) == ("before-update".to_string(), Some(running.to_string()))
+            is_backup(&e.path())
+                && kind_of(&name) == ("before-update".to_string(), Some(running.to_string()))
+                && same_file(&e.path().join(crate::paths::DB_FILE), copy).unwrap_or(false)
         })
     })
+}
+
+/// Do two files hold the same bytes? (Their sizes first; then read only up to a difference.)
+fn same_file(a: &Path, b: &Path) -> std::io::Result<bool> {
+    use std::io::{BufRead, BufReader};
+    let (a, b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut a, mut b) = (BufReader::with_capacity(1 << 16, a), BufReader::with_capacity(1 << 16, b));
+    loop {
+        let (x, y) = (a.fill_buf()?, b.fill_buf()?);
+        let n = x.len().min(y.len());
+        if n == 0 {
+            return Ok(x.len() == y.len());
+        }
+        if x[..n] != y[..n] {
+            return Ok(false);
+        }
+        a.consume(n);
+        b.consume(n);
+    }
 }
 
 /// What became of the chosen backups folder (`into_chosen`).
 #[derive(Debug, PartialEq)]
 enum Chosen {
     Made(PathBuf),
-    /// A backup for this version is there already.
+    /// A backup of these very notes for this version is there already.
     There,
     Missed(Missed),
 }
 
-/// The backup made in the chosen backups folder (`root`) by `work` (on a thread of its own: a
-/// backup there of the notes' copy, `chosen_work`), all of it within `limit`. Given up on after
-/// it (`work`'s `may_name` then says no: what it made goes), unless it was already giving the
-/// backup its name (`name`): then its answer, or the backup itself, is waited for a little, never
-/// made twice.
-fn into_chosen(root: &Path, name: &str, limit: std::time::Duration, work: impl FnOnce(&dyn Fn() -> bool) -> Result<Option<PathBuf>, String> + Send + 'static) -> Chosen {
+/// Asked by `into_chosen`'s work right before it gives its backup its name (the folder): may it
+/// still? (No, once given up on.)
+type MayName<'a> = &'a dyn Fn(&Path) -> bool;
+
+/// The backup made in the chosen backups folder by `work` (on a thread of its own: a backup there
+/// of the notes' copy, `chosen_work`), all of it within `limit`. Given up on after it (`work`'s
+/// `may_name` then says no: what it made goes), unless it was already giving the backup its name
+/// (the folder `may_name` was asked for): then its answer, or that folder, is waited for a little,
+/// never made twice.
+fn into_chosen(limit: std::time::Duration, work: impl FnOnce(MayName) -> Result<Option<PathBuf>, String> + Send + 'static) -> Chosen {
     use std::sync::atomic::{AtomicU8, Ordering};
     const GOING: u8 = 0;
     const NAMING: u8 = 1;
     const GIVEN_UP: u8 = 2;
     let state = std::sync::Arc::new(AtomicU8::new(GOING));
+    let named = std::sync::Arc::new(std::sync::Mutex::new(None::<PathBuf>));
     let (tx, rx) = std::sync::mpsc::channel();
     {
-        let state = state.clone();
+        let (state, named) = (state.clone(), named.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(work(&|| state.compare_exchange(GOING, NAMING, Ordering::SeqCst, Ordering::SeqCst).is_ok()));
+            let _ = tx.send(work(&|dir: &Path| {
+                *named.lock().unwrap_or_else(|e| e.into_inner()) = Some(dir.to_path_buf());
+                state.compare_exchange(GOING, NAMING, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+            }));
         });
     }
     let answer = |made: Result<Option<PathBuf>, String>| match made {
@@ -1417,36 +1461,59 @@ fn into_chosen(root: &Path, name: &str, limit: std::time::Duration, work: impl F
         // (It was giving the backup its name just then.)
         Err(_) => match rx.recv_timeout(REACH_LIMIT) {
             Ok(made) => answer(made),
-            Err(_) if root.join(name).is_dir() => Chosen::Made(root.join(name)),
-            Err(_) => Chosen::Missed(Missed::NoAnswer),
+            Err(_) => {
+                let dir = named.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                // (Asked on a thread of its own: a share that is gone may take a minute to say.)
+                dir.and_then(|d| within(REACH_LIMIT, move || d.is_dir().then_some(d)).flatten()).map_or(Chosen::Missed(Missed::NoAnswer), Chosen::Made)
+            }
         },
     }
 }
 
-/// `into_chosen`'s work for the backup `name` before `running` first opens the notes: the chosen
+/// `into_chosen`'s work for the backup before `running` first opens the notes, at `now`: the chosen
 /// folder `root` reached (made if need be), looked in, and the notes' copy (`copy`) copied there.
-fn chosen_work(root: &Path, copy: &Path, name: &str, running: &str) -> impl FnOnce(&dyn Fn() -> bool) -> Result<Option<PathBuf>, String> + Send + 'static {
-    let (root, copy, name, running) = (root.to_path_buf(), copy.to_path_buf(), name.to_string(), running.to_string());
+fn chosen_work(root: &Path, copy: &Path, running: &str, now: i64) -> impl FnOnce(MayName) -> Result<Option<PathBuf>, String> + Send + 'static {
+    let (root, copy, running) = (root.to_path_buf(), copy.to_path_buf(), running.to_string());
     move |may_name| {
         std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
-        if made_for(&root, &running) {
+        if made_of(&root, &running, &copy) {
             return Ok(None);
         }
-        into_root(&root, &copy, &name, false, may_name).map(Some)
+        into_root(&root, &copy, &running, now, false, may_name).map(Some)
     }
 }
 
-/// The backup `name` made in `root` from the notes' copy (`copy`: moved there when `take`, else
-/// copied), its files still to come (`FILES_TO_COME`), given its real name once its notes are on
-/// the disk, if `may_name` still says so; then the oldest of its kind pruned.
-fn into_root(root: &Path, copy: &Path, name: &str, take: bool, may_name: &dyn Fn() -> bool) -> Result<PathBuf, String> {
+/// The name of a backup made at `now` before `running` first opens the notes.
+fn update_name(running: &str, now: i64) -> String {
+    format!("{PREFIX}{}{BEFORE_UPDATE}{running}", crate::clock::stamp(now))
+}
+
+/// The backup made at `now`, before `running` first opens the notes, in `root` from the notes'
+/// copy (`copy`: moved there when `take`, else copied), its files still to come (`FILES_TO_COME`),
+/// given its real name once its notes are on the disk, if `may_name` still says so; then the
+/// oldest of its kind pruned.
+fn into_root(root: &Path, copy: &Path, running: &str, now: i64, take: bool, may_name: MayName) -> Result<PathBuf, String> {
     std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let dir = root.join(name);
-    if dir.exists() {
-        return Ok(dir);
-    }
+    // (A name taken by other notes: an update before this one, the clock set back since, as each
+    // autumn, to that very second. Never taken for this one: the next free second is.)
+    let mut at = now;
+    let (name, dir) = loop {
+        // (An hour of seconds all taken: never in real use, and never a start that goes on looking.)
+        if at - now > 3_600_000 {
+            return Err("no free name".into());
+        }
+        let name = update_name(running, at);
+        let dir = root.join(&name);
+        if !dir.exists() {
+            break (name, dir);
+        }
+        if same_file(&dir.join(crate::paths::DB_FILE), copy).unwrap_or(false) {
+            return Ok(dir);
+        }
+        at += 1000;
+    };
     clear_unfinished(root);
-    let part = unfinished(root, name);
+    let part = unfinished(root, &name);
     std::fs::create_dir_all(&part).map_err(|e| e.to_string())?;
     let made = (|| -> Result<(), String> {
         let to = part.join(crate::paths::DB_FILE);
@@ -1455,7 +1522,7 @@ fn into_root(root: &Path, copy: &Path, name: &str, take: bool, may_name: &dyn Fn
         }
         std::fs::OpenOptions::new().write(true).open(&to).and_then(|f| f.sync_all()).map_err(|e| e.to_string())?;
         std::fs::write(part.join(FILES_TO_COME), b"The pictures of this backup are still being copied: Dobo finishes it at its next start.\r\n").map_err(|e| e.to_string())?;
-        if !may_name() {
+        if !may_name(&dir) {
             return Err("given up".into());
         }
         std::fs::rename(&part, &dir).map_err(|e| e.to_string())
@@ -1541,7 +1608,11 @@ pub fn finish_later(app: &AppHandle) {
     {
         roots.push(chosen);
     }
-    std::thread::spawn(move || finish_files(&roots, &data));
+    std::thread::spawn(move || {
+        // (The notes' copy, left when the chosen folder's thread was still reading it.)
+        let _ = std::fs::remove_file(data.join(NOTES_COPY));
+        finish_files(&roots, &data);
+    });
 }
 
 /// When a failed daily backup is tried again.
@@ -3406,12 +3477,12 @@ mod tests {
     fn the_chosen_folder_has_its_time_and_no_more() {
         let root = temp_dir("chosen-time");
         let name = "dobo-2026-11-23_090000-before-update-9.0.0";
-        let short = std::time::Duration::from_millis(50);
+        let short = std::time::Duration::from_millis(250);
         // Slow to answer: given up on; the work, when it comes to naming, is told no.
         let (told, heard) = std::sync::mpsc::channel();
-        let slow = into_chosen(&root, name, short, move |may_name| {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            let _ = told.send(may_name());
+        let slow = into_chosen(short, move |may_name| {
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            let _ = told.send(may_name(Path::new("never")));
             Err("given up".into())
         });
         assert_eq!(slow, Chosen::Missed(Missed::NoAnswer));
@@ -3420,17 +3491,30 @@ mod tests {
         let dir = root.join(name);
         let made = {
             let dir = dir.clone();
-            into_chosen(&root, name, short, move |may_name| {
-                assert!(may_name());
-                std::thread::sleep(std::time::Duration::from_millis(300));
+            into_chosen(short, move |may_name| {
+                assert!(may_name(&dir));
+                std::thread::sleep(std::time::Duration::from_millis(700));
                 std::fs::create_dir_all(&dir).unwrap();
                 Ok(Some(dir))
             })
         };
         assert_eq!(made, Chosen::Made(dir.clone()), "the backup it named, not a second one");
+        // Named, then no answer at all: the folder it named (the next second's), never an older
+        // update's that has the first name.
+        let next = root.join("dobo-2026-11-23_090001-before-update-9.0.0");
+        let stalled = {
+            let next = next.clone();
+            into_chosen(short, move |may_name| {
+                assert!(may_name(&next));
+                std::fs::create_dir_all(&next).unwrap();
+                std::thread::sleep(REACH_LIMIT + std::time::Duration::from_secs(1));
+                Ok(Some(next))
+            })
+        };
+        assert_eq!(stalled, Chosen::Made(next));
         // Its own words: why.
-        assert_eq!(into_chosen(&root, name, short * 20, |_| Err("There is not enough space on the disk. (os error 112)".into())), Chosen::Missed(Missed::Full));
-        assert_eq!(into_chosen(&root, name, short * 20, |_| Ok(None)), Chosen::There);
+        assert_eq!(into_chosen(short * 8, |_| Err("There is not enough space on the disk. (os error 112)".into())), Chosen::Missed(Missed::Full));
+        assert_eq!(into_chosen(short * 8, |_| Ok(None)), Chosen::There);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -3447,6 +3531,36 @@ mod tests {
             std::fs::write(data.join(folder).join("1-0.png"), folder).unwrap();
         }
         data
+    }
+
+    /// The chosen folder given up on while the notes are being copied there (a slow share): its
+    /// thread still reads their copy, and the data folder gets its backup all the same.
+    #[test]
+    fn a_chosen_folder_given_up_on_half_way_leaves_a_backup_in_the_data_folder() {
+        let data = data_with_files("chosen-slow");
+        let chosen = Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join(format!("dobo-slow-{}", crate::db::test_tag()));
+        let conn = crate::db::open(&data.join(crate::paths::DB_FILE)).unwrap();
+        crate::db::set_setting(&conn, "backup_dir", &serde_json::json!(chosen.to_string_lossy())).unwrap();
+        // (Notes big enough for their copy to outlast the limit.)
+        conn.execute("INSERT INTO settings (key, value) VALUES ('big', zeroblob(150000000))", []).unwrap();
+        let made = before_update_within(&conn, &data, "9.0.0", crate::db::now_ms(), std::time::Duration::from_millis(15)).unwrap().expect("a backup");
+        assert_eq!(made.instead_of, Some((chosen.clone(), Missed::NoAnswer)));
+        assert!(made.dir.starts_with(data.join("backups")));
+        let copy = rusqlite::Connection::open(made.dir.join(crate::paths::DB_FILE)).unwrap();
+        let title: String = copy.query_row("SELECT title FROM notes", [], |r| r.get(0)).unwrap();
+        assert_eq!(title, "Mine");
+        assert!(made.dir.join("pictures").join("1-0.png").is_file());
+        drop((copy, conn));
+        // (Its thread ends by itself, and names nothing there.)
+        for _ in 0..100 {
+            if std::fs::read_dir(&chosen).is_ok_and(|mut it| it.next().is_none()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(std::fs::read_dir(&chosen).unwrap().next().is_none(), "nothing left in the chosen folder");
+        let _ = std::fs::remove_dir_all(&data);
+        let _ = std::fs::remove_dir_all(&chosen);
     }
 
     /// A chosen folder that works: the backup is made there only, its notes at once, its files
@@ -3475,7 +3589,7 @@ mod tests {
         }
         assert!(!made.dir.join(FILES_TO_COME).exists(), "finished");
         assert!(std::fs::read_dir(made.dir.join("pictures")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part")));
-        // Made once per version.
+        // Made once, however many starts.
         assert_eq!(before_update(&conn, &data, "9.0.0", crate::db::now_ms() + 2000).unwrap(), None);
         drop(conn);
         let _ = std::fs::remove_dir_all(&data);
@@ -3516,6 +3630,12 @@ mod tests {
         assert_eq!(listed, [("dobo-2026-11-22_090000-daily".to_string(), false), ("dobo-2026-11-21_090000-before-update-1.1.0".to_string(), true)]);
         let own_only: Vec<bool> = list_in(&own, &own, db::now_ms()).into_iter().map(|b| b.kept_in_data).collect();
         assert_eq!(own_only, [false, false], "the default folder: each once, as its own");
+        // Two updates to the same version: both listed, the newest first.
+        let again = own.join("dobo-2026-11-25_090000-before-update-1.1.0");
+        std::fs::create_dir_all(&again).unwrap();
+        std::fs::write(again.join(crate::paths::DB_FILE), b"y").unwrap();
+        let two: Vec<(String, Option<String>)> = list_in(&chosen, &own, db::now_ms()).into_iter().filter(|b| b.reason == "before-update").map(|b| (b.name, b.version)).collect();
+        assert_eq!(two, ["dobo-2026-11-25_090000-before-update-1.1.0", "dobo-2026-11-21_090000-before-update-1.1.0"].map(|n| (n.to_string(), Some("1.1.0".to_string()))));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

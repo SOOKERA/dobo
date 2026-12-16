@@ -202,7 +202,7 @@ export const wall = {
   "Last side used": "Dernier côté utilisé",
   "Always Columns": "Toujours les colonnes",
   "The wheel on the wall": "La molette sur le mur",
-  "Ctrl + wheel zooms either way; Space + drag moves the view.": "Ctrl + molette zoome dans les deux cas ; Espace + glisser déplace la vue.",
+  "Ctrl + wheel zooms either way; dragging with the right button moves the view.": "Ctrl + molette zoome dans les deux cas ; glisser avec le bouton droit déplace la vue.",
   Pans: "Déplace la vue",
   Zooms: "Zoome",
   // (Settings › Keyboard: its keys, and Ctrl+Shift+W everywhere; Help's keys and gestures.)
@@ -230,13 +230,15 @@ export const wall = {
   "note size (on a wall: its zoom)": "taille des notes (sur un mur : son zoom)",
   "Drag on a wall’s bare paper": "Glisser sur le fond d’un mur",
   "selects with a box": "sélectionne avec un cadre",
+  "Drag with the right button on a wall": "Glisser avec le bouton droit sur un mur",
+  "moves the view, wherever you start": "déplace la vue, d’où que vous partiez",
   "Drag from a dot beside a thing on a wall": "Glisser depuis un point au bord d’un élément du mur",
   "draws a thread to another": "trace un fil vers un autre",
   "Drop or paste pictures on a wall": "Déposer ou coller des images sur un mur",
   "puts them there": "les y met",
   "The wheel on a wall": "La molette sur un mur",
   "moves the view; Ctrl + wheel zooms": "déplace la vue ; Ctrl + molette zoome",
-  "zooms; Space + drag moves the view": "zoome ; Espace + glisser déplace la vue",
+  "zooms; dragging with the right button moves the view": "zoome ; glisser avec le bouton droit déplace la vue",
   // (The tour's step on the board's Columns · Wall switch, after the hours and the step, before
   // Style; in All or a folder, where there is none, it says where it is: its words, with the
   // Wall's own tour named, are in fr-walltour.ts.)

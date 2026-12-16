@@ -83,7 +83,7 @@
   import { blankItem, inTauri, type EventName } from "./lib/backend";
   import { boardCovered, closeTopLayer, layerBack, layerCount, layerForward, pageCovered, pushLayer } from "./lib/layers";
   import { copyOffer, menuTargetOf, selectedAt, type CopyOffer, type Point } from "./lib/contextmenu";
-  import { askMenu, atPointer, fromKeys, noteMenuKey, rightClick, swallowed, takeMenu } from "./lib/rightclick.svelte";
+  import { askMenu, atPointer, endsDrag, fromKeys, noteMenuKey, rightClick, swallowed, takeMenu } from "./lib/rightclick.svelte";
   import { lineText } from "./lib/astext";
   import { modal } from "./lib/modal";
   import { once, type NavSource } from "./lib/nav";
@@ -1326,6 +1326,11 @@
     boardSpot = keys ? null : (store.board?.point({ x: e.clientX, y: e.clientY }) ?? null);
     boardMenuAt = { x: e.clientX, y: e.clientY };
   }
+  /** A press on the veil of one of these menus, which it closes: with the right button, over a Wall,
+   * a drag then moves its view, as a press on the Wall does. */
+  function veilPress(e: PointerEvent) {
+    if (e.button === 2 && e.pointerType !== "touch") wallUi.hands?.rightPress(e);
+  }
   /** "New note" in the board's menu: an empty note where it was clicked, its title ready. */
   function newNoteHere() {
     const at = boardSpot;
@@ -1339,11 +1344,15 @@
     store.openTemplates(at);
   }
   // The keyboard's right-click for a menu Dobo already opened from the key (Shift+F10 or the Menu
-  // key on the board's selected note or line): set aside, never a second menu over it.
+  // key on the board's selected note or line): set aside, never a second menu over it. So is the
+  // one that ends a drag of a Wall's view with the right button: no menu, so the board's place its
+  // press put aside goes, as on any other drag of the view.
   $effect(() => {
     const key = (e: KeyboardEvent) => noteMenuKey(e);
     const menu = (e: MouseEvent) => {
-      if (!swallowed()) return;
+      const drag = endsDrag(e);
+      if (!drag && !swallowed()) return;
+      if (drag) park(null);
       e.preventDefault();
       e.stopImmediatePropagation();
     };
@@ -3077,7 +3086,7 @@
     {/if}
     {#if boardMenuAt}
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="ctx-veil" data-drag-through onpointerdown={() => (boardMenuAt = null)} oncontextmenu={(e) => (e.defaultPrevented || e.preventDefault(), (boardMenuAt = null))}></div>
+      <div class="ctx-veil" data-drag-through onpointerdown={(e) => ((boardMenuAt = null), veilPress(e))} oncontextmenu={(e) => (e.defaultPrevented || e.preventDefault(), (boardMenuAt = null))}></div>
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="ctx" role="menu" tabindex="-1" use:atPointer={{ at: boardMenuAt, motion: boardMotion }} transition:pop|global={boardMotion} onkeydown={ctxKeys} use:ctxFocus>
         <button role="menuitem" onclick={newNoteHere}>{t("New note")}</button>
@@ -3104,7 +3113,7 @@
       {@const idea = ideaItem}
       <!-- (Each choice takes the idea before it closes the menu: once closed, it is gone.) -->
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="ctx-veil" data-drag-through onpointerdown={() => (ideaMenu = null)} oncontextmenu={(e) => (e.defaultPrevented || e.preventDefault(), (ideaMenu = null))}></div>
+      <div class="ctx-veil" data-drag-through onpointerdown={(e) => ((ideaMenu = null), veilPress(e))} oncontextmenu={(e) => (e.defaultPrevented || e.preventDefault(), (ideaMenu = null))}></div>
       <!-- (The keyboard comes in, on its first line, and goes back where it was when it closes.) -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div class="ctx" role="menu" tabindex="-1" aria-label={t("Idea options")} use:atPointer={{ at: ideaMenu.at, motion: ideaMotion }} transition:pop|global={ideaMotion} onkeydown={ctxKeys} use:modal={{ initial: "button", trap: false }}>
@@ -3134,7 +3143,7 @@
       {@const offer = copyAt}
       <!-- (Over everything, the views too: what is copied may be in one of them.) -->
       <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-      <div class="ctx-veil copy" data-drag-through onpointerdown={() => (copyAt = null)} oncontextmenu={(e) => {
+      <div class="ctx-veil copy" data-drag-through onpointerdown={(e) => ((copyAt = null), veilPress(e))} oncontextmenu={(e) => {
           // (A right-click on words selected under it: the Copy menu, just opened there, stays.)
           if (e.defaultPrevented) return;
           e.preventDefault();

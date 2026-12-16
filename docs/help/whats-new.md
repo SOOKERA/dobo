@@ -1,5 +1,18 @@
 # What's new
 
+## 1.5.2
+
+Dobo 1.5.2 lets you move around a Wall by dragging with the right mouse button, and makes sure every update backs up your notes first.
+
+### Highlights
+
+- **Hold the right button and drag to move the Wall’s view**, from anywhere on it, even a note or a picture, whichever tool you have in hand, and even with a menu open. Without dragging, a right-click opens its menu as before. The Wall’s tour shows it too. See [The Wall](the-wall.md#move-around).
+
+### Also
+
+- Going back to an older Dobo, then updating again, now makes a new backup of your notes first, as any update does. See [Install and update](install-and-update.md#updates).
+- If the backups folder you chose stops answering while Dobo backs up your notes before an update, that backup now always goes into the data folder instead.
+
 ## 1.5.1
 
 Dobo 1.5.1 gives the Wall a short tour of its own, taken right on your wall, which it leaves exactly as it was.

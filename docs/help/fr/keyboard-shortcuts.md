@@ -119,7 +119,7 @@ Les flèches et les touches d’une ligne marchent quand le clavier est dans le 
 | Ctrl+A · Ctrl+D | Tout sélectionner · dupliquer les textes et zones sélectionnés (maintenue enfoncée : une seule copie) |
 | Maj+F10 · touche Menu | Le menu de l’élément où se trouve le clavier |
 | + / − · Ctrl + / Ctrl − · Ctrl 0 · Maj+1 | Zoom avant, zoom arrière, 100 %, tout afficher |
-| Espace + glisser | Déplacer la vue |
+| Espace + glisser · glisser avec le bouton droit | Déplacer la vue |
 | Échap | Fermer un menu ; puis quitter la ligne, pour revenir sur sa note ; puis lâcher l’élément choisi pour un fil, puis l’outil en main, puis la sélection ; puis revenir aux colonnes (maintenue enfoncée, elle s’arrête avant) |
 | Retour arrière (rien de sélectionné) · Alt+Gauche · bouton Précédent | Revenir aux colonnes |
 
@@ -187,6 +187,7 @@ Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’
 | Déposer un fichier .ztheme sur le tableau | Importer un style |
 | Boutons latéraux de la souris (précédent / suivant) | Revenir d’un niveau / retourner là où vous étiez |
 | Molette, ou deux doigts sur un pavé tactile, sur un mur | Déplacer la vue (Maj : de côté), ou zoomer si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome** ; un pincement zoome |
+| Glisser avec le bouton droit (ou celui du milieu), n’importe où sur un mur | Déplacer la vue ; sans glisser, un clic droit ouvre le menu habituel |
 | Glisser sur un endroit vide d’un mur | Sélectionner ce que touche le cadre (Maj : ajouter à la sélection) |
 | Glisser une note d’un mur par sa barre de titre | La déplacer (avec ce qui est sélectionné) ; Alt : sans alignement |
 | Glisser une zone par son nom ou son bord | La déplacer avec ce qu’elle contient (Alt : la zone seule) |

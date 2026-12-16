@@ -161,7 +161,7 @@ describe("Settings' key lists have the Wall's keys", () => {
     // (Ctrl + wheel's gesture says what it does on a wall, next to the Wall's own rows.)
     expect(s).toContain('["Ctrl + wheel", "note size (on a wall: its zoom)"], ...WALL_GESTURES');
     expect(tIn("fr", "note size (on a wall: its zoom)")).toBe("taille des notes (sur un mur\u00a0: son zoom)");
-    expect(s).toMatch(/wallWheels === "zoom" \? "zooms; Space \+ drag moves the view" : "moves the view; Ctrl \+ wheel zooms"/);
+    expect(s).toMatch(/wallWheels === "zoom" \? "zooms; dragging with the right button moves the view" : "moves the view; Ctrl \+ wheel zooms"/);
     expect(s).toContain('t("Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.")');
   });
 
@@ -169,9 +169,9 @@ describe("Settings' key lists have the Wall's keys", () => {
     const s = set();
     const lists = s.slice(s.indexOf("const WALL_KEYS"), s.indexOf("];", s.indexOf("const WALL_GESTURES")));
     const pairs = [...lists.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((m) => [m[1], m[2]]);
-    expect(pairs.length).toBe(19);
+    expect(pairs.length).toBe(20);
     // (What each does, and each gesture's own words.)
-    const words = [...pairs.map(([, w]) => w), ...pairs.slice(16).map(([g]) => g), "zooms; Space + drag moves the view", "moves the view; Ctrl + wheel zooms", "The wheel on a wall"];
+    const words = [...pairs.map(([, w]) => w), ...pairs.slice(16).map(([g]) => g), "zooms; dragging with the right button moves the view", "moves the view; Ctrl + wheel zooms", "The wheel on a wall"];
     for (const w of words) {
       expect(isKey(w), w).toBe(true);
       expect(tIn("fr", w as Key), w).not.toBe(w);

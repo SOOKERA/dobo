@@ -24,10 +24,11 @@ export type Layer = "world" | "glass";
  * a note, a picture, or two notes threaded Then (the first done, the next woken). */
 export type SampleKind = "note" | "picture" | "thread";
 
-/** The ghost hand's gesture, shown once (C's hand): Space+drag, or the pen ringing a detail. */
+/** The ghost hand's gesture, shown once (C's hand): a drag with the right button, or the pen
+ * ringing a detail. */
 export type Hand = "pan" | "pencil";
 
-/** A keycap in a step's words: keys named by keysText ("Space" → « Espace »), or words of their
+/** A keycap in a step's words: keys named by keysText ("Esc" → « Échap »), or words of their
  * own ("Ctrl+wheel" → « Ctrl+molette »). */
 export type Cap = { keys: string } | { word: Key };
 
@@ -60,9 +61,9 @@ export const WALL_PLAN: Readonly<Record<WallStepId, WallStep>> = {
     sample: null,
     hand: "pan",
     title: "Move around",
-    text: "The wheel moves the view and {zoom} zooms. {pan}+drag carries it anywhere; {fit} shows the whole wall.",
-    zoomText: "The wheel zooms. {pan}+drag carries the view anywhere; {fit} shows the whole wall.",
-    caps: { zoom: { word: "Ctrl+wheel" }, pan: { keys: "Space" }, fit: { keys: "Shift+1" } },
+    text: "The wheel moves the view and {zoom} zooms. Hold the right button and drag to go anywhere; {fit} shows the whole wall.",
+    zoomText: "The wheel zooms. Hold the right button and drag to go anywhere; {fit} shows the whole wall.",
+    caps: { zoom: { word: "Ctrl+wheel" }, fit: { keys: "Shift+1" } },
   },
   tools: {
     beside: "dock",
@@ -138,7 +139,7 @@ export const CAP_MARK = "\u2063";
 /** A placeholder's stand-in: the keycap's number between two marks. */
 export const capMark = (k: number) => `${CAP_MARK}${k}${CAP_MARK}`;
 /** A piece of a step's words: plain words, or a keycap with what is glued after it (the full
- * stop, "+drag": kept on its line with it). */
+ * stop, a comma: kept on its line with it). */
 export type Piece = { text: string } | { cap: string; glue: string };
 /** A step's words, filled with each keycap's mark (`capMark(k)` for `caps[k]`), cut into pieces. */
 export function capPieces(filled: string, caps: readonly string[]): Piece[] {
@@ -964,7 +965,7 @@ export function underStation(st: Rect, from: Pt, by: number): Pt {
   return { x: Math.max(st.x + m, Math.min(st.x + st.w - m, from.x)), y: Math.max(st.y + m, Math.min(st.y + st.h - m, from.y)) };
 }
 
-/** Which way the view is carried as "Space+drag" is shown (stage px): the station stays still on
+/** Which way the view is carried as the right button's drag is shown (stage px): the station stays still on
  * the glass meanwhile, so what is under it on the wall (the thread's end `p`, in the station's own
  * px) is carried further in under it, never out of it (audit C1). Nor does it carry a chip that
  * shows (`chips`: their boxes, in the station's px too) in under it, when another way keeps both,

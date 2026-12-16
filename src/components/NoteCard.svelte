@@ -434,6 +434,8 @@
   /** Taken away again: fading off the board. */
   let leaving = $state(false);
   /** When the note was last pressed (anywhere in it). */
+  // (A right-click's menu takes the keyboard as the button comes up, however long it was held: on
+  // a Wall the press leaves it where it is. So the right-click itself counts as a press too.)
   let pressedAt: number | null = null;
   $effect(() => {
     if (store.fresh !== note.id) return;
@@ -535,6 +537,7 @@
   bind:this={cardEl}
   bind:clientHeight={cardH}
   onpointerdowncapture={() => (pressedAt = performance.now())}
+  oncontextmenucapture={() => (pressedAt = performance.now())}
   style:--rule={tone.corner}
   style:--lift-tilt={lifted ? `${tilt.toFixed(2)}deg` : null}
 >

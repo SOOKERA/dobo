@@ -12,7 +12,7 @@
   // of the wall under a paper wash. Next folds the station to a ticked chip, draws the route's
   // Then thread from it as the camera glides along, and the next station rises in at its end;
   // Back plays it all in reverse. The last step eases out to the whole route round the wall; Done
-  // glides home to the exact view you had. Space+drag and the pencil's ring are shown once by a
+  // glides home to the exact view you had. The right button's drag and the pencil's ring are shown once by a
   // ghost hand and pen (direction C's). What the wall lacks, a station brings (in memory): an
   // empty wall builds a small example.
   //
@@ -611,7 +611,7 @@
   let barShown = $state(false);
   /** Where the view was as the station was left while it was being carried (null: it wasn't). */
   let outCam: Cam | null = null;
-  /** The view carried as "Space+drag" is shown: the station stays still on the glass (C1). */
+  /** The view carried as the right button's drag is shown: the station stays still on the glass (C1). */
   let panning = $state(false);
   let penEl = $state<HTMLElement>();
   let inkEl = $state<SVGPathElement>();
@@ -677,8 +677,8 @@
     wash = { on: true, box: around([s.hole, grow(box, 10 / c.zoom)])!, z: c.zoom, glides: !reduced() };
   }
 
-  /** Space+drag, once: the hand comes, Space goes down, the view is carried along with it, and
-   * then eases back. (With less motion: the hand and its keys, still.) */
+  /** A drag with the right button, once: the hand comes, the button goes down, the view is carried
+   * along with it, and then eases back. (With less motion: the hand and its mouse, still, its right button lit.) */
   async function panDemo(s: Spot) {
     const d0 = demo;
     const S = camera.size();
@@ -687,14 +687,14 @@
     const e = onStage(s.cam, (s.into ? pathPoints(s.into, 1).at(-1) : null) ?? s.pin);
     const chips = chipList.map((k) => chipBox(spots[k].pin, spots[k].cw, s.cam, compact || ticks.has(k))).map((b) => ({ ...b, x: b.x - o.x, y: b.y - o.y }));
     const d = s.sheet ? { x: 120, y: 48 } : panWay({ x: e.x - o.x, y: e.y - o.y }, s, chips, { x: -o.x, y: -o.y, w: S.w, h: S.h });
-    // (In the room the station leaves, the hand and its keys beside it clear of it all the way:
+    // (In the room the station leaves, the hand and the mouse beside it clear of it all the way:
     // left of it, or over the sheet, where it goes straight across when that room is low.)
     const free = s.sheet ? { w: S.w, h: s.sheet.y - (form.tight ? 0 : TAB_H) } : { w: o.x, h: S.h - camera.bottom() };
     if (free.h < 130) d.y = 0;
     const cx = Math.max(88, Math.min(S.w * 0.5 - 10, free.w - 232));
     const cy = Math.max(28 + Math.abs(d.y) / 2, Math.min(s.sheet ? free.h * 0.46 : S.h * 0.38 + 24, free.h - 50 - Math.abs(d.y) / 2));
     const p0 = { x: Math.round(cx - d.x / 2), y: Math.round(cy - d.y / 2) };
-    hand = { ...p0, down: false };
+    hand = { ...p0, down: reduced() };
     await tick();
     const el = handEl;
     if (reduced() || !el || !d0?.live) return;
@@ -989,7 +989,7 @@
         // (Mounted and unmounted in the same task: nothing scheduled by them ever runs.)
         unmount(mount(WallTourStation, { target: host, props: { i: 1, n: WALL_STEPS.length, title: "", pieces: [{ cap: "T", glue: "." }], behind: 1, onNext: none, onBack: none, onClose: none }, intro: false }));
         unmount(mount(WallTourChip, { target: host, props: { title: "" } }));
-        unmount(mount(WallTourGhost, { target: host, props: { kind: "hand", keys: ["Space"] } }));
+        unmount(mount(WallTourGhost, { target: host, props: { kind: "hand", word: "drag" } }));
       } catch {
         // (Built on its first showing instead.)
       }
@@ -1186,7 +1186,7 @@
       {/if}
       {#if pen}
         <div class="pen" bind:this={penEl} style:offset-path="path('{pen.d}')" out:fadeOut>
-          <div class="unscale"><WallTourGhost kind="pen" keys={[keysText("D")]} /></div>
+          <div class="unscale"><WallTourGhost kind="pen" key={keysText("D")} /></div>
         </div>
       {/if}
     </div>
@@ -1196,7 +1196,7 @@
     {/each}
     {#if hand}
       <div class="hand" bind:this={handEl} style:transform="translate({hand.x}px, {hand.y}px)" out:fadeOut>
-        <WallTourGhost kind="hand" keys={[keysText("Space")]} down={hand.down} word={t("+drag")} />
+        <WallTourGhost kind="hand" down={hand.down} word={t("drag")} />
       </div>
     {/if}
     {#if form.sheet}

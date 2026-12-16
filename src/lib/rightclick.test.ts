@@ -3,7 +3,7 @@
 // A note's or a line's menu asked for (right-click, Shift+F10, the Menu key), and the keyboard's
 // own right-click set aside when Dobo already answered its key.
 import { describe, expect, it, vi } from "vitest";
-import { askMenu, fromKeys, isMenuKey, noteMenuKey, openedByKey, rightClick, swallowed, takeMenu } from "./rightclick.svelte";
+import { askMenu, endsDrag, fromKeys, isMenuKey, noteMenuKey, openedByKey, rightClick, rightDragged, swallowed, takeMenu } from "./rightclick.svelte";
 
 const key = (k: string, more: Partial<KeyboardEvent> = {}) => ({ key: k, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...more }) as KeyboardEvent;
 const click = (button: number) => ({ button }) as MouseEvent;
@@ -46,5 +46,31 @@ describe("the menu keys", () => {
     noteMenuKey(key("ContextMenu"));
     expect(swallowed()).toBe(true);
     expect(swallowed()).toBe(false);
+  });
+});
+
+describe("the right-click that ends a drag of a Wall's view", () => {
+  const press = (on: EventTarget) => on.dispatchEvent(new Event("pointerdown"));
+  it("is set aside once; the next one is a right-click again", () => {
+    const on = new EventTarget();
+    expect(endsDrag(click(2))).toBe(false);
+    rightDragged(on);
+    expect(endsDrag(click(2))).toBe(true);
+    expect(endsDrag(click(2))).toBe(false);
+  });
+  it("never came (the button let go over another app): the next press's right-click opens its menu", () => {
+    const on = new EventTarget();
+    rightDragged(on);
+    press(on);
+    expect(endsDrag(click(2))).toBe(false);
+    // (The same for a drag after it.)
+    rightDragged(on);
+    expect(endsDrag(click(2))).toBe(true);
+  });
+  it("the menu key's is never taken for it", () => {
+    const on = new EventTarget();
+    rightDragged(on);
+    expect(endsDrag(click(-1))).toBe(false);
+    press(on);
   });
 });

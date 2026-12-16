@@ -25,20 +25,20 @@ export const settings = {
   "Today’s backup didn’t work: {error}. Settings › Backups": "La sauvegarde du jour n’a pas marché : {error}. Paramètres › Sauvegardes",
   "The backup made before the restore misses the changes made during it ({error}). They are kept in {path}.":
     "La sauvegarde faite avant la restauration n’a pas les changements faits pendant celle-ci ({error}). Ils sont gardés dans {path}.",
-  "The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) didn’t answer in time.":
-    "La sauvegarde faite avant que {app} {version} n’ouvre vos notes pour la première fois est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) n’a pas répondu à temps.",
-  "The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) can’t be written to.":
-    "La sauvegarde faite avant que {app} {version} n’ouvre vos notes pour la première fois est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) ne peut pas être modifié.",
-  "The backup made before {app} {version} first opened your notes is in {path}: the drive of the backups folder you chose ({chosen}) is full.":
-    "La sauvegarde faite avant que {app} {version} n’ouvre vos notes pour la première fois est dans {path} : le disque du dossier des sauvegardes que vous avez choisi ({chosen}) est plein.",
-  "The backup made before {app} {version} first opened your notes is in {path}: the backups folder you chose ({chosen}) couldn’t be used.":
-    "La sauvegarde faite avant que {app} {version} n’ouvre vos notes pour la première fois est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) n’a pas pu être utilisé.",
-  "No backup could be made before {app} {version} first opened your notes: {error}":
-    "Aucune sauvegarde n’a pu être faite avant que {app} {version} n’ouvre vos notes pour la première fois : {error}",
-  "No backup could be made before {app} {version} first opened your notes: the drive is full.":
-    "Aucune sauvegarde n’a pu être faite avant que {app} {version} n’ouvre vos notes pour la première fois : le disque est plein.",
-  "No backup could be made before {app} {version} first opened your notes: the data folder can’t be written to.":
-    "Aucune sauvegarde n’a pu être faite avant que {app} {version} n’ouvre vos notes pour la première fois : le dossier des données ne peut pas être modifié.",
+  "The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) didn’t answer in time.":
+    "La sauvegarde faite avant la mise à jour vers {app} {version} est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) n’a pas répondu à temps.",
+  "The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) can’t be written to.":
+    "La sauvegarde faite avant la mise à jour vers {app} {version} est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) ne peut pas être modifié.",
+  "The backup made before the update to {app} {version} is in {path}: the drive of the backups folder you chose ({chosen}) is full.":
+    "La sauvegarde faite avant la mise à jour vers {app} {version} est dans {path} : le disque du dossier des sauvegardes que vous avez choisi ({chosen}) est plein.",
+  "The backup made before the update to {app} {version} is in {path}: the backups folder you chose ({chosen}) couldn’t be used.":
+    "La sauvegarde faite avant la mise à jour vers {app} {version} est dans {path} : le dossier des sauvegardes que vous avez choisi ({chosen}) n’a pas pu être utilisé.",
+  "No backup could be made before the update to {app} {version}: {error}":
+    "Aucune sauvegarde n’a pu être faite avant la mise à jour vers {app} {version} : {error}",
+  "No backup could be made before the update to {app} {version}: the drive is full.":
+    "Aucune sauvegarde n’a pu être faite avant la mise à jour vers {app} {version} : le disque est plein.",
+  "No backup could be made before the update to {app} {version}: the data folder can’t be written to.":
+    "Aucune sauvegarde n’a pu être faite avant la mise à jour vers {app} {version} : le dossier des données ne peut pas être modifié.",
   "in the data folder": "dans le dossier des données",
   Daily: "Quotidienne",
   "By hand": "À la main",

@@ -49,10 +49,10 @@ describe("a word of its own in Settings › Backups", () => {
   it("is said in the language of the moment, from what Rust keeps; an older version's words as they are", () => {
     const n = { code: "update_backup_elsewhere", args: { app: "Dobo", version: "1.1.0", path: "C:/data/backups/b", chosen: "E:/Backups" } } as const;
     i18n.choice = "en";
-    expect(noticeText(n)).toBe("The backup made before Dobo 1.1.0 first opened your notes is in C:/data/backups/b: the backups folder you chose (E:/Backups) didn’t answer in time.");
+    expect(noticeText(n)).toBe("The backup made before the update to Dobo 1.1.0 is in C:/data/backups/b: the backups folder you chose (E:/Backups) didn’t answer in time.");
     i18n.choice = "fr";
-    expect(noticeText(n)).toBe("La sauvegarde faite avant que Dobo 1.1.0 n’ouvre vos notes pour la première fois est dans C:/data/backups/b\u00a0: le dossier des sauvegardes que vous avez choisi (E:/Backups) n’a pas répondu à temps.");
-    expect(noticeText({ code: "update_backup_failed", args: { app: "Dobo", version: "1.1.0", error: "disque plein" } })).toBe("Aucune sauvegarde n’a pu être faite avant que Dobo 1.1.0 n’ouvre vos notes pour la première fois\u00a0: disque plein");
+    expect(noticeText(n)).toBe("La sauvegarde faite avant la mise à jour vers Dobo 1.1.0 est dans C:/data/backups/b\u00a0: le dossier des sauvegardes que vous avez choisi (E:/Backups) n’a pas répondu à temps.");
+    expect(noticeText({ code: "update_backup_failed", args: { app: "Dobo", version: "1.1.0", error: "disque plein" } })).toBe("Aucune sauvegarde n’a pu être faite avant la mise à jour vers Dobo 1.1.0\u00a0: disque plein");
     expect(noticeText({ code: "restore_missed", args: { error: "x", path: "C:/d/s.sqlite" } })).toContain("Ils sont gardés dans C:/d/s.sqlite.");
     expect(noticeText("The backup made before Dobo 1.1.0 first opened your notes is in C:/b")).toBe("The backup made before Dobo 1.1.0 first opened your notes is in C:/b");
     i18n.choice = "system";
@@ -67,15 +67,15 @@ describe("a word of its own in Settings › Backups", () => {
     expect(noticeText(at("not_writable"))).toMatch(/\(E:\/B\) can’t be written to\.$/);
     expect(noticeText(at("full"))).toMatch(/the drive of the backups folder you chose \(E:\/B\) is full\.$/);
     expect(noticeText(at("failed"))).toMatch(/\(E:\/B\) couldn’t be used\.$/);
-    expect(noticeText(failed("full"))).toBe("No backup could be made before Dobo 1.1.0 first opened your notes: the drive is full.");
-    expect(noticeText(failed("not_writable"))).toBe("No backup could be made before Dobo 1.1.0 first opened your notes: the data folder can’t be written to.");
-    expect(noticeText(failed("failed"))).toBe("No backup could be made before Dobo 1.1.0 first opened your notes: disk I/O error");
+    expect(noticeText(failed("full"))).toBe("No backup could be made before the update to Dobo 1.1.0: the drive is full.");
+    expect(noticeText(failed("not_writable"))).toBe("No backup could be made before the update to Dobo 1.1.0: the data folder can’t be written to.");
+    expect(noticeText(failed("failed"))).toBe("No backup could be made before the update to Dobo 1.1.0: disk I/O error");
     expect(noticeText(failed(null))).toMatch(/: disk I\/O error$/);
     i18n.choice = "fr";
-    expect(noticeText(at("full"))).toBe("La sauvegarde faite avant que Dobo 1.1.0 n’ouvre vos notes pour la première fois est dans C:/b\u00a0: le disque du dossier des sauvegardes que vous avez choisi (E:/B) est plein.");
+    expect(noticeText(at("full"))).toBe("La sauvegarde faite avant la mise à jour vers Dobo 1.1.0 est dans C:/b\u00a0: le disque du dossier des sauvegardes que vous avez choisi (E:/B) est plein.");
     expect(noticeText(at("not_writable"))).toMatch(/\(E:\/B\) ne peut pas être modifié\.$/);
     expect(noticeText(at("failed"))).toMatch(/n’a pas pu être utilisé\.$/);
-    expect(noticeText(failed("full"))).toBe("Aucune sauvegarde n’a pu être faite avant que Dobo 1.1.0 n’ouvre vos notes pour la première fois : le disque est plein.");
+    expect(noticeText(failed("full"))).toBe("Aucune sauvegarde n’a pu être faite avant la mise à jour vers Dobo 1.1.0 : le disque est plein.");
     expect(noticeText(failed("not_writable"))).toMatch(/: le dossier des données ne peut pas être modifié\.$/);
     i18n.choice = "system";
   });
