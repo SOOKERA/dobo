@@ -64,7 +64,7 @@ describe("the French dictionary", () => {
 
 describe("t()", () => {
   it("English is the key itself, placeholders filled", () => {
-    expect(t("Into {title}", { title: "Hub" })).toBe("Into Hub");
+    expect(t("Restore “{name}”", { name: "Hub" })).toBe("Restore “Hub”");
     expect(t("{n} ideas", { n: 1 })).toBe("1 idea");
     expect(t("{n} ideas", { n: 3 })).toBe("3 ideas");
   });

@@ -46,24 +46,26 @@ describe("An Undo pressed while a change is still reading (fix audit data L1)", 
     const { store, slowed, add, line, inbox } = await start();
     const a = await add("Alpha");
     const note = store.notes.find((n) => n.id !== inbox && !n.archived && !store.inboxIds.has(n.id))!;
-    slowed({ loadAll: 40 });
+    // (Into the Trash now: its trip there is what is slowed.)
+    slowed({ trashNotes: 40 });
     const deleting = store.deleteNote(note);
     await sleep(5);
     await store.undo();
     await deleting;
-    expect(store.notes.some((n) => n.id === note.id)).toBe(true);
+    expect(store.notes.some((n) => n.id === note.id && !n.archived)).toBe(true);
+    expect(store.trash.has(note.id)).toBe(false);
     expect(line(a.id)).toBeTruthy();
     // (Then Alpha's "Task added", and the delete is what Redo does again.)
     expect(store.history.canRedo).toBe(true);
     await store.redo();
-    expect(store.notes.some((n) => n.id === note.id)).toBe(false);
+    expect(store.trash.has(note.id)).toBe(true);
+    expect(store.notes.some((n) => n.id === note.id && !n.archived)).toBe(false);
     expect(line(a.id)).toBeTruthy();
   });
 
   it("while the Inbox is read again: the line filed into it is what Undo takes back", async () => {
     const { store, slowed, add, line, inbox } = await start();
     const a = await add("Alpha");
-    store.target = null;
     // (The Inbox not among the notes shown: read again before the line goes in.)
     store.notes = store.notes.filter((n) => n.id !== inbox);
     slowed({ loadAll: 40 });

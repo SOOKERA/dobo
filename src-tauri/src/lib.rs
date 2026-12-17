@@ -26,6 +26,7 @@ mod rename;
 mod repeat;
 mod sticky;
 mod terms;
+mod things;
 mod thumbs;
 mod tray;
 pub mod updates;
@@ -275,6 +276,61 @@ fn delete_note(app: AppHandle, state: State<AppState>, id: i64) -> R<()> {
     let ids = remove_note(&state.db.lock().unwrap(), id)?;
     clear_items(&app, &ids);
     Ok(())
+}
+
+/// Notes into the Trash (things.rs `trash`: archived and marked, for 30 days; `at`: the time they
+/// went in first, for a Redo or the Undo of a Put back; None: now). Their reminders go quiet,
+/// notifications included. What is in the Trash now, and the Trash's time.
+#[tauri::command]
+fn trash_notes(app: AppHandle, state: State<AppState>, ids: Vec<i64>, at: Option<i64>) -> R<Trashed> {
+    let (quiet, trashed) = trash_in(&state.db.lock().unwrap(), &ids, at, things::Look::at(db::now_ms()))?;
+    clear_items(&app, &quiet);
+    Ok(trashed)
+}
+
+/// `trash_notes` itself, but for the notifications (its tests go through it).
+fn trash_in(conn: &Connection, ids: &[i64], at: Option<i64>, look: things::Look) -> R<(Vec<i64>, Trashed)> {
+    let (quiet, at) = things::trash(conn, ids, at, look)?;
+    Ok((quiet, Trashed { notes: ids.iter().filter_map(|id| db::get_note(conn, *id).ok()).collect(), things: things::list(conn)?, at }))
+}
+
+/// What `trash_notes` answers.
+#[derive(serde::Serialize)]
+struct Trashed {
+    /// The notes as saved now.
+    notes: Vec<Note>,
+    things: Vec<things::Thing>,
+    /// The Trash's time (its clock: things.rs `Clock`).
+    at: i64,
+}
+
+/// Notes out of the Trash, each as it says (things.rs `untrash`): Put back (on its board, or in
+/// the Archive it was deleted from), or an Undo (as it was before it went). The notes as saved now.
+#[tauri::command]
+fn untrash_notes(state: State<AppState>, backs: Vec<things::Back>) -> R<Vec<Note>> {
+    untrash_in(&state.db.lock().unwrap(), &backs)
+}
+
+/// `untrash_notes` itself (its tests go through it): out of the Trash and the space's Inbox kept,
+/// in one transaction (`things::untrash` runs inside it: audit D H1).
+fn untrash_in(conn: &Connection, backs: &[things::Back]) -> R<Vec<Note>> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let had = db::inbox_spaces(conn)?;
+    things::untrash(conn, backs)?;
+    keep_inboxes(conn, &had)?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(backs.iter().filter_map(|b| db::get_note(conn, b.id).ok()).collect())
+}
+
+/// The Trash's time now (its clock moved on: things.rs `Clock`), for "Gone in 12 days".
+#[tauri::command]
+fn trash_clock(state: State<AppState>) -> R<i64> {
+    trash_clock_in(&state.db.lock().unwrap(), things::Look::at(db::now_ms()))
+}
+
+/// `trash_clock` itself (its tests go through it).
+fn trash_clock_in(conn: &Connection, look: things::Look) -> R<i64> {
+    things::clock_now(conn, look)
 }
 
 /// Undo after a delete: notes, lines and pictures back as they were. (Off the main thread: a
@@ -2077,6 +2133,15 @@ fn open_board(app: &AppHandle, conn: Connection, after_recovery: bool) -> Result
         taken: Mutex::new(Vec::new()),
     });
     first_run(app).map_err(std::io::Error::other)?;
+    // Notes 30 days in the Trash go for good (things.rs, its own clock; never right after a
+    // recovery choice), before the pictures no note uses are cleaned up: theirs go at this start.
+    {
+        let state = app.state::<AppState>();
+        let conn = state.db.lock().unwrap();
+        if let Err(e) = things::at_start(&conn, things::Look::at(db::now_ms()), !after_recovery) {
+            eprintln!("The Trash couldn't be emptied of what is 30 days old: {e}");
+        }
+    }
     purge_unused_pictures(app, after_recovery);
     // The pictures of a backup made before this version opened the notes, when they couldn't be
     // linked at once (another drive, a drive with no links): copied now, in the background.
@@ -2347,6 +2412,9 @@ pub fn run() {
             create_note,
             update_note,
             delete_note,
+            trash_notes,
+            untrash_notes,
+            trash_clock,
             reorder_notes,
             list_places,
             create_place,
@@ -2469,6 +2537,37 @@ pub fn run() {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    /// The Trash's three commands, through their own bodies as the app runs them (the board's
+    /// tests use the mock, which can't tell: audit D H1, `untrash_notes` failed every time).
+    #[test]
+    fn the_trash_commands_work_as_the_app_runs_them() {
+        let conn = db::open(Path::new(":memory:")).unwrap();
+        let look = |now| things::Look { now, run: 1, mono: now };
+        let t0 = trash_clock_in(&conn, look(1_000)).unwrap();
+        assert_eq!(t0, 1_000);
+        let inbox = db::create_note(&conn, "Inbox", "work", "soft", "Butter").unwrap();
+        let live = db::create_note(&conn, "Live", "work", "soft", "Butter").unwrap();
+        let filed = db::create_note(&conn, "Filed", "work", "soft", "Butter").unwrap();
+        db::update_note(&conn, &Note { archived: true, archived_at: Some(500), ..filed.clone() }).unwrap();
+        // Delete, then Undo: on its board again.
+        let (_, t) = trash_in(&conn, &[live.id, inbox.id], None, look(2_000)).unwrap();
+        assert_eq!(t.notes.iter().map(|n| (n.id, n.archived)).collect::<Vec<_>>(), [(live.id, true), (inbox.id, false)]);
+        assert!(t.things.iter().any(|x| x.note_id == Some(live.id) && x.away.as_deref() == Some(things::TRASH)));
+        assert_eq!(t.at, 2_000);
+        let back = untrash_in(&conn, &[things::Back { id: live.id, archived: false, archived_at: None }]).unwrap();
+        assert!(!back[0].archived);
+        // Deleted from the Archive, then Put back (decision 1): in the Archive, at its time.
+        trash_in(&conn, &[filed.id], None, look(3_000)).unwrap();
+        let back = untrash_in(&conn, &[things::Back { id: filed.id, archived: true, archived_at: Some(500) }]).unwrap();
+        assert!(back[0].archived && back[0].archived_at == Some(500));
+        assert!(things::list(&conn).unwrap().iter().all(|x| x.away.is_none()));
+        // Redo at the time it first went in; the clock moved on, never back.
+        let (_, t) = trash_in(&conn, &[live.id], Some(2_000), look(4_000)).unwrap();
+        assert_eq!(t.at, 2_000);
+        assert_eq!(trash_clock_in(&conn, look(5_000)).unwrap(), 5_000);
+        assert!(!db::get_note(&conn, inbox.id).unwrap().archived, "never the Inbox");
+    }
 
     /// Every file Dobo makes for the board to show is right inside one of the folders the board
     /// asks for (`own_folders`): a pasted or dropped picture, its thumb, a link preview's picture

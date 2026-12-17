@@ -38,6 +38,7 @@ import type {
   Thumb,
   RingAction,
   Space,
+  Thing,
   WallItem,
   WallPatch,
   LinkPatch,
@@ -90,6 +91,8 @@ export type EventName =
   /** Global shortcuts another app holds at start (or after a restore): [{ which, keys }]. */
   | "shortcut-taken"
   | "lookback-ready"
+  /** Notes gone for good from the Trash as the day turned (their ids: things.rs `tick`). */
+  | "trash-gone"
   | "peek-shown"
   | "dark-mode"
   | "language"
@@ -223,6 +226,19 @@ export interface RecoveryCounts {
   lines: number;
 }
 
+/** What `trashNotes` answers. */
+export interface Trashed {
+  notes: Note[];
+  things: Thing[];
+  at: number;
+}
+/** How a note comes out of the Trash (things.rs `Back`). */
+export interface TrashBack {
+  id: number;
+  archived: boolean;
+  archived_at: number | null;
+}
+
 /** The reminder clock's own fields of a line, as an Undo gives them back (`RingBack`). */
 export type RingFields = Pick<Item, "ring_state" | "rings" | "last_ring_at" | "snooze_until" | "on_it_at" | "check_at">;
 /** An Undo of a new time gives the reminder's state back as it was before that change (`to`),
@@ -249,6 +265,15 @@ export interface Backend {
   createNote(title: string, space: Space, palette: string, color: string, board?: number | null): Promise<Note>;
   updateNote(note: Note): Promise<Note>;
   deleteNote(id: number): Promise<void>;
+  /** Notes into the Trash for 30 days (things.rs `trash`: archived and marked, never the Inbox);
+   * `at`: the time they went in first (a Redo, the Undo of a Put back), null: now. The notes as
+   * saved, every thing's marks and the Trash's time. */
+  trashNotes(ids: number[], at?: number | null): Promise<Trashed>;
+  /** Notes out of the Trash, each as it says: Put back (`archived` false: on its board) or an Undo
+   * (as it was before). The notes as saved. */
+  untrashNotes(backs: TrashBack[]): Promise<Note[]>;
+  /** The Trash's time now (its clock: things.rs `Clock`). */
+  trashClock(): Promise<number>;
   reorderNotes(ids: number[]): Promise<void>;
   /** Boards and folders (src-tauri/src/places.rs; `loadAll` brings them too). The backend keeps
    * their rules (places.ts says them first): a refused change rejects with its words. */
@@ -463,6 +488,9 @@ async function tauriBackend(): Promise<Backend> {
     createNote: (title, space, palette, color, board) => invoke("create_note", { title, space, palette, color, boardId: board ?? null }),
     updateNote: (note) => invoke("update_note", { note }),
     deleteNote: (id) => invoke("delete_note", { id }),
+    trashNotes: (ids, at) => invoke("trash_notes", { ids, at: at ?? null }),
+    untrashNotes: (backs) => invoke("untrash_notes", { backs }),
+    trashClock: () => invoke("trash_clock"),
     reorderNotes: (ids) => invoke("reorder_notes", { ids }),
     listPlaces: () => invoke("list_places"),
     createPlace: (space, kind, parent, name, sort) => invoke("create_place", { space, kind, parentId: parent, name, sort: sort ?? null }),
@@ -631,6 +659,8 @@ const WRITES = [
   "createNote",
   "updateNote",
   "deleteNote",
+  "trashNotes",
+  "untrashNotes",
   "reorderNotes",
   "createPlace",
   "renamePlace",

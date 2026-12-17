@@ -12,7 +12,7 @@ From the top:
 - **The path**, once you've opened a board other than the main one: where you are (**Work › Clients › Website**), with **‹ Back** (see [Boards and folders](boards-and-folders.md)), and at its right **Columns · Wall**, which turns the board over to its Wall (see [The Wall](the-wall.md)). It stays at the top while you scroll, with the Inbox under it.
 - **The Inbox strip** (see [Inbox and quick dump](inbox-and-dump.md)). It starts with **Boards ›**, which opens the same tree of boards and folders as the header's **Boards** button (it stays highlighted while the tree is open; see [Boards and folders](boards-and-folders.md)). On a space's main board, its head also holds **Columns · Wall**, before **Tidy**. It stays at the top while you scroll. While you carry a task, a strip just under it opens today's hours over your notes, without moving them (see [The hours ruler](the-hours-ruler.md)).
 - **Your notes**, in columns. While you carry a line, a dashed **+ New note** card waits at the end: drop the line there to start a new note with it at the end, or on any empty spot to start it right there (see [Tasks and ideas](tasks-and-ideas.md)).
-- At the bottom right, **Archive (2)** while some notes are archived (its icon alone, with the count on it, in a narrow window), then **A A A** (note size) and **?** (help and the quick tour).
+- At the bottom right, **Archive (2)** while some notes are archived (in a narrow window, its icon alone, with the count on it), or just **Archive**, with no count, while only the [Trash](archive.md#in-the-trash) holds some, then **A A A** (note size) and **?** (help and the quick tour).
 
 ## Inside a note
 
@@ -37,14 +37,14 @@ Columns stay put while a note grows or shrinks. A new note takes the free place 
 - **Space**: **Work** or **Personal**.
 - **Move to board…** (while you have boards): puts it on another board, picked from a list with their paths (see [Boards and folders](boards-and-folders.md)).
 - **Paper**: **Plain**, **Ruled**, **Grid** or **Antique**.
-- **Write into this note**: the entry line shows "Into Shopping" and writes there until you click its **×** (**Back to the Inbox**).
+- **Add**: opens the note's own **+ Add**, ready to type in, with **Task** and **Idea** under it (see [Tasks and ideas](tasks-and-ideas.md#add-in-a-note)). Folded, the note unfolds first.
 - **Make wide** / **Make normal width**, **Fold to its title** / **Unfold**.
 - **Move done tasks to the end** / **Keep done tasks in place**: where its done tasks show. At first they stay where they are, so a list of steps keeps its order. Moved to the end, they gather after the open ones: a task you tick shows its tick where it is for a moment, then glides there. Their own order never changes, so you can switch back at any time. (The Inbox keeps its done tasks in place.)
 - **Save as a template**: start new notes from it later.
 - **Save as a picture**: a PNG in **Pictures › Dobo**, also copied so you can paste it into a message.
 - **Copy as text**: its title, its tasks as a checklist and its ideas (a line's link or file under it), to paste anywhere. A short "Copied" says it's done.
 - **Archive note**: takes it off the board, to bring it back later (see [Archive](archive.md)).
-- **Delete note…**: asks "Delete "Shopping" and its lines?" first. **Undo** can still bring it back.
+- **Delete note**: no question; it goes to the [Trash](archive.md#in-the-trash) for 30 days with its lines and pictures. **Undo**, or **Put back** in the Trash, brings it back.
 
 ## A new note
 

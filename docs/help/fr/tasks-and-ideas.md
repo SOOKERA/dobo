@@ -36,17 +36,16 @@ Dès que vous avez un tableau en plus des tableaux principaux, dans l’un ou l�
 
 Voir [Tableaux et dossiers](boards-and-folders.md).
 
-## Une note pour plusieurs lignes
-
-Pour écrire plusieurs lignes dans une même note, ouvrez son menu et choisissez **Écrire dans cette note**. La ligne de saisie affiche « Dans Courses » jusqu’à ce que vous cliquiez sur son **×**.
-
 ## Ajouter dans une note
 
-Chaque note se termine par **Ajouter**. Cliquez dessus, ou dans l’espace vide d’une note, et écrivez :
+Chaque note se termine par **Ajouter**. Cliquez dessus ou dans l’espace vide d’une note, ou choisissez **Ajouter** dans son menu, puis écrivez. **Tâche** et **Idée**, sous le champ, montrent ce que vous ajoutez :
 
-- **Entrée** ajoute une tâche, **Maj+Entrée** une idée, directement dans cette note.
+- **Entrée** ajoute une tâche, **Maj+Entrée** une idée, directement dans cette note. Cliquez sur **Idée** (ou **Tâche**) pour choisir ce qu’ajoute **Entrée** pour cette ligne ; la suivante redevient une tâche. Quand la note a de la place, chaque touche s’affiche à côté de son mot ; sinon, pointez le mot pour la voir.
+- Au clavier, **Tab** passe des mots à **Tâche** · **Idée** : les flèches vont de l’une à l’autre, **Espace** ou **Entrée** en choisit une et vous ramène aux mots, et **Maj+Tab** y revient sans rien changer.
 - Les heures, les répétitions et **!** marchent comme dans la ligne de saisie.
-- Le champ reste ouvert pour la ligne suivante. **Échap** ou un clic ailleurs le ferme, et ce que vous avez écrit est ajouté, jamais perdu.
+- Le champ reste ouvert pour la ligne suivante : vous pouvez en écrire plusieurs d’affilée. **Échap** ou un clic ailleurs le ferme, et ce que vous avez écrit est ajouté, jamais perdu : des mots qui ne font pas encore une ligne (une heure seule) vous attendent dans le champ à sa prochaine ouverture. Passer à une autre appli le ferme sans rien ajouter : ce que vous avez écrit vous y attend jusqu’à ce que vous le rouvriez.
+
+Depuis la ligne de saisie, **#** suivi du nom de la note y envoie aussi une ligne (voir plus haut).
 
 ## Gérer une ligne
 

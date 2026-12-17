@@ -12,7 +12,7 @@
 // give it back, and Tab may go on to the board.
 import { ROOM, fixedRoom, topRoom } from "./boardTop";
 import { roomUnder, untouched, zoomOf } from "./cardPlace";
-import { isCovered, isUnreachable, setShieldHome } from "./shield";
+import { isCovered, isOff, isUnreachable, setShieldHome } from "./shield";
 
 export interface ModalOpts {
   /** What takes the keyboard on open: a selector inside the view, "self" (the view itself, with
@@ -30,6 +30,8 @@ interface Open {
   node: HTMLElement;
   opts: ModalOpts;
   was: Element | null;
+  /** `was` was on the board (a note's ⋯, a Wall card's), under no view (`giveBack`). */
+  board: boolean;
 }
 const stack: Open[] = [];
 /** Every view made, open or gone (its node to its entry): what had the keyboard inside a view
@@ -161,12 +163,17 @@ export function backTo(was: Element | null): Element | null {
   return w;
 }
 
-/** Gives the keyboard back: to `was`, unless something else took it (`node` is what is going). */
-export function giveBack(node: HTMLElement, was: Element | null) {
+/** Gives the keyboard back: to `was`, unless something else took it (`node` is what is going).
+ * `board`: `was` was on the board, under no view. */
+export function giveBack(node: HTMLElement, was: Element | null, board = false) {
   const a = document.activeElement;
   if (a && a !== document.body && !node.contains(a)) return;
-  if (!was || was === document.body) {
-    // (It was nowhere, as when the board's own keys were used: back to nowhere.)
+  // (It was nowhere, as when the board's own keys were used: back to nowhere. Or what it was on
+  // the board has gone, or is going, with what the view did (a card deleted or archived from its
+  // ⋯ menu): back to the board too, whose keys work from nowhere (Ctrl+Z, the arrows), never
+  // into the entry line, where Ctrl+Z is the field's own and undoes nothing. Audit U M2.)
+  const gone = !!was && board && (!was.isConnected || isOff(was));
+  if (!was || was === document.body || gone) {
     if (a && a !== document.body) (a as HTMLElement).blur();
     return;
   }
@@ -176,7 +183,8 @@ export function giveBack(node: HTMLElement, was: Element | null) {
 }
 
 export function modal(node: HTMLElement, opts: ModalOpts = {}) {
-  const entry: Open = { node, opts, was: opener() };
+  const was = opener();
+  const entry: Open = { node, opts, was, board: !!was && was !== document.body && (was as HTMLElement).id !== "capture" && !stack.some((e) => e.node.contains(was)) && !isUnreachable(was) };
   stack.push(entry);
   views.set(node, entry);
   if (!listening) {
@@ -237,7 +245,7 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
     const r = entry.opts.restore ?? true;
     // (Once the page has settled: what was under the view is no longer shielded then, and a view
     // opening in its place has taken the keyboard. Not if it came back meanwhile: below.)
-    if (typeof r === "function" ? r() : r) queueMicrotask(() => gone && giveBack(node, backTo(entry.was)));
+    if (typeof r === "function" ? r() : r) queueMicrotask(() => gone && giveBack(node, backTo(entry.was), entry.board));
   };
   node.addEventListener("outrostart", go);
   // Opened again while it was fading out: Svelte keeps the same view and turns its fade round

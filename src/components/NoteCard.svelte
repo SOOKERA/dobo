@@ -488,6 +488,33 @@
 
   // "+ Add" at the end of the note; a click in the note's empty space opens it too.
   let adding = $state(false);
+  /** Asked from its menu ("Add"): the field takes the keyboard, open already or not. */
+  let addAsk = $state(0);
+  /** "Add" in its menu: its own "+ Add" opens, the keyboard in it, where the owner was looking.
+   * It no longer points the entry line at the top at the note: "the Focus went somewhere you
+   * don't know" (owner, 2026-12-17; #note there still works). Folded, it unfolds first. */
+  function openAdd() {
+    if (!note.folded) {
+      adding = true;
+      addAsk++;
+      return;
+    }
+    // (Folded: the field is made in the same change as the unfold, its kinds' row as it is (no
+    // fold of its own: `quietly`), so the body's unfold, measured once that change is written
+    // (`shutter`), opens to the note with its field, never 36 px short and a jump at its end.
+    // Audit A M2. The body is within reach by the time the field takes the keyboard.)
+    void store.setFolded(note, false);
+    quietly(() => {
+      adding = true;
+      addAsk++;
+      flushSync();
+    });
+  }
+  /** The field brought into view as it opens and once its kinds are in: the board scrolls just
+   * enough, or a Wall's camera moves. */
+  function showAdd(el: Element) {
+    show(el, "nearest", window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  }
   let last = $derived<"tasks" | "ideas" | "pictures" | "empty">(ideas.length || blanks.idea ? "ideas" : pictures.length ? "pictures" : tasks.length || blanks.task ? "tasks" : "empty");
   const NOT_EMPTY = "button, input, textarea, a, [data-line], .add-row, .pics, .attach, .idea-attach, [role='dialog'], [role='menu'], [role='group']";
   /** Where a press in the note's empty space began (a click that ends a line's carry, its press
@@ -640,7 +667,7 @@
     {@const [before, after] = around(t("Empty. Add a line here, or type {tag} above."), "{tag}")}
     <p class="empty" transition:fold>{before}<b>#{tagFor(fresh && titleDraft.trim() ? { title: titleDraft } : note)}</b>{after}</p>
   {/if}
-  <AddLine noteId={note.id} name={noteTitle(note)} {lined} tint={ideas.length || blanks.idea ? tone.bg : null} after={last} bind:active={adding} />
+  <AddLine noteId={note.id} name={noteTitle(note)} {lined} tint={ideas.length || blanks.idea ? tone.bg : null} after={last} bind:active={adding} ask={addAsk} onShow={showAdd} />
   {#if out}
     {@const to = noteTitle(out.to)}
     <!-- (Its threads are drawn on the Wall only: this goes there, that thread lit.) -->
@@ -667,13 +694,13 @@
   {/if}
 
   {#if menuOpen && !onWall}
-    <NoteMenu {note} at={menuAt} onClose={() => onMenu(false)} />
+    <NoteMenu {note} at={menuAt} onClose={() => onMenu(false)} onAdd={openAdd} />
   {/if}
 </article>
 
 <!-- (On a Wall, its menu is drawn in the Wall's own layer: `onWall.menus`.) -->
 {#snippet wallMenu()}
-  <NoteMenu {note} at={wallAt} card={cardEl} onClose={() => onMenu(false)} />
+  <NoteMenu {note} at={wallAt} card={cardEl} onClose={() => onMenu(false)} onAdd={openAdd} />
 {/snippet}
 
 <style>

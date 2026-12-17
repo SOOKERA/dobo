@@ -116,6 +116,21 @@ function stopThere(list: Stop[], from: number, way: Way, y: number | null): numb
   return nextBox(boxes, from, way, y ?? here.top + 20);
 }
 
+/** A note about to leave the board from the keyboard (its ⋯ menu's Delete note or Archive note,
+ * chosen with Enter): the board's keyboard then goes to the note beside it (the next one, else
+ * the one before), never to nothing (audit U L4). Read before it leaves; what it returns gives
+ * the keyboard there once it has gone. On a Wall, its notes in reading order. */
+export function keysAfter(noteId: number): () => void {
+  const list = stops().filter((s) => !s.inbox);
+  const i = list.findIndex((s) => s.id === noteId);
+  const to = i < 0 ? null : (list[i + 1] ?? list[i - 1] ?? null);
+  return () => {
+    if (!to || !store.notes.some((n) => n.id === to.id && !n.archived)) return;
+    store.focus = { note: to.id, item: null };
+    reveal();
+  };
+}
+
 function focusFirst(): boolean {
   const n = stops()[0];
   if (!n) return false;

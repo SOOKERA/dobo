@@ -21,8 +21,9 @@
 
   let { day, scroller }: { day: Date; scroller?: HTMLElement } = $props();
 
-  // (Not the quick tour's sample lines: "Book the van" is shown done while the tour is on.)
-  let real = $derived(store.items.filter((i) => !inMemory(i.id)));
+  // (Not the quick tour's sample lines: "Book the van" is shown done while the tour is on. Nor a
+  // deleted note's, in the Trash: never counted, as when a delete took them for good.)
+  let real = $derived(store.items.filter((i) => !inMemory(i.id) && !store.trash.has(i.note_id)));
   // (Calendar days: 23 or 25 hours on the nights the clocks change; a work night that crosses
   // midnight counts for the day it started, up to its end the next morning. Its notification
   // counts these three the same way, reminders.rs `lookback_count`: keep them in step.)

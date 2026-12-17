@@ -28,7 +28,6 @@ export const board = {
   "Only partly redone. Undo twice to take it all back ({error})": "Rétablissement incomplet. Annulez deux fois pour tout défaire ({error})",
   "{what}: “{text}”": "{what} : « {text} »",
   "Archived “{name}”": "« {name} » archivée",
-  "Deleted “{name}”": "« {name} » supprimée",
   "Saved “{name}” as a template": "« {name} » enregistrée comme modèle",
   "Deadline set": "Échéance choisie",
   "Reminder set": "Rappel choisi",
@@ -96,7 +95,6 @@ export const board = {
   "Archive emptied again": "Archives de nouveau vidées",
   "See archive": "Voir les archives",
   "“{name}” is back on the board": "« {name} » est de retour sur le tableau",
-  "Deleted {n} archived notes": { one: "{n} note archivée supprimée", other: "{n} notes archivées supprimées" },
   "A task again": "Redevenue une tâche",
   "An idea again": "Redevenue une idée",
   "Note unfolded": "Note dépliée",
@@ -310,9 +308,13 @@ export const board = {
   "Fold “{name}” to its title": "Plier « {name} » sur son titre",
   Delete: "Supprimer",
   "Empty. Add a line here, or type {tag} above.": "Vide. Ajoutez une ligne ici, ou tapez {tag} plus haut.",
-  "A task, or {keys} for an idea": "Une tâche, ou {keys} pour une idée",
+  "{keys} for an idea": "{keys} pour une idée",
   "Add a line to {name}": "Ajouter une ligne dans {name}",
   "Add a task or an idea here": "Ajouter une tâche ou une idée ici",
+  // (Under the field: Task · Idea, the kind of the line being written.)
+  "Add as": "Ajouter comme",
+  "Add as a task": "Ajouter comme tâche",
+  "Add as an idea": "Ajouter comme idée",
 
   // ---- A line ----
   "Mark “{name}” done": "Marquer « {name} » comme faite",

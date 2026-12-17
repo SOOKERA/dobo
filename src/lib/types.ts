@@ -32,6 +32,30 @@ export interface Note {
   board_id?: number | null;
 }
 
+/** A thing's lasting address and marks (src-tauri/src/things.rs): the vault's foundation. In this
+ * step only notes in the Trash have one (`away` "trash"). */
+export interface Thing {
+  address: string;
+  note_id: number | null;
+  place_id: number | null;
+  waiting: boolean;
+  /** "trash" or "archive" (null: not put away); another value is a newer Dobo's. */
+  away: string | null;
+  /** When it was put away, on the Trash's clock (`TrashClock.at`). */
+  away_at: number | null;
+  /** JSON. A note in the Trash: how it was before (things.rs `Was`: `archived`, deleted from the
+   * Archive, goes back there). */
+  away_with: string | null;
+  last_name: string;
+  last_space: string;
+}
+
+/** The Trash's clock (things.rs `Clock`), kept in the settings as `trash_clock`. */
+export interface TrashClock {
+  at: number;
+  seen: number;
+}
+
 export type PlaceKind = "board" | "folder";
 
 /** A board (it holds notes) or a folder (it holds boards and folders, never notes), in a space
@@ -182,6 +206,8 @@ export interface Everything {
   /** false: the boards and folders couldn't be read (`places` is empty): nothing they decide is
    * pruned (the Wall's sides and cameras, the Calendar's filters). Absent (older previews): read. */
   places_read?: boolean;
+  /** Things' marks (things.rs): which notes are in the Trash. Absent (older previews): none. */
+  things?: Thing[];
 }
 
 // ---- The Wall (src-tauri/src/wall.rs; the contract in design notes, kept word for word) ----

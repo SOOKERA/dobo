@@ -49,14 +49,13 @@
       // (On another board of the space showing than the one open: its board's name before it.)
       const away = !!tagged && store.hasBoards && !store.inboxIds.has(tagged.id) && !inSight(tagged) && (store.view === "all" || tagged.space === store.view);
       into = tagged ? (away ? `${boardName(tagged.space, store.noteBoard(tagged))} › ${noteTitle(tagged)}` : noteTitle(tagged)) : t("New note “{name}”", { name: titleFromTag(p.tag) });
-    } else into = noteTitle(store.notes.find((n) => n.id === store.target && !n.archived) ?? null);
+    } else into = noteTitle(null);
     return { due: p.due, into, deadline: p.deadline && !!p.due, board: to, repeat: p.due ? p.repeat : null };
   });
 
-  let targetNote = $derived(store.notes.find((n) => n.id === store.target && !n.archived) ?? null);
-  // What the line under the field shows: the reading of what's typed, the note it goes into,
-  // or the hint. Each one crossfades into the next.
-  let mode = $derived(preview ? "preview" : targetNote ? "target" : "hint");
+  // What the line under the field shows: the reading of what's typed, or the hint. Each one
+  // crossfades into the other.
+  let mode = $derived(preview ? "preview" : "hint");
   let previewHint = $derived(preview?.into == null ? "" : preview?.deadline ? "deadline" : preview?.due ? "due" : "");
   /** The field's placeholder, whole when it fits, else its short form ("Jot it down" /
    * « À noter… »), never cut mid-word in a narrow window: measured against the field's width
@@ -352,8 +351,6 @@
                 >
               {/key}
             </span>
-          {:else if mode === "target" && targetNote}
-            <span class="chip into"><span class="label">{t("Into {title}", { title: noteTitle(targetNote) })}</span><button class="unchip" aria-label={t("Back to the Inbox")} onclick={() => (store.target = null)}><Icon name="close" size={12} stroke={2.2} /></button></span>
           {:else}
             <!-- The whole hint, or at narrow widths the same three examples alone (never cut, never wrapped). -->
             <!-- (Once there's a board besides the main ones, it names @board too.) -->
@@ -603,7 +600,7 @@
     overflow: hidden;
     white-space: nowrap;
   }
-  /* The reading, the target or the hint: one place; the one leaving steps out of the flow. */
+  /* The reading or the hint: one place; the one leaving steps out of the flow. */
   .what {
     position: relative;
     display: flex;
@@ -653,21 +650,6 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .unchip {
-    width: 18px;
-    height: 18px;
-    margin-right: -4px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--muted);
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-  }
-  .unchip:hover {
-    background: var(--hover);
   }
   /* The time's hint whole, or its short form when that doesn't fit (`fitHint`). */
   .hint .due-brief,

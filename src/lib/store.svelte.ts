@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 import { tick, untrack } from "svelte";
-import { PICTURE_MAX, backendPromise, onSaveFailed, tooBig, writesInFlight, type Backend, type RingBack, type RingFields } from "./backend";
+import { PICTURE_MAX, backendPromise, onSaveFailed, tooBig, writesInFlight, type Backend, type RingBack, type RingFields, type TrashBack } from "./backend";
 import { KeyedCells, KeyedLists, sameList } from "./keyedLists.svelte";
 import { boardRefs, findBoard, findNoteForTag, normalize, parseCapture, sameBoard, titleFromTag, type BoardRef, type Near, type Parsed } from "./capture";
 import { defaultCustom, rotation, type CustomColour } from "./palette";
@@ -52,6 +52,8 @@ import type {
   RingEvent,
   Space,
   SpaceView,
+  Thing,
+  TrashClock,
   WallLink,
   WindowInfo,
 } from "./types";
@@ -203,6 +205,17 @@ function sameSet<V>(a: ReadonlySet<V>, b: ReadonlySet<V>): boolean {
   for (const v of a) if (!b.has(v)) return false;
   return true;
 }
+/** Whether a note's Trash mark says it was deleted from the Archive (things.rs `Was`, JSON in
+ * its `away_with`; one that can't be read, an earlier build's say: from its board). */
+function wasArchived(with_: string | null): boolean {
+  if (!with_) return false;
+  try {
+    return (JSON.parse(with_) as { archived?: unknown } | null)?.archived === true;
+  } catch {
+    return false;
+  }
+}
+
 function sameMap<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
   if (a.size !== b.size) return false;
   for (const [k, v] of a) if (b.get(k) !== v || !b.has(k)) return false;
@@ -397,8 +410,6 @@ class Store {
   win = $state<WindowInfo>({ mode: "docked", chosen: "docked", docked_possible: true, side: "right", float_on_top: false, width: 720 });
   loaded = $state(false);
   error = $state<string | null>(null);
-  /** The note new lines go into when no #group is typed (null: the Inbox). */
-  target = $state<number | null>(null);
   pinned = $state(false);
   now = $state(new Date());
   /** "Switched to Work for this reminder · Back to Personal", "Opened Website for this reminder ·
@@ -440,6 +451,14 @@ class Store {
   templatesOpen = $state(false);
   /** The Archive page, and where it was opened from (Back goes there). */
   archiveOpen = $state<"board" | "settings" | null>(null);
+  /** Its tab showing: the Archive or the Trash (its other half). */
+  archiveTab = $state<"archive" | "trash">("archive");
+  /** A tab asked for while the page is open ("See the Trash" in a toast there): the page moves to
+   * it as a click on the tab does (Archive.svelte). `n` tells one ask from the next. */
+  archiveAsk = $state<{ tab: "archive" | "trash"; n: number } | null>(null);
+  /** The Trash's time (things.rs `Clock`: the days in the Trash are counted on it), as last read:
+   * at each read of the notes, each trip to the Trash, and when the Archive opens. */
+  trashClock = $state(0);
   /** A full view covers the board (Settings, the Archive, Search, Tidy…; App.svelte keeps it). */
   over = $state(false);
   /** Notes put back from the archive while a view covers the board: their cards settle in once
@@ -1032,6 +1051,7 @@ class Store {
     this.pictures = all.pictures ?? [];
     this.doneLog = all.done_log ?? [];
     this.places = keepRows(this.places, all.places ?? []);
+    this.readThings(all.things);
     thumbs.fill(this.api, this.pictures);
   }
 
@@ -1381,10 +1401,73 @@ class Store {
     void this.setSetting("inbox_pinned", on);
   }
 
-  /** The archive, newest first (notes archived before the time was kept come last). */
+  /** The archive, newest first (notes archived before the time was kept come last). Never what is
+   * in the Trash (archived too: an older Dobo shows those in its Archive). */
   archived = $derived(
-    this.notes.filter((n) => n.archived && !inMemory(n.id)).sort((a, b) => (b.archived_at ?? 0) - (a.archived_at ?? 0) || b.sort - a.sort || b.id - a.id),
+    this.notes
+      .filter((n) => n.archived && !inMemory(n.id) && !this.trash.has(n.id))
+      .sort((a, b) => (b.archived_at ?? 0) - (a.archived_at ?? 0) || b.sort - a.sort || b.id - a.id),
   );
+  /** The Trash, the last one put in first. */
+  trashed = $derived(
+    this.notes.filter((n) => n.archived && !inMemory(n.id) && this.trash.has(n.id)).sort((a, b) => (this.trash.get(b.id) ?? 0) - (this.trash.get(a.id) ?? 0) || b.id - a.id),
+  );
+  /** The notes in the Trash: when each went in, on the Trash's clock (things.rs). Written whole
+   * at each read of the notes and each trip into or out of it. */
+  #trash = $state.raw<ReadonlyMap<number, number>>(new Map());
+  get trash(): ReadonlyMap<number, number> {
+    return this.#trash;
+  }
+  /** Whether a note is in the Trash (the Wall's wake asks: wall.svelte.ts). */
+  inTrash(id: number): boolean {
+    return this.#trash.has(id);
+  }
+  /** The notes in the Trash that were deleted from the Archive: Put back takes them back there
+   * (things.rs `Was`, in the mark's `away_with`). */
+  #fromArchive = $state.raw<ReadonlySet<number>>(new Set());
+  /** Whether a note in the Trash goes back to the Archive when put back. */
+  fromArchive(id: number): boolean {
+    return this.#fromArchive.has(id);
+  }
+  /** The Trash as the things' marks say (a mark this version doesn't know, or a board's row: not
+   * the Trash). */
+  private readThings(things: readonly Thing[] | undefined) {
+    const next = new Map<number, number>();
+    const filed = new Set<number>();
+    for (const t of things ?? []) {
+      if (t.note_id == null || t.place_id != null || t.away !== "trash") continue;
+      next.set(t.note_id, t.away_at ?? 0);
+      if (wasArchived(t.away_with)) filed.add(t.note_id);
+    }
+    this.setTrash(next);
+    if (filed.size !== this.#fromArchive.size || [...filed].some((id) => !this.#fromArchive.has(id))) this.#fromArchive = filed;
+  }
+  private setTrash(next: ReadonlyMap<number, number>) {
+    if (!sameMap(this.#trash, next)) this.#trash = next;
+  }
+  /** Notes gone for good from the Trash while Dobo runs (its 30 days over as the day turned:
+   * things.rs `tick`): off every list. */
+  private trashGone(ids: readonly number[]) {
+    const gone = new Set(ids.filter((id) => this.#trash.has(id)));
+    if (!gone.size) return;
+    this.notes = this.notes.filter((x) => !gone.has(x.id));
+    this.items = this.items.filter((x) => !gone.has(x.note_id));
+    this.pictures = this.pictures.filter((x) => !gone.has(x.note_id));
+    this.setTrash(new Map([...this.#trash].filter(([id]) => !gone.has(id))));
+  }
+  /** The Trash's time as the settings keep it (the clock never started: now). */
+  private readTrashClock(settings: Record<string, unknown>) {
+    const c = settings.trash_clock as TrashClock | undefined;
+    this.trashClock = typeof c?.at === "number" ? c.at : Date.now();
+  }
+  /** The Trash's time read again (the Archive opening: "Gone in 12 days" counts from it). */
+  async readTrashTime() {
+    try {
+      this.trashClock = await this.api.trashClock();
+    } catch {
+      /* the last one read stays */
+    }
+  }
 
   /** Each note's space (a look-up instead of a search through the notes for every line). */
   // (These two written with the notes, given anew only when they change: `notesWritten`.)
@@ -1458,6 +1541,7 @@ class Store {
       thumbs.soon(this.api, pic);
     });
     this.api.onEvent("ring", (p) => this.onRing(p as RingEvent));
+    this.api.onEvent("trash-gone", (p) => this.trashGone(p as number[]));
     this.api.onEvent("reload", () => void this.reload());
     // Notes' pictures seen failing are tried again after a restore and when the window shows
     // again (a drive plugged back meanwhile): calmly, each once (thumbs.svelte.ts).
@@ -1485,6 +1569,8 @@ class Store {
     this.doneLog = keepRows(this.doneLog, all.done_log ?? []);
     this.places = keepRows(this.places, all.places ?? []);
     this.placesRead = all.places_read !== false;
+    this.readThings(all.things);
+    this.readTrashClock(all.settings);
     // (The walls' rows too; kept as they are when the walls couldn't be read: wall.svelte.ts.)
     // (At the start and after a restore, the note moves' wall changes held while the walls
     // couldn't be read are the file's own, never those of the file before: W1c extra round, M2.)
@@ -2038,7 +2124,7 @@ class Store {
       when = { due_at: got.due, alarm: p.deadline ? "deadline" : "reminder", rhythm: null, repeat: got.repeat };
     }
     const q: Parsed = { ...p, due: new Date(when.due_at), repeat: when.repeat, deadline: when.alarm === "deadline" };
-    let made = await this.fileLine(q, "task", to, { inbox: true, label: "Added on a day" });
+    let made = await this.fileLine(q, "task", to, { label: "Added on a day" });
     if (made && when.alarm === "deadline" && when.rhythm && !inMemory(made.id)) {
       made = await this.api.updateItem({ ...made, rhythm: when.rhythm });
       this.replaceItem(made);
@@ -2097,10 +2183,10 @@ class Store {
     return this.fileLine(p, kind, to);
   }
 
-  /** Where a typed line goes, and it made there (`capture`): its @board, its #note, else the note
-   * picked on the board (`target`), else the Inbox. `inbox`: never the note picked (the Calendar's
-   * "+ Add on Thursday", `captureOn`); `label`: its Undo's words (else "Task added"). */
-  private async fileLine(p: Parsed, kind: Kind, to: BoardRef | null, opts: { inbox?: boolean; label?: Key } = {}): Promise<Item | null> {
+  /** Where a typed line goes, and it made there (`capture`): its @board, its #note, else the
+   * Inbox (a note is written into from its own "+ Add", never by aiming the top line at it).
+   * `label`: its Undo's words (else "Task added"). */
+  private async fileLine(p: Parsed, kind: Kind, to: BoardRef | null, opts: { label?: Key } = {}): Promise<Item | null> {
     if (to) return this.captureOnBoard(p, kind, to, opts.label);
     let noteId: number | null = null;
     if (p.tag) {
@@ -2111,8 +2197,6 @@ class Store {
         const at = noteLanding(this.openPlace, this.space);
         return this.noteWithLine(titleFromTag(p.tag), at.space, at.board, p, kind);
       }
-    } else if (!opts.inbox && this.target != null && !inMemory(this.target) && this.notes.some((n) => n.id === this.target && !n.archived)) {
-      noteId = this.target;
     } else {
       noteId = await this.inboxId(this.space);
     }
@@ -2224,8 +2308,10 @@ class Store {
         this.notes = this.notes.filter((x) => x.id !== id);
         this.items = this.items.filter((x) => x.note_id !== id);
         this.pictures = this.pictures.filter((x) => x.note_id !== id);
-        if (this.target === id) this.target = null;
         if (this.focus?.note === id) this.focus = null;
+        // (Gone for good: it holds nothing yet but what it was made with, which Redo brings back.
+        // The rule from the vault's writing on (step B): removing a note never removes its writing.
+        // An Undo of the making of a note that has writing puts it in the Trash (`toTrash`) instead.)
         await this.api.deleteNote(id);
       },
       redo: async () => {
@@ -2609,8 +2695,10 @@ class Store {
       this.notes = this.notes.filter((x) => x.id !== id);
       this.items = this.items.filter((x) => x.note_id !== id);
       this.pictures = this.pictures.filter((x) => x.note_id !== id);
-      if (this.target === id) this.target = null;
       if (this.focus?.note === id) this.focus = null;
+      // (Gone for good: it holds nothing yet but what it was made with, which Redo brings back.
+      // The rule from the vault's writing on (step B): removing a note never removes its writing.
+      // An Undo of the making of a note that has writing puts it in the Trash (`toTrash`) instead.)
       await this.api.deleteNote(id);
     };
     const again = async () => {
@@ -2710,7 +2798,6 @@ class Store {
     if (!found || found.archived) return;
     const prev = $state.snapshot(found) as Note;
     const next: Note = { ...prev, archived: true };
-    if (this.target === n.id) this.target = null;
     if (this.focus?.note === n.id) this.focus = null;
     const put = async () => {
       await this.leaveBoard([n.id]);
@@ -2727,11 +2814,13 @@ class Store {
   }
 
   /** Out of the archive, back on the board at its place. While the Archive page covers the
-   * board, its card settles in once the board shows again. */
-  async unarchive(n: Note) {
+   * board, its card settles in once the board shows again. Out of the Trash the same (Put back,
+   * `putBackNote`), its mark taken off; its Undo puts it back in the Trash at the time it went in. */
+  async unarchive(n: Note, fromTrash?: number) {
     if (inMemory(n.id)) return;
     const found = this.notes.find((x) => x.id === n.id);
     if (!found || !found.archived) return;
+    if ((fromTrash != null) !== this.trash.has(n.id)) return;
     const prev = $state.snapshot(found) as Note;
     const next: Note = { ...prev, archived: false, archived_at: null };
     // What it holds as it comes out. An Inbox archived before 1.0 comes back as its space's Inbox
@@ -2749,6 +2838,9 @@ class Store {
     const put = async () => {
       if (this.over) this.arriving = [...this.arriving.filter((id) => id !== n.id), n.id];
       await this.revertNote(next, ["archived", "archived_at"]);
+      // (Out of the Trash: its mark goes too, after it is live, so a start in between finds it
+      // live and takes the mark off itself: things.rs `repair`.)
+      if (fromTrash != null) await this.untrash([{ id: n.id, archived: false, archived_at: null }]);
       const h = handed;
       handed = null;
       if (!h) return;
@@ -2772,7 +2864,16 @@ class Store {
       const wasInbox = this.inboxIds.has(n.id);
       const known = new Set(this.notes.map((x) => x.id));
       await this.leaveBoard([n.id]);
-      await this.revertNote(prev, ["archived", "archived_at"]);
+      if (fromTrash == null) await this.revertNote(prev, ["archived", "archived_at"]);
+      else {
+        // (Back in the Trash at the time it first went in: "Gone in 12 days" goes on counting.
+        // Straight from the board, so the Trash keeps it as a note from the board: put back
+        // again, it goes back there, not to the Archive.)
+        const done = await this.api.trashNotes([n.id], fromTrash);
+        const saved = new Map(done.notes.map((x) => [x.id, x]));
+        this.notes = this.notes.map((x) => saved.get(x.id) ?? x);
+        this.readThings(done.things);
+      }
       if (!wasInbox) return;
       // (The space has its Inbox again by now: `keepInboxes`.)
       const to = await this.inboxId(n.space);
@@ -2790,7 +2891,7 @@ class Store {
       handed = { to, ...arrived, made };
     };
     await put();
-    this.history.record({ label: "Restored", undo: back, redo: put });
+    this.history.record({ label: fromTrash != null ? "Put back" : "Restored", undo: back, redo: put });
     // With boards, the board it is back on is named; one whose board went meanwhile is on its
     // space's main board, said so.
     const now = this.notes.find((x) => x.id === n.id);
@@ -2803,7 +2904,13 @@ class Store {
     // (Pressed in the Archive, where Restore is: the Archive goes first, so the note is seen
     // glowing on its board, not behind it.)
     const show = this.visibleNotes.some((x) => x.id === id) ? undefined : { label: () => tr("Show"), run: () => ((this.archiveOpen = null), this.focusNote(id)) };
-    if (prev.board_id != null && board == null && !this.inboxIds.has(n.id)) this.showToast(() => tr("Restored to {board}: its board is gone", { board: mainBoardName(space) }), undo, 6500, show);
+    if (prev.board_id != null && board == null && !this.inboxIds.has(n.id))
+      this.showToast(
+        () => (fromTrash != null ? tr("Put back on {board}: its board is gone", { board: mainBoardName(space) }) : tr("Restored to {board}: its board is gone", { board: mainBoardName(space) })),
+        undo,
+        6500,
+        show,
+      );
     else if (board != null || this.places.some((p) => p.kind === "board" && p.space === space && this.shown.has(p.id)))
       this.showToast(() => tr("“{name}” is back on the board {board}", { name, board: this.boardWords(space, board) }), undo, show ? 6500 : 5200, show);
     else this.showToast(() => tr("“{name}” is back on the board", { name }), undo);
@@ -2819,8 +2926,17 @@ class Store {
     window.dispatchEvent(new CustomEvent("dobo-whatsnew", { detail: from }));
   }
 
-  /** Opens the Archive page (App.svelte listens). */
-  openArchive(from: "board" | "settings") {
+  /** Opens the Archive page on its Archive or Trash tab (App.svelte listens). Not told which: the
+   * Archive, or the Trash while only the Trash holds notes (audit U L1). Open already: the page
+   * itself goes to that tab (`archiveAsk`), sliding there with its pill, the keyboard on the tab
+   * (audit U M1). */
+  openArchive(from: "board" | "settings", tab?: "archive" | "trash") {
+    const to = tab ?? (this.archived.length || !this.trashed.length ? "archive" : "trash");
+    if (this.archiveOpen) {
+      this.archiveAsk = { tab: to, n: (this.archiveAsk?.n ?? 0) + 1 };
+      return;
+    }
+    this.archiveTab = to;
     window.dispatchEvent(new CustomEvent("dobo-archive", { detail: from }));
   }
 
@@ -2852,7 +2968,6 @@ class Store {
       this.notes = this.notes.filter((x) => !ids.has(x.id));
       this.items = this.items.filter((x) => !ids.has(x.note_id));
       this.pictures = this.pictures.filter((x) => !ids.has(x.note_id));
-      if (this.target != null && ids.has(this.target)) this.target = null;
       if (this.focus && ids.has(this.focus.note)) this.focus = null;
       let pruned: SavedSteps | null = null;
       for (const id of ids) pruned = dropFromSteps(pruned ?? (this.settings.board_steps as SavedSteps | undefined), id) ?? pruned;
@@ -2881,16 +2996,107 @@ class Store {
     return true;
   }
 
-  async deleteNote(n: Note) {
-    if (!(await this.deleteNotes([n], "Note deleted"))) return;
-    this.showToast(() => tr("Deleted “{name}”", { name: noteTitle(n) }), { label: () => tr("Undo"), run: () => void this.undo() });
+  /** Notes into the Trash for 30 days, as one step (`label`): off their boards (their cards play
+   * their way out), their reminders quiet, kept whole, marked, never copied (things.rs). Undo puts
+   * each back as it was (on its board at its place, or in the Archive with its own time); Redo
+   * puts them in again at the time they first went in ("Gone in 12 days" goes on counting).
+   * Never the Inbox. The notes that went. */
+  private async toTrash(list: Note[], label: Key): Promise<Note[]> {
+    list = list.filter((n) => !inMemory(n.id) && !this.inboxIds.has(n.id) && !this.trash.has(n.id) && this.notes.some((x) => x.id === n.id));
+    if (!list.length) return [];
+    const ids = list.map((n) => n.id);
+    const prev = new Map(ids.map((id) => [id, $state.snapshot(this.notes.find((x) => x.id === id)!) as Note]));
+    let at: number | null = null;
+    const put = async () => {
+      if (this.focus && ids.includes(this.focus.note)) this.focus = null;
+      await this.leaveBoard(ids.filter((id) => !prev.get(id)!.archived));
+      const done = await this.api.trashNotes(ids, at);
+      if (at == null) this.trashClock = Math.max(this.trashClock, done.at);
+      at ??= done.at;
+      const saved = new Map(done.notes.map((x) => [x.id, x]));
+      this.notes = this.notes.map((x) => saved.get(x.id) ?? x);
+      this.readThings(done.things);
+    };
+    const back = async () => {
+      // (Those back on the board while a view covers it settle in once it shows again.)
+      const live = ids.filter((id) => !prev.get(id)!.archived);
+      if (this.over) this.arriving = [...this.arriving.filter((id) => !live.includes(id)), ...live];
+      await this.untrash(ids.map((id): TrashBack => ({ id, archived: prev.get(id)!.archived, archived_at: prev.get(id)!.archived_at ?? null })));
+    };
+    try {
+      // (Under way at once: an Undo pressed meanwhile waits for it and takes it back, never the
+      // step before it, as for any delete.)
+      await this.track(put());
+    } finally {
+      this.history.record({ label, undo: back, redo: put });
+    }
+    return list;
   }
 
-  /** Every archived note, deleted as one step (Undo brings them all back). */
+  /** Notes out of the Trash, each as it says (things.rs `untrash`), as saved. */
+  private async untrash(backs: TrashBack[]) {
+    const saved = new Map((await this.api.untrashNotes(backs)).map((x) => [x.id, x]));
+    this.notes = this.notes.map((x) => saved.get(x.id) ?? x);
+    const next = new Map(this.#trash);
+    for (const b of backs) next.delete(b.id);
+    this.setTrash(next);
+    if (backs.some((b) => this.#fromArchive.has(b.id))) this.#fromArchive = new Set([...this.#fromArchive].filter((id) => !backs.some((b) => b.id === id)));
+  }
+
+  /** A note deleted: into the Trash, no question asked (Undo, or Put back for 30 days). */
+  async deleteNote(n: Note) {
+    if (!(await this.toTrash([n], "Note deleted")).length) return;
+    this.showToast(() => tr("In the Trash"), { label: () => tr("Undo"), run: () => void this.undo() }, 6500, {
+      label: () => tr("See the Trash"),
+      run: () => this.openArchive("board", "trash"),
+    });
+  }
+
+  /** Out of the Trash, back where it was: on its board at its place (its board gone: its space's
+   * main board), or in the Archive, when it was deleted from there (LOG decision 1). */
+  async putBackNote(n: Note) {
+    const at = this.trash.get(n.id);
+    if (at == null) return;
+    if (this.fromArchive(n.id)) await this.backToArchive(n, at);
+    else await this.unarchive(n, at);
+  }
+
+  /** A note deleted from the Archive, put back there, with the time it had there; its Undo puts
+   * it back in the Trash at the time it first went in. */
+  private async backToArchive(n: Note, at: number) {
+    if (inMemory(n.id)) return;
+    const found = this.notes.find((x) => x.id === n.id);
+    if (!found?.archived) return;
+    const filed = found.archived_at ?? null;
+    const put = () => this.untrash([{ id: n.id, archived: true, archived_at: filed }]);
+    const back = async () => {
+      const done = await this.api.trashNotes([n.id], at);
+      const saved = new Map(done.notes.map((x) => [x.id, x]));
+      this.notes = this.notes.map((x) => saved.get(x.id) ?? x);
+      this.readThings(done.things);
+    };
+    await this.track(put());
+    this.history.record({ label: "Put back in the archive", undo: back, redo: put });
+    this.showToast(() => tr("“{name}” is back in the archive", { name: noteTitle(n) }), { label: () => tr("Undo"), run: () => void this.undo() }, 6500, {
+      label: () => tr("See archive"),
+      run: () => this.openArchive("board", "archive"),
+    });
+  }
+
+  /** Every archived note into the Trash, as one step (Undo brings them all back to the Archive).
+   * What is in the Trash already stays as it is. */
   async emptyArchive() {
-    const list = [...this.archived];
-    if (!(await this.deleteNotes(list, "Archive emptied"))) return;
-    this.showToast(() => tr("Deleted {n} archived notes", { n: list.length }), { label: () => tr("Undo"), run: () => void this.undo() }, 8000);
+    const went = await this.toTrash([...this.archived], "Archive emptied");
+    if (!went.length) return;
+    this.showToast(() => tr("Moved {n} archived notes to the Trash", { n: went.length }), { label: () => tr("Undo"), run: () => void this.undo() }, 8000);
+  }
+
+  /** Every note in the Trash deleted for good, as one step: Undo brings them all back into it
+   * until Dobo closes (their marks stay until the next start: things.rs `repair`). */
+  async emptyTrash() {
+    const list = [...this.trashed];
+    if (!(await this.deleteNotes(list, "Trash emptied"))) return;
+    this.showToast(() => tr("Deleted {n} notes for good", { n: list.length }), { label: () => tr("Undo"), run: () => void this.undo() }, 8000);
   }
 
   // ---- Templates ----
@@ -2995,8 +3201,10 @@ class Store {
         this.notes = this.notes.filter((x) => x.id !== id);
         this.items = this.items.filter((x) => x.note_id !== id);
         this.pictures = this.pictures.filter((x) => x.note_id !== id);
-        if (this.target === id) this.target = null;
         if (this.focus?.note === id) this.focus = null;
+        // (Gone for good: it holds nothing yet but what it was made with, which Redo brings back.
+        // The rule from the vault's writing on (step B): removing a note never removes its writing.
+        // An Undo of the making of a note that has writing puts it in the Trash (`toTrash`) instead.)
         await this.api.deleteNote(id);
       },
       redo: async () => {

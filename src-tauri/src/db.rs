@@ -171,6 +171,9 @@ pub struct Everything {
     /// the page then prunes nothing they decide (the Wall's sides and cameras, the Calendar's
     /// filters), as look.rs keeps the saved columns of a board it couldn't read.
     pub places_read: bool,
+    /// Things' addresses and marks (things.rs): which notes are in the Trash. Empty when they
+    /// couldn't be read (those notes then show in the Archive).
+    pub things: Vec<crate::things::Thing>,
 }
 
 /// A part of a test's folder or key name no other test has, in this run or in another run of the
@@ -409,6 +412,12 @@ pub fn migrate(conn: &Connection) -> Result<()> {
     if let Err(e) = tidy_places(conn) {
         eprintln!("Boards and folders couldn't be tidied: {e}");
     }
+    // What an older Dobo did meanwhile to notes in the Trash, made right (things.rs; never in the
+    // way of the notes either: an unrepaired mark only shows a note in the Archive instead, and
+    // it is tried again at the next start).
+    if let Err(e) = crate::things::repair(conn) {
+        eprintln!("The Trash couldn't be made right: {e}");
+    }
     // The walls' clock above every stamp in the file, then what is gone taken off the walls
     // (never in the way of the notes either: tried again at the next start).
     if let Err(e) = crate::wall::seed(conn) {
@@ -509,7 +518,9 @@ fn add_tables(conn: &Connection) -> Result<()> {
     .map_err(err)?;
     // Each board's wall (wall.rs). No links (ON DELETE) either: a wall's rows are tombstoned,
     // never deleted, and `wall::prune` sees to those whose note or board is gone.
-    crate::wall::add_tables(conn)
+    crate::wall::add_tables(conn)?;
+    // Things' addresses and what is put away (things.rs: the Trash).
+    crate::things::add_table(conn)
 }
 
 /// At each start (and on a restored backup): places.rs `tidy`.
@@ -611,7 +622,12 @@ pub fn load_all(conn: &Connection) -> Result<Everything> {
             (vec![], vec![], false)
         }
     };
-    Ok(Everything { notes, items, pictures, settings, done_log, places, wall_items, wall_links, walls_read, places_read })
+    // (Never in the way of the notes either: a note in the Trash then shows in the Archive.)
+    let things = crate::things::list(conn).unwrap_or_else(|e| {
+        eprintln!("The Trash can’t be read: {e}");
+        vec![]
+    });
+    Ok(Everything { notes, items, pictures, settings, done_log, places, wall_items, wall_links, walls_read, places_read, things })
 }
 
 /// One time a line was done leaves its history (Undo of a "Done").

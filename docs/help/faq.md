@@ -12,7 +12,7 @@ Yes. Dobo backs up your notes and pictures once a day and keeps the last 14 (**S
 Yes: copy a backup to the new PC, choose its folder in **Settings › Backups**, and restore it. A portable Dobo moves with its folder. See [Move your notes to another PC](backups-and-data.md#move-your-notes-to-another-pc).
 
 **Why didn't a reminder ring?**
-Reminders only ring while Dobo runs. Closing the window keeps it in the tray; **Quit Dobo** stops it. Keep **Settings › Start › Start Dobo with Windows** on, and check that Windows lets Dobo show notifications (and that Do not disturb is off). A note in the Archive stays quiet until you restore it.
+Reminders only ring while Dobo runs. Closing the window keeps it in the tray; **Quit Dobo** stops it. Keep **Settings › Start › Start Dobo with Windows** on, and check that Windows lets Dobo show notifications (and that Do not disturb is off). A note in the Archive or the Trash stays quiet until it comes back.
 
 **Where did my line go?**
 A line without a **#note** goes to the Inbox, the strip at the top of the board. Click the strip to open it.
@@ -36,7 +36,10 @@ Copy it in your browser (right-click › **Copy image**), then press **Ctrl+V** 
 Click **+ Add** at the end of the note (or its empty space), or type the line with **#** and the note's name in the entry line (and **@** and its board's name, for a note on another board).
 
 **I archived a note. How do I get it back?**
-Open the Archive (**Archive (2)** at the bottom right of the board, or the **?** menu) and click **Restore**. See [Archive](archive.md).
+Open the Archive (**Archive (2)** at the bottom right of the board, or the **?** menu) and click **Restore**. See [Archive and Trash](archive.md).
+
+**I deleted a note by mistake. Can I get it back?**
+Yes, for 30 days. Click **Undo** in the message (or press **Ctrl+Z**), or open the Archive, its **Trash** tab, and click **Put back**: it's back on its board, at its place (or in the Archive, if you deleted it from there). See [Archive and Trash](archive.md).
 
 **How do I see the tour again?**
 **Take the tour** in the **?** menu at the board's corner (**F1**), the header's **⋯** menu, the board's right-click menu, or **Settings › Help**. The Wall's own tour: **Tour of the wall** at the top of the **?** menu on a Wall, or **Take the tour** in **Settings › The Wall** (see [The Wall](the-wall.md#tour-of-the-wall)).

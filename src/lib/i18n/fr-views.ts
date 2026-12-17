@@ -23,7 +23,6 @@ export const views = {
   Ruled: "Ligné",
   Grid: "Quadrillé",
   Antique: "Ancien",
-  "Write into this note": "Écrire dans cette note",
   "Make normal width": "Largeur normale",
   "Make wide": "Élargir",
   "or drag its edge": "ou tirez son bord",
@@ -31,8 +30,6 @@ export const views = {
   "Save as a picture": "Enregistrer en image",
   "copies it too": "et la copie",
   "Archive note": "Archiver la note",
-  "Delete note…": "Supprimer la note…",
-  "Delete “{name}” and its lines?": "Supprimer « {name} » et ses lignes ?",
   Keep: "Garder",
 
   // ---- Search ----
@@ -413,9 +410,7 @@ export const views = {
   "Restore “{name}”": "Restaurer « {name} »",
   "Back on the board, at its place": "De retour sur le tableau, à sa place",
   "Delete “{name}”": "Supprimer « {name} »",
-  "Delete · Undo can bring it back": "Supprimer · Annuler peut la ramener",
   "Empty archive…": "Vider les archives…",
-  "Delete all {n} archived notes?": { one: "Supprimer {n} note archivée ?", other: "Supprimer les {n} notes archivées ?" },
   "Keep them": "Les garder",
   "Delete all": "Tout supprimer",
   "Undo can bring them back until {app} closes.": "Annuler peut les ramener jusqu’à la fermeture de {app}.",

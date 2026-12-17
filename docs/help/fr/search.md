@@ -10,7 +10,7 @@ Trouvez une note, une tâche ou une idée en quelques lettres, et allez-y direct
 
 **Chercher dans** : **Partout** ou **Cet espace** (**Ici** quand la fenêtre est trop étroite).
 
-Les notes archivées ne sont pas cherchées : ouvrez les [Archives](archive.md) pour les voir.
+Les notes archivées et celles de la corbeille ne sont pas cherchées : ouvrez les [Archives](archive.md) pour les voir.
 
 La recherche trouve aussi le texte et les zones de vos [murs](the-wall.md), sous **Sur le mur**, chacun disant sur quel mur il se trouve (« Sur le mur · Site web ») : **Entrée** ouvre ce mur et vous y emmène. Ouverte sur un mur, elle vous permet d’y amener une note de son espace : la note sélectionnée a **Mettre sur ce mur** à côté d’elle (ou appuyez sur **Alt+Entrée**).
 

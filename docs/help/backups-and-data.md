@@ -39,7 +39,7 @@ The backup brings back its notes, pictures, walls and settings, not its days: an
 
 If you type while a restore runs, what you typed goes into the "Before a restore" backup too. Should that backup's drive be gone just then, Settings › Backups says where those changes are kept.
 
-Walls are new in Dobo 1.5. Going back to an older Dobo, the walls aren't shown, and pictures that are only on a wall (in no note) can be cleaned away by it: put them in a note first, or click **Back up now** before going back (that backup keeps them). Notes moved to another board while on the older Dobo may still show on their old board's Wall as visitors: **Take off this wall** takes them off.
+Walls are new in Dobo 1.5. Going back to an older Dobo, the walls aren't shown, and pictures that are only on a wall (in no note) can be cleaned away by it: put them in a note first, or click **Back up now** before going back (that backup keeps them). Notes moved to another board while on the older Dobo may still show on their old board's Wall as visitors: **Take off this wall** takes them off. Notes in the Trash show in an older Dobo's Archive: restored there, they're back on their board when you return; deleted there, they're gone.
 
 ## If your notes don't open
 

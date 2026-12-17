@@ -47,7 +47,7 @@ Ce sont les notes du tableau elles-mêmes, en direct : cochez une tâche, modif
 - **Une nouvelle note** : **N** (au milieu de la vue, son titre prêt à écrire), l’outil **Nouvelle note** puis un clic là où vous la voulez, ou un clic droit sur un endroit vide › **Nouvelle note**.
 - **De loin** : en dessous d’environ la moitié de sa taille, une note ne montre plus que sa couleur, son titre et une barre de ses tâches faites. Une note d’un autre tableau affiche le nom de ce tableau au-dessus de son titre, et une note **À suivre** montre son étincelle à la place de sa couleur. En dessous du cinquième de sa taille, il ne reste que sa couleur et cette barre, son titre dans son info-bulle. Zoomez de nouveau, elle redevient entière.
 
-Une note créée dans les colonnes trouve une place libre sur le mur. Toutes les notes du tableau sont sur son mur, sauf celles qui sont archivées (de retour à leur place une fois restaurées). Retirer une note d’un mur ne la supprime jamais : une note se supprime depuis son menu, avec sa question, comme sur le tableau.
+Une note créée dans les colonnes trouve une place libre sur le mur. Toutes les notes du tableau sont sur son mur, sauf celles qui sont archivées (de retour à leur place une fois restaurées). Retirer une note d’un mur ne la supprime jamais : une note se supprime depuis son menu, comme sur le tableau, et attend 30 jours dans la [corbeille](archive.md#dans-la-corbeille).
 
 ### Les notes d’autres tableaux
 
@@ -167,7 +167,7 @@ Un fil **Ensuite** réveille la note vers laquelle il pointe dès que toutes les
 
 - Seules les tâches de la note elle-même comptent : ni ses idées, ni ses étapes, ni ses tâches qui se répètent. Une note qui n’a que des tâches répétées ne réveille jamais la suivante, et n’est jamais réveillée elle-même.
 - Une note réveillée reste **À suivre** tant qu’il lui reste une tâche à faire.
-- Archiver la note terminée garde la suivante réveillée jusqu’à ce que ses propres tâches soient faites. Son fil se cache sur le mur : une entrée **Me le rappeler quand c’est à suivre** ne peut alors se ranger que depuis la carte du moment (**Ouvrir**, **Plus tard…** ou **×**) ; pour changer ou retirer ce fil, restaurez la note terminée depuis les [Archives](archive.md). Une note archivée n’est jamais réveillée.
+- Archiver la note terminée garde la suivante réveillée jusqu’à ce que ses propres tâches soient faites. Son fil se cache sur le mur : une entrée **Me le rappeler quand c’est à suivre** ne peut alors se ranger que depuis la carte du moment (**Ouvrir**, **Plus tard…** ou **×**) ; pour changer ou retirer ce fil, restaurez la note terminée depuis les [Archives](archive.md). Une note archivée n’est jamais réveillée. Une note supprimée, dans la corbeille, ne réveille rien et n’est jamais réveillée.
 - Peu importe où vous cochez : sur le tableau, sur le mur, dans le calendrier, avec le **Fait** d’un rappel.
 
 Vous le voyez aussi dans les colonnes :

@@ -1,6 +1,6 @@
 [package]
 name = "dobo"
-version = "1.5.3"
+version = "1.5.4"
 description = "Dobo by Sookera: to-dos & idea board"
 authors = ["Sookera"]
 license = "GPL-3.0-only"

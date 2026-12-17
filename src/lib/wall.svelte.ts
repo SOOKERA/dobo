@@ -56,6 +56,9 @@ export interface WallHost {
    * read). */
   readonly placesRead?: boolean;
   readonly inboxIds: ReadonlySet<number>;
+  /** Whether a note is in the Trash (archived too: never on a wall, and never wakes its next
+   * card, as an archived one does: wake.ts). Absent: none is. */
+  inTrash?(noteId: number): boolean;
   /** Each note's top-level lines, read per note (the wake: W3b). Absent: none known. */
   readonly itemsByNote?: { get(noteId: number): readonly Item[] | undefined };
   noteBoard(n: Pick<Note, "board_id" | "space"> & { id?: number }): number | null;
@@ -322,7 +325,7 @@ class Wall {
       notes,
       lines: (id) => host?.itemsByNote?.get(id),
       spaceOf: (b) => this.spaceOf(b),
-      away: (id) => !!host?.inboxIds.has(id) || inMemory(id),
+      away: (id) => !!host?.inboxIds.has(id) || inMemory(id) || !!host?.inTrash?.(id),
     };
   }
   private wokenWas: Map<number, Woken> = new Map();

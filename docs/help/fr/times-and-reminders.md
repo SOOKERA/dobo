@@ -88,4 +88,4 @@ Fermer la fenêtre laisse Dobo dans la zone de notification, et les rappels sonn
 
 Si l’ordinateur était en veille ou éteint à l’heure dite, le rappel sonne une fois au retour de Dobo (pas une fois par sonnerie manquée), et dit quand il était prévu : « Prévu hier à 22:00 ». Quand plusieurs étaient prévus entre-temps, ils arrivent ensemble dans une seule notification.
 
-Un rappel de l’autre espace (Travail ou Perso) sonne quand même : le tableau y passe le temps de ce rappel, avec un bouton pour revenir. Les rappels d’une note archivée restent en sourdine jusqu’à ce que vous la restauriez.
+Un rappel de l’autre espace (Travail ou Perso) sonne quand même : le tableau y passe le temps de ce rappel, avec un bouton pour revenir. Les rappels d’une note archivée restent en sourdine jusqu’à ce que vous la restauriez, comme ceux d’une note supprimée tant qu’elle est dans la [corbeille](archive.md#dans-la-corbeille).

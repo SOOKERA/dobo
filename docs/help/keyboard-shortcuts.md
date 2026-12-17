@@ -52,6 +52,17 @@ The whole board works from the keyboard, and most things have a gesture too. The
 
 Opening a view or a menu (Search, Settings, Style, a note's or a line's menu, from its **⋯**, a right-click or Shift+F10) only puts the selected line aside: once it closes, the line is selected again and the arrows go on from there. Tab to a button on the board lets it go.
 
+## In a note's + Add
+
+| Keys | What it does |
+|---|---|
+| Enter | Add the line as the kind picked (a task, unless Idea is picked) |
+| Shift+Enter | Add the line as an idea |
+| Tab (in the words) | Go to **Task** · **Idea** (Shift+Tab: back to the words) |
+| Left / Right | Move between **Task** and **Idea** |
+| Space · Enter (on Task or Idea) | Pick it for this line, back in the words |
+| Esc | Close the field (what you typed is added) |
+
 ## Tidy
 
 | Keys | What it does |

@@ -24,7 +24,8 @@
 // - the card it comes from may be archived: archiving is how a finished card is put away, and the
 //   work its next card holds still lies ahead, so that card stays woken (done at its latest tick,
 //   the same key; its thread stays hidden on the Wall, as W3a hides it). The card it points to is
-//   never woken archived (W3b fix round, audit M3: a call the owner can overrule).
+//   never woken archived (W3b fix round, audit M3: a call the owner can overrule). A card in the
+//   Trash (deleted, archived too) wakes nothing: it is `away`, as an Inbox is.
 import { kindShown } from "./wallThreads";
 import { wallKeyOf } from "./wallView";
 import type { Item, Note, Place, Space, SpaceView, WallItem, WallLink } from "./types";
@@ -40,7 +41,8 @@ export interface WakeWorld {
   lines: (noteId: number) => readonly Item[] | undefined;
   /** A wall's space (null: a board that isn't there). */
   spaceOf: (board: string) => Space | null;
-  /** Never on a wall: an Inbox, the tour's sample notes. */
+  /** Never on a wall: an Inbox, the tour's sample notes, a note in the Trash (which, unlike an
+   * archived one, never wakes its next card either). */
   away: (noteId: number) => boolean;
 }
 

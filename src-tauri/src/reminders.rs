@@ -384,6 +384,7 @@ pub fn tick(app: &AppHandle) {
     let mut rang: Vec<(Notice, RingEvent)> = Vec::new();
     let tidy: Option<Notice>;
     let look: Option<Notice>;
+    let gone: Vec<i64>;
     {
         let state = app.state::<AppState>();
         let conn = state.db.lock().unwrap();
@@ -412,6 +413,9 @@ pub fn tick(app: &AppHandle) {
         }
         tidy = tidy_tick(&conn, now);
         look = lookback_tick(&conn, now);
+        // (The Trash's clock sees the time go by, and when the day turns what has been there 30
+        // days goes: things.rs `tick`.)
+        gone = crate::things::tick(&conn, crate::things::Look::at(now));
         // The lines opened again told to the board while the notes are still held, first of all:
         // a change saved right after (it waits for them) answers the board after this, so this
         // older copy never lands on the board over the newer one.
@@ -452,6 +456,9 @@ pub fn tick(app: &AppHandle) {
     }
     if look.is_some() {
         let _ = app.emit("lookback-ready", ());
+    }
+    if !gone.is_empty() {
+        let _ = app.emit("trash-gone", gone);
     }
     crate::look::tick(app, now);
     crate::backup::maybe_daily(app, now);
@@ -566,14 +573,16 @@ fn lookback_count(conn: &Connection, midnight: i64) -> Option<i64> {
     let (start, end) = lookback_span(&work_hours(conn), midnight)?;
     // (The day before: 23 or 25 hours long when the clocks change.)
     let day_before = crate::clock::day_at(midnight, -1, "00:00")?;
+    // (Never a deleted note's lines, in the Trash: things.rs.)
     conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM items WHERE
+        "SELECT (SELECT COUNT(*) FROM items WHERE note_id NOT IN (SELECT note_id FROM things WHERE away = ?4 AND note_id IS NOT NULL) AND (
            (kind = 'task' AND done_at >= ?1 AND done_at < ?2)
            OR (kind = 'task' AND done_at IS NULL AND due_at >= ?3 AND due_at < ?2)
-           OR (kind = 'idea' AND created_at >= ?1 AND created_at < ?2))
+           OR (kind = 'idea' AND created_at >= ?1 AND created_at < ?2)))
          + (SELECT COUNT(*) FROM done_log d JOIN items i ON i.id = d.item_id
-            WHERE d.done_at >= ?1 AND d.done_at < ?2 AND NOT (i.kind = 'task' AND i.done_at IS d.done_at))",
-        rusqlite::params![start, end, day_before],
+            WHERE d.done_at >= ?1 AND d.done_at < ?2 AND NOT (i.kind = 'task' AND i.done_at IS d.done_at)
+              AND i.note_id NOT IN (SELECT note_id FROM things WHERE away = ?4 AND note_id IS NOT NULL))",
+        rusqlite::params![start, end, day_before, crate::things::TRASH],
         |r| r.get(0),
     )
     .ok()
@@ -916,6 +925,12 @@ mod tests {
         assert_eq!(lookback_count(&c, at(17, 0)), Some(0));
         // An idea written that day is.
         c.execute("UPDATE items SET kind = 'idea' WHERE id = ?1", rusqlite::params![it.id]).unwrap();
+        assert_eq!(lookback_count(&c, at(17, 0)), Some(1));
+        // Not once its note is deleted, in the Trash (as the page leaves it out); back once it is
+        // put back.
+        crate::things::trash(&c, &[n.id], None, crate::things::Look { now: at(18, 9), run: 1, mono: 0 }).unwrap();
+        assert_eq!(lookback_count(&c, at(17, 0)), Some(0));
+        crate::things::untrash(&c, &[crate::things::Back { id: n.id, archived: false, archived_at: None }]).unwrap();
         assert_eq!(lookback_count(&c, at(17, 0)), Some(1));
     }
 

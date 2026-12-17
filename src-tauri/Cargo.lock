@@ -943,7 +943,7 @@ dependencies = [
 
 [[package]]
 name = "dobo"
-version = "1.5.3"
+version = "1.5.4"
 dependencies = [
  "auto-launch",
  "base64 0.22.1",

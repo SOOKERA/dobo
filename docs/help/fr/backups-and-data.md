@@ -39,7 +39,7 @@ La sauvegarde ramène ses notes, ses images, ses murs et ses paramètres, pas se
 
 Si vous écrivez pendant une restauration, ce que vous écrivez va aussi dans la sauvegarde « Avant une restauration ». Si le disque de cette sauvegarde a disparu juste à ce moment, Paramètres › Sauvegardes indique où ces changements sont gardés.
 
-Les murs sont arrivés avec Dobo 1.5. En revenant à un Dobo plus ancien, les murs ne s’affichent pas, et les images qui ne sont que sur un mur (dans aucune note) peuvent être effacées par lui : mettez-les d’abord dans une note, ou cliquez sur **Sauvegarder** avant de revenir en arrière (cette sauvegarde les garde). Les notes déplacées vers un autre tableau sous l’ancien Dobo peuvent encore apparaître en visite sur le mur de leur ancien tableau : **Retirer de ce mur** les en retire.
+Les murs sont arrivés avec Dobo 1.5. En revenant à un Dobo plus ancien, les murs ne s’affichent pas, et les images qui ne sont que sur un mur (dans aucune note) peuvent être effacées par lui : mettez-les d’abord dans une note, ou cliquez sur **Sauvegarder** avant de revenir en arrière (cette sauvegarde les garde). Les notes déplacées vers un autre tableau sous l’ancien Dobo peuvent encore apparaître en visite sur le mur de leur ancien tableau : **Retirer de ce mur** les en retire. Les notes de la corbeille apparaissent dans les Archives d’un Dobo plus ancien : restaurées là-bas, elles retrouvent leur tableau à votre retour ; supprimées là-bas, elles disparaissent.
 
 ## Si vos notes ne s’ouvrent pas
 

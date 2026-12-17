@@ -7,7 +7,7 @@
   import { store } from "../lib/store.svelte";
   import { swatchesFor, defaultCustom } from "../lib/palette";
   import { pushLayer } from "../lib/layers";
-  import { closeOnLeave, keepInView, modal, takeFocus } from "../lib/modal";
+  import { closeOnLeave, modal } from "../lib/modal";
   import { raiseSlot } from "../lib/raiseSlot";
   import { look } from "../lib/look.svelte";
   import { hexToRgb, rgbStrToHex } from "../lib/looks";
@@ -23,6 +23,7 @@
   import { wall } from "../lib/wall.svelte";
   import { showOnItsBoard, wallsFor } from "../lib/wallTrip.svelte";
   import { inMemory } from "../lib/sample";
+  import { keysAfter } from "../lib/keys";
 
   const papers: [Paper, "Plain" | "Ruled" | "Grid" | "Antique"][] = [
     ["plain", "Plain"],
@@ -48,8 +49,17 @@
 
   // (`at`: opened by a right-click, at the pointer; else under its ⋯. `card`: its note's card, when
   // the menu is drawn away from it: on a Wall, in the Wall's own layer at 100 %. `picture` false:
-  // no "Save as a picture" (a far card's menu on a Wall: only its map is drawn).)
-  let { note, onClose, at = null, card = null, picture: canPicture = true }: { note: Note; onClose: () => void; at?: Point | null; card?: HTMLElement | null; picture?: boolean } = $props();
+  // no "Save as a picture" (a far card's menu on a Wall: only its map is drawn). `onAdd`: opens
+  // the note's own "+ Add" (NoteCard); none, no "Add": a far card on a Wall is only its map, with
+  // no field to open, and zoomed in its own menu has it.)
+  let {
+    note,
+    onClose,
+    at = null,
+    card = null,
+    picture: canPicture = true,
+    onAdd = null,
+  }: { note: Note; onClose: () => void; at?: Point | null; card?: HTMLElement | null; picture?: boolean; onAdd?: (() => void) | null } = $props();
   const cardOf = () => card ?? (menuEl?.closest(".card") as HTMLElement | null);
   /** On a Wall: its order (to the front, to the back) in place of its width, a Columns idea (the
    * Wall has its own width handles). */
@@ -59,13 +69,18 @@
 
   // Opens on the note's own palette tab.
   let tab = $state<PaletteName>(untrack(() => note.palette));
-  let confirmDelete = $state(false);
-  /** "Keep" answered from the keyboard: it goes back to "Delete note…". */
-  let kept = $state(false);
   let editing = $state<number | null>(null);
   let draftName = $state("");
   let draftDot = $state("#c8643c");
   let menuEl: HTMLDivElement;
+  /** Archive or Delete: the note leaves its board. Chosen with the keys on the columns, the board's
+   * keyboard goes to the next note (else the one before), never left on nothing. 1.5.4 audit U-L4. */
+  async function leave(e: MouseEvent, go: () => unknown) {
+    const give = e.detail === 0 && !onWall ? keysAfter(note.id) : null;
+    onClose();
+    await go();
+    give?.();
+  }
 
   let isDark = $derived(look.dark);
   // (The Wall W1c: "Put on a wall…" when its space has a wall it isn't at home on; on a Wall, a
@@ -119,7 +134,6 @@
   use:modal={{ initial: () => menuEl?.querySelector<HTMLElement>(".swatch.on") ?? menuEl?.querySelector<HTMLElement>(".swatch"), trap: false }}
   use:closeOnLeave={onClose}
   use:raiseSlot
-  use:keepInView={confirmDelete}
 >
   {#if onWall && visitorRow}
     <!-- (A visitor on a Wall: its own ways first, as the Calendar's line menu puts its board
@@ -227,14 +241,19 @@
 
   <div class="divider"></div>
 
-  <button
-    class="item"
-    onclick={() => {
-      store.target = note.id;
-      onClose();
-      document.getElementById("capture")?.focus();
-    }}><span>{t("Write into this note")}</span><Icon name="plus" size={14} /></button
-  >
+  {#if onAdd}
+    <!-- (Its own "+ Add" opens in the note, the keyboard in it: adding from a note's menu stays in
+         the note, ARCHITECTURE §9. The menu, going, leaves the keyboard where it is: in the field by
+         then.) -->
+    {@const add = onAdd}
+    <button
+      class="item"
+      onclick={() => {
+        onClose();
+        add();
+      }}><span>{t("Add")}</span><Icon name="plus" size={14} /></button
+    >
+  {/if}
   {#if !store.inboxIds.has(note.id) && !inMemory(note.id) && store.hasBoards}
     <!-- (The picker takes the menu's place.) -->
     <button
@@ -314,23 +333,14 @@
   >
   <button
     class="item"
-    onclick={() => {
-      store.archive(note);
-      onClose();
-    }}><span>{t("Archive note")}</span></button
+    onclick={(e) => void leave(e, () => store.archive(note))}><span>{t("Archive note")}</span></button
   >
-  {#if !confirmDelete}
-    <button class="item danger" use:takeFocus={kept} onfocus={() => (kept = false)} transition:fold={{ duration: 220 }} onclick={() => (confirmDelete = true)}><span>{t("Delete note…")}</span><Icon name="trash" size={14} /></button>
-  {:else}
-    <div class="confirm" transition:fold={{ duration: 260 }}>
-      <span>{t("Delete “{name}” and its lines?", { name: noteTitle(note) })}</span>
-      <div class="confirm-actions">
-        <!-- (The keyboard comes to the safe choice.) -->
-        <button class="small" use:takeFocus onclick={() => ((kept = true), (confirmDelete = false))}>{t("Keep")}</button>
-        <button class="small danger-fill" onclick={() => store.deleteNote(note)}>{t("Delete")}</button>
-      </div>
-    </div>
-  {/if}
+  <!-- (No question: it goes to the Trash for 30 days, and the toast's Undo or the Trash's Put back
+       brings it back.) -->
+  <button
+    class="item danger"
+    onclick={(e) => void leave(e, () => store.deleteNote(note))}><span>{t("Delete note")}</span><Icon name="trash" size={14} /></button
+  >
 </div>
 
 <style>
@@ -607,24 +617,5 @@
   }
   .p-antique span {
     background: var(--antique);
-  }
-  .confirm {
-    padding: var(--s2);
-    border-radius: var(--r-md);
-    background: var(--hover);
-    font-size: var(--t-md);
-    display: flex;
-    flex-direction: column;
-    gap: var(--s2);
-  }
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-  .danger-fill {
-    background: var(--danger-fill);
-    border-color: var(--danger-fill);
-    color: #fff;
   }
 </style>

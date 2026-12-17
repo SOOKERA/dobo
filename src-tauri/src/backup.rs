@@ -542,6 +542,13 @@ fn open_checked_within(file: &Path, limits: (i64, i64)) -> Result<rusqlite::Conn
             return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
         }
     }
+    // The Trash's marks the same way, when it has them (a backup from before the Trash has none:
+    // made when restored): one row per note as Dobo makes it, or every Delete would fail once it
+    // is put back (`ON CONFLICT(note_id)` needs it unique), and Dobo's types, or the Trash
+    // couldn't be read (audit D L3).
+    if !things_ok(&src).map_err(|e| bad(&e))? {
+        return Err(tr!("That folder isn’t a Dobo backup. Nothing was changed.", "Ce dossier n’est pas une sauvegarde Dobo. Rien n’a été changé."));
+    }
     // The walls the same way, when it has them (an older backup has none: made when restored).
     // (Too many rows is said apart: it may be Dobo's own, of a wall grown past what is checked.
     // 1.5.0 audit B1.)
@@ -554,6 +561,38 @@ fn open_checked_within(file: &Path, limits: (i64, i64)) -> Result<rusqlite::Conn
         return Err(tr!("That backup’s walls are too big for Dobo to put back. Nothing was changed.", "Les murs de cette sauvegarde sont trop grands pour que Dobo les restaure. Rien n’a été changé."));
     }
     Ok(src)
+}
+
+/// A backup's `things` as Dobo makes it (things.rs `add_table`), or none: every column, a note
+/// and a board each named once at most, Dobo's types.
+fn things_ok(src: &rusqlite::Connection) -> rusqlite::Result<bool> {
+    let cols: Vec<String> = src.prepare("SELECT name FROM pragma_table_info('things')")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    if cols.is_empty() {
+        return Ok(true);
+    }
+    if !["address", "note_id", "place_id", "waiting", "away", "away_at", "away_with", "last_name", "last_space"].iter().all(|c| cols.iter().any(|x| x == c)) {
+        return Ok(false);
+    }
+    let unique = |col: &str| -> rusqlite::Result<bool> {
+        src.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_index_list('things') l
+                WHERE l.\"unique\" AND (SELECT COUNT(*) FROM pragma_index_info(l.name)) = 1 AND (SELECT name FROM pragma_index_info(l.name)) = ?1)",
+            [col],
+            |r| r.get(0),
+        )
+    };
+    if !unique("note_id")? || !unique("place_id")? {
+        return Ok(false);
+    }
+    let odd: bool = src.query_row(
+        "SELECT EXISTS(SELECT 1 FROM things WHERE typeof(address) <> 'text' OR typeof(note_id) NOT IN ('integer', 'null')
+            OR typeof(place_id) NOT IN ('integer', 'null') OR typeof(waiting) <> 'integer' OR typeof(away) NOT IN ('text', 'null')
+            OR typeof(away_at) NOT IN ('integer', 'null') OR typeof(away_with) NOT IN ('text', 'null')
+            OR typeof(last_name) <> 'text' OR typeof(last_space) <> 'text')",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(!odd)
 }
 
 /// What a check of a backup's wall table found (`wall_table_ok`, `pinned_ok`).
@@ -2126,6 +2165,33 @@ mod tests {
         }
         let many = file("many.sqlite", "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10001) INSERT INTO places SELECT i, 'work', 'board', NULL, 'B' || i, i, 5 FROM n;");
         assert!(open_checked(&many).is_err(), "more than anyone makes: refused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A backup's Trash marks, when it has them, as Dobo makes them: one row per note (else every
+    /// Delete fails once it is put back), Dobo's types. Otherwise refused (audit D L3).
+    #[test]
+    fn a_backup_with_odd_trash_marks_is_refused() {
+        let dir = temp_dir("odd-things");
+        let file = |name: &str, sql: &str| {
+            let f = dir.join(name);
+            let c = crate::db::open(&f).unwrap();
+            c.execute_batch(sql).unwrap();
+            f
+        };
+        let good = file("good.sqlite", "INSERT INTO things (address, note_id, away, away_at, away_with) VALUES ('a', 1, 'trash', 5, '{}');");
+        assert!(open_checked(&good).is_ok(), "Dobo's: fine");
+        let none = file("none.sqlite", "DROP TABLE things;");
+        assert!(open_checked(&none).is_ok(), "from before the Trash: fine");
+        for (name, sql) in [
+            ("not-unique", "DROP TABLE things; CREATE TABLE things (address TEXT, note_id INTEGER, place_id INTEGER UNIQUE, waiting INTEGER, away TEXT, away_at INTEGER, away_with TEXT, last_name TEXT, last_space TEXT);"),
+            ("missing", "DROP TABLE things; CREATE TABLE things (address TEXT, note_id INTEGER UNIQUE, place_id INTEGER UNIQUE);"),
+            ("text-at", "INSERT INTO things (address, note_id, away, away_at) VALUES ('a', 1, 'trash', 'soon');"),
+            ("blob-name", "INSERT INTO things (address, note_id, last_name) VALUES ('a', 1, x'00');"),
+        ] {
+            let f = file(&format!("{name}.sqlite"), sql);
+            assert!(open_checked(&f).is_err(), "{name} refused");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

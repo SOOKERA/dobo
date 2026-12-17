@@ -88,4 +88,4 @@ Closing the window keeps Dobo in the tray, so reminders still ring. **Quit Dobo*
 
 If the computer was asleep or off at the time, the reminder rings once when Dobo is back (not once for each ring it missed), and says when it was due: "Was due yesterday at 22:00". When several were due meanwhile, they come together in one notification.
 
-A reminder from the other space (Work or Personal) still rings: the board switches to it for that reminder, with a button to go back. An archived note's reminders stay quiet until you restore it.
+A reminder from the other space (Work or Personal) still rings: the board switches to it for that reminder, with a button to go back. An archived note's reminders stay quiet until you restore it, and so do a deleted note's while it's in the [Trash](archive.md#in-the-trash).

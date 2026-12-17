@@ -95,6 +95,8 @@
 
 <div class="vh" style:--big="{tight ? big - TIGHT_STEP : big}px">
   <button class="icon back" aria-label={t("Back")} data-tip={t("Back")} data-tip-keys="Alt+Left|Backspace|Mouse back" onclick={onBack}><Icon name="chev-left" size={18} stroke={2} /></button>
+  <!-- (No path at all: the view puts its own way of saying where you are, the Archive's tabs.) -->
+  {#if crumbs.length}
   <div class="where" class:fit class:keep={keepFirst}>
     <nav class="path" aria-label={t("You are here")} bind:this={box}>
       {#each shown as c, i (i)}
@@ -128,6 +130,7 @@
     {/if}
     {#if sub}<span class="sub-swap" transition:fadeQuick>{#key sub}<small class="sub" in:crumbIn out:crumbOut>{sub}</small>{/key}</span>{/if}
   </div>
+  {/if}
   {#if children}{@render children()}{/if}
   <button class="icon close" aria-label={t("Close")} data-tip={t("Close")} data-tip-keys="Esc" onclick={onClose}><Icon name="close" size={16} stroke={2} /></button>
 </div>

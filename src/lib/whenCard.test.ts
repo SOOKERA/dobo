@@ -120,11 +120,9 @@ describe("store.captureOn (+ Add on Thursday)", () => {
   beforeEach(() => vi.resetModules());
   afterEach(() => vi.useRealTimers());
 
-  it("a time typed alone: that day, into the Inbox (never the note picked on the board), one Undo", async () => {
+  it("a time typed alone: that day, into the Inbox, one Undo", async () => {
     const { store } = await start();
     const inbox = await store.inboxId(store.space);
-    const other = store.notes.find((n) => !n.archived && n.id !== inbox && n.space === store.space)!;
-    store.target = other.id;
     const steps = past(store);
     const made = (await store.captureOn("Call Paul 3pm", THU)) as Item;
     expect(made.text).toBe("Call Paul");

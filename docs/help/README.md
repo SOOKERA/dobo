@@ -14,7 +14,7 @@ These guides explain what Dobo does, with the names you see in the window.
 - [Calendar](calendar.md): everything with a time, day by day, as an Agenda, a Week or a Month; late tasks, moving a task to another day, and which boards show.
 - [Look back](look-back.md): a short look at your day, in the evening or whenever you like.
 - [Search](search.md): find a note, a task or an idea and jump to it.
-- [Archive](archive.md): put notes away without deleting them, and bring them back.
+- [Archive and Trash](archive.md): put notes away without deleting them, get a deleted one back within 30 days.
 - [Style and themes](style-and-themes.md): backgrounds, watercolour, your own styles, light and dark, sharing a look.
 - [Docked or floating](docked-and-floating.md): where Dobo sits on your screen, and how it opens.
 - [Keyboard shortcuts](keyboard-shortcuts.md): every key and every gesture in one place.

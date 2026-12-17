@@ -36,17 +36,16 @@ Once you have a board besides the main ones, in either space, type **@** and the
 
 See [Boards and folders](boards-and-folders.md).
 
-## One note for several lines
-
-To write several lines into one note, open its menu and choose **Write into this note**. The entry line shows "Into Shopping" until you click its **×**.
-
 ## + Add in a note
 
-Every note ends with **+ Add**. Click it, or click the empty space of a note, and type:
+Every note ends with **+ Add**. Click it or the empty space of a note, or choose **Add** in its menu, then type. **Task** and **Idea** under the field show what you're adding:
 
-- **Enter** adds a task, **Shift+Enter** an idea, right in that note.
+- **Enter** adds a task, **Shift+Enter** an idea, right in that note. Click **Idea** (or **Task**) to choose what **Enter** adds for that line; the next one is a task again. When the note has room, each key shows beside its word; otherwise, point at the word to see it.
+- From the keyboard, **Tab** goes from the words to **Task** · **Idea**: the arrows move between them, **Space** or **Enter** picks one and takes you back to the words, and **Shift+Tab** goes back without a change.
 - Times, repeats and **!** work as in the entry line.
-- It stays open for the next line. **Esc** or a click elsewhere closes it, and what you typed is added, never lost.
+- It stays open for the next line, so you can write several in a row. **Esc** or a click elsewhere closes it, and what you typed is added, never lost: words that can't make a line yet (a time on its own) wait in the field for the next time you open it. Switching to another app closes it without adding anything: what you typed waits in it until you open it again.
+
+From the entry line, **#** and the note's name send a line there too (see above).
 
 ## Work with a line
 

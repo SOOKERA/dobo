@@ -52,6 +52,17 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 
 Ouvrir une vue ou un menu (Recherche, Paramètres, Style, le menu d’une note ou d’une ligne, par son **⋯**, un clic droit ou Maj+F10) ne fait que mettre la ligne sélectionnée de côté : une fois fermé, elle est de nouveau sélectionnée et les flèches repartent de là. Tab vers un bouton du tableau la laisse partir.
 
+## Dans le champ Ajouter d’une note
+
+| Touches | Effet |
+|---|---|
+| Entrée | Ajouter la ligne comme le type choisi (une tâche, sauf si Idée est choisi) |
+| Maj+Entrée | Ajouter la ligne comme idée |
+| Tab (dans les mots) | Aller à **Tâche** · **Idée** (Maj+Tab : revenir aux mots) |
+| Gauche / Droite | Passer de **Tâche** à **Idée** et inversement |
+| Espace · Entrée (sur Tâche ou Idée) | Le choisir pour cette ligne, retour aux mots |
+| Échap | Fermer le champ (ce que vous avez écrit est ajouté) |
+
 ## Trier
 
 | Touches | Effet |

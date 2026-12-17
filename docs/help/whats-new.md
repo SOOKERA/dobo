@@ -1,5 +1,19 @@
 # What's new
 
+## 1.5.4
+
+Dobo 1.5.4 keeps a deleted note for 30 days in a new Trash, and gives a note’s “+ Add” a Task and an Idea button.
+
+### Highlights
+
+- **A deleted note waits 30 days in the Trash.** Delete no longer asks first: the note goes to the Trash with its lines and pictures, its reminders quiet, and **Undo** brings it right back. The Trash is the other half of the Archive, with its own tab: each note says how long it has left, and **Put back** returns it to its board. After 30 days it’s gone for good. See [Archive and Trash](archive.md#in-the-trash).
+- **Task and Idea under a note’s “+ Add”.** Pick what the next line is with a click, or as before with Enter for a task and Shift+Enter for an idea. The field stays open for the next line. See [Tasks and ideas](tasks-and-ideas.md#add-in-a-note).
+- **“Add” in a note’s menu** opens that note’s own “+ Add”, ready to type, right where you’re looking. It used to be “Write into this note”, which sent you to the top line.
+
+### Also
+
+- “Empty archive” now moves the archived notes to the Trash, so they can still come back for 30 days.
+
 ## 1.5.3
 
 Dobo 1.5.3 makes going from a Wall back to the columns smooth, and keeps an open Inbox out of the Wall’s way.

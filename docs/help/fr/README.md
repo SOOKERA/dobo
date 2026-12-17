@@ -14,7 +14,7 @@ Ces guides expliquent ce que fait Dobo, avec les noms que vous voyez dans la fen
 - [Calendrier](calendar.md) : tout ce qui a une heure, jour par jour, en Agenda, en Semaine ou en Mois ; les tâches en retard, déplacer une tâche à un autre jour, et les tableaux affichés.
 - [Bilan du jour](look-back.md) : un court regard sur votre journée, le soir ou quand vous voulez.
 - [Rechercher](search.md) : trouver une note, une tâche ou une idée, et y aller.
-- [Archives](archive.md) : ranger des notes sans les supprimer, et les faire revenir.
+- [Archives et corbeille](archive.md) : ranger des notes sans les supprimer, et récupérer une note supprimée pendant 30 jours.
 - [Style et thèmes](style-and-themes.md) : fonds, aquarelle, vos propres styles, clair et sombre, partager un style.
 - [Ancrée ou flottante](docked-and-floating.md) : où Dobo se place sur votre écran, et comment il s’ouvre.
 - [Raccourcis clavier](keyboard-shortcuts.md) : toutes les touches et tous les gestes au même endroit.

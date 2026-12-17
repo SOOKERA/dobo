@@ -192,7 +192,6 @@ class Tour {
     store.items = store.items.filter((x) => !inMemory(x.id));
     store.notes = store.notes.filter((n) => !inMemory(n.id));
     if (store.focus && (inMemory(store.focus.item) || inMemory(store.focus.note))) store.focus = null;
-    if (inMemory(store.target)) store.target = null;
     this.sample = null;
     this.nested = false;
   }

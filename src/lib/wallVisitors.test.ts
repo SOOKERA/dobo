@@ -236,9 +236,10 @@ describe("archived or deleted, a note's rows stay, hidden, and come back with it
     const writes = spyWrites();
     await store().deleteNote(note(n.id));
     expect(writes).not.toHaveBeenCalled();
-    expect(store().notes.some((x) => x.id === n.id)).toBe(false);
+    // (In the Trash, its row kept, hidden: never on a wall.)
+    expect(store().trash.has(n.id)).toBe(true);
     expect(wall.byId.get(r.id)).toBeTruthy();
-    expect(wall.shows(board, undefined)).toBe(false);
+    expect(wall.shows(board, note(n.id))).toBe(false);
     expect(await undo()).toBe("Note deleted");
     expect(wall.shows(board, note(n.id))).toBe(true);
     expect(wall.noteRow(board, n.id)).toBe(r);

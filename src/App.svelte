@@ -811,8 +811,12 @@
   });
 
   // ---- The Archive ----
+  /** The Archive page, on the tab the store's `openArchive` set (the Archive, "See the Trash", or
+   * the Trash while only it holds notes). */
   function openArchive(from: "board" | "settings") {
     if (onboarding) return;
+    // ("Gone in 12 days" counts from the Trash's time now.)
+    void store.readTrashTime();
     tour.close();
     searchOpen = tidyOpen = false;
     look.panelOpen = false;
@@ -1260,7 +1264,7 @@
       await wallUi.hands.pastePictures(files);
       return;
     }
-    const noteId = store.target != null && !inMemory(store.target) ? store.target : await store.inboxId(store.space).catch(() => null);
+    const noteId = await store.inboxId(store.space).catch(() => null);
     if (noteId == null) return;
     const text = captureInput?.value.trim() || t("Picture");
     if (!(await store.pastePictures(noteId, files, text))) return;
@@ -3189,7 +3193,7 @@
         <button role="menuitem" onclick={templateHere}>{t("New note from a template…")}</button>
         <hr />
         <button role="menuitem" onclick={() => ((boardMenuAt = null), look.open("main"), (settingsOpen = false))}>{t("Change background…")}</button>
-        <button role="menuitem" onclick={() => openArchive("board")}
+        <button role="menuitem" onclick={() => store.openArchive("board")}
           ><span>{t("Archived notes…")}</span>{#if store.archived.length}<span class="count">{store.archived.length}</span>{/if}</button
         >
         <hr />

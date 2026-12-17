@@ -1000,7 +1000,14 @@
         >{t("Archived notes")}
         <small>{store.archived.length ? t("{n} notes put away, their reminders quiet. Restore or delete them there.", { n: store.archived.length }) : t("None yet. “Archive note” in a note’s menu puts it away without deleting it.")}</small></span
       >
-      <button class="small" onclick={() => store.openArchive("settings")}>{t("Open the archive")}</button>
+      <button class="small" onclick={() => store.openArchive("settings", "archive")}>{t("Open the archive")}</button>
+    </div>
+    <div class="line">
+      <span
+        >{t("Trash")}
+        <small>{store.trashed.length ? t("{n} deleted notes, kept 30 days so you can put them back.", { n: store.trashed.length }) : t("Empty. A deleted note waits there 30 days, then it’s gone for good.")}</small></span
+      >
+      <button class="small" onclick={() => store.openArchive("settings", "trash")}>{t("Open the Trash")}</button>
     </div>
     {/if}
   </section>

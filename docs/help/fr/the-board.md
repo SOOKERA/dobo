@@ -12,7 +12,7 @@ De haut en bas :
 - **Le chemin**, dès que vous avez ouvert un autre tableau que le tableau principal : où vous êtes (**Travail › Clients › Site web**), avec **‹ Retour** (voir [Tableaux et dossiers](boards-and-folders.md)), et à sa droite **Colonnes · Mur**, qui retourne le tableau sur son mur (voir [Le mur](the-wall.md)). Il reste en haut pendant que vous faites défiler, avec « À trier » dessous.
 - **Le bandeau « À trier »** (voir [À trier et dépôt rapide](inbox-and-dump.md)). Il commence par **Tableaux ›**, qui ouvre le même arbre de tableaux et de dossiers que le bouton **Tableaux** de l’en-tête (il reste mis en avant tant que l’arbre est ouvert ; voir [Tableaux et dossiers](boards-and-folders.md)). Sur le tableau principal d’un espace, son en-tête porte aussi **Colonnes · Mur**, avant **Faire le tri**. Il reste en haut pendant que vous faites défiler. Quand vous portez une tâche, une bande juste en dessous ouvre les heures du jour par-dessus vos notes, sans les déplacer (voir [Les heures du jour](the-hours-ruler.md)).
 - **Vos notes**, en colonnes. Pendant que vous portez une ligne, une carte en pointillés, **+ Nouvelle note**, attend au bout : déposez-y la ligne pour en faire une nouvelle note au bout, ou sur un coin vide pour la créer juste là (voir [Tâches et idées](tasks-and-ideas.md)).
-- En bas à droite, **Archives (2)** tant que des notes sont archivées (son icône seule, avec le nombre dessus, dans une fenêtre étroite), puis **A A A** (taille des notes) et **?** (aide et visite rapide).
+- En bas à droite, **Archives (2)** tant que des notes sont archivées (dans une fenêtre étroite, son icône seule, avec le nombre dessus), ou simplement **Archives**, sans nombre, quand seule la [corbeille](archive.md#dans-la-corbeille) en contient, puis **A A A** (taille des notes) et **?** (aide et visite rapide).
 
 ## Dans une note
 
@@ -37,14 +37,14 @@ Les colonnes restent en place quand une note grandit ou rétrécit. Une nouvelle
 - **Espace** : **Travail** ou **Perso**.
 - **Déplacer vers un tableau…** (quand vous avez des tableaux) : la met sur un autre tableau, choisi dans une liste avec leur chemin (voir [Tableaux et dossiers](boards-and-folders.md)).
 - **Papier** : **Uni**, **Ligné**, **Quadrillé** ou **Ancien**.
-- **Écrire dans cette note** : la ligne de saisie affiche « Dans Courses » et écrit là jusqu’à ce que vous cliquiez sur son **×** (**Revenir à « À trier »**).
+- **Ajouter** : ouvre le champ **Ajouter** de la note, prêt pour la saisie, avec **Tâche** et **Idée** dessous (voir [Tâches et idées](tasks-and-ideas.md#ajouter-dans-une-note)). Pliée, la note se déplie d’abord.
 - **Élargir** / **Largeur normale**, **Plier sur son titre** / **Déplier**.
 - **Mettre les tâches faites à la fin** / **Laisser les tâches faites en place** : où vont ses tâches faites. Au départ, elles restent là où elles sont, et une liste d’étapes garde son ordre. Mises à la fin, elles se regroupent après celles à faire ; une tâche que vous cochez montre sa coche sur place un instant, puis glisse jusque-là. Leur ordre à elles ne change jamais : vous pouvez revenir en arrière quand vous voulez. (« À trier » laisse ses tâches faites en place.)
 - **Enregistrer comme modèle** : pour commencer de nouvelles notes d’après elle.
 - **Enregistrer en image** : un PNG dans **Images › Dobo**, copié aussi pour le coller dans un message.
 - **Copier comme texte** : son titre, ses tâches en liste à cocher et ses idées (le lien ou le fichier d’une ligne en dessous), à coller n’importe où. Un court « Copié » le confirme.
 - **Archiver la note** : la retire du tableau, pour la faire revenir plus tard (voir [Archives](archive.md)).
-- **Supprimer la note…** : demande d’abord « Supprimer « Courses » et ses lignes ? ». **Annuler** peut encore la ramener.
+- **Supprimer la note** : sans question, elle part 30 jours dans la [corbeille](archive.md#dans-la-corbeille) avec ses lignes et ses images. **Annuler**, ou **Remettre** dans la corbeille, la ramène.
 
 ## Une nouvelle note
 

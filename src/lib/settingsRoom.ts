@@ -13,14 +13,15 @@
  * sample's backups, as the built app draws it. Only a first guess: corrected as soon as it
  * shows. (Measured again in both languages for covers fix M1: a guess too short left End short
  * of the end; The Wall and Help again for the Wall's own tour, its row in each, and Help once more
- * for the room round its two tours' rows, 1.5.1 audit B8.) */
+ * for the room round its two tours' rows, 1.5.1 audit B8; Archive for its Trash line, the Trash's
+ * fix round.) */
 const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number, number]>> = {
   en: {
     Appearance: [332, 332, 289, 247, 247],
     Updates: [255, 255, 202, 197, 197],
     Window: [310, 430, 272, 254, 254],
     Notes: [298, 298, 229, 196, 181],
-    Archive: [127, 127, 112, 107, 107],
+    Archive: [176, 161, 161, 151, 151],
     Calendar: [397, 392, 372, 357, 357],
     "The Wall": [353, 333, 318, 313, 313],
     "My day": [177, 177, 159, 141, 141],
@@ -38,7 +39,7 @@ const GUESS: Record<"en" | "fr", Record<string, [number, number, number, number,
     Updates: [302, 255, 217, 202, 202],
     Window: [328, 473, 289, 272, 272],
     Notes: [298, 298, 244, 196, 196],
-    Archive: [142, 127, 112, 112, 107],
+    Archive: [206, 176, 161, 151, 151],
     Calendar: [397, 397, 372, 357, 357],
     "The Wall": [368, 353, 333, 313, 313],
     "My day": [195, 177, 159, 141, 141],

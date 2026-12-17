@@ -12,7 +12,7 @@ Oui. Dobo sauvegarde vos notes et images une fois par jour et garde les 14 derni
 Oui : copiez une sauvegarde sur le nouveau PC, choisissez son dossier dans **Paramètres › Sauvegardes**, et restaurez-la. Un Dobo portable voyage avec son dossier. Voir [Emporter vos notes sur un autre PC](backups-and-data.md#emporter-vos-notes-sur-un-autre-pc).
 
 **Pourquoi un rappel n’a-t-il pas sonné ?**
-Les rappels ne sonnent que si Dobo tourne. Fermer la fenêtre le laisse dans la zone de notification ; **Quitter Dobo** l’arrête. Laissez **Paramètres › Démarrage › Démarrer Dobo avec Windows** activé, et vérifiez que Windows autorise les notifications de Dobo (et que Ne pas déranger est coupé). Une note dans les Archives reste en sourdine jusqu’à ce que vous la restauriez.
+Les rappels ne sonnent que si Dobo tourne. Fermer la fenêtre le laisse dans la zone de notification ; **Quitter Dobo** l’arrête. Laissez **Paramètres › Démarrage › Démarrer Dobo avec Windows** activé, et vérifiez que Windows autorise les notifications de Dobo (et que Ne pas déranger est coupé). Une note dans les Archives ou la corbeille reste en sourdine jusqu’à son retour.
 
 **Où est passée ma ligne ?**
 Une ligne sans **#note** va dans « À trier », le bandeau en haut du tableau. Cliquez dessus pour l’ouvrir.
@@ -36,7 +36,10 @@ Copiez-la dans votre navigateur (clic droit › **Copier l’image**), puis fait
 Cliquez sur **Ajouter** au bas de la note (ou dans son espace vide), ou écrivez la ligne avec **#** et le nom de la note dans la ligne de saisie (et **@** et le nom de son tableau, pour une note d’un autre tableau).
 
 **J’ai archivé une note. Comment la retrouver ?**
-Ouvrez les Archives (**Archives (2)** en bas à droite du tableau, ou le menu **?**) et cliquez sur **Restaurer**. Voir [Archives](archive.md).
+Ouvrez les Archives (**Archives (2)** en bas à droite du tableau, ou le menu **?**) et cliquez sur **Restaurer**. Voir [Archives et corbeille](archive.md).
+
+**J’ai supprimé une note par erreur. Puis-je la récupérer ?**
+Oui, pendant 30 jours. Cliquez sur **Annuler** dans le message (ou faites **Ctrl+Z**), ou ouvrez les Archives, leur onglet **Corbeille**, et cliquez sur **Remettre** : elle retrouve son tableau, à sa place (ou les Archives, si c’est de là que vous l’avez supprimée). Voir [Archives et corbeille](archive.md).
 
 **Comment revoir la visite ?**
 **Faire la visite** dans le menu **?** au coin du tableau (**F1**), le menu **⋯** de l’en-tête, le clic droit sur le tableau, ou **Paramètres › Aide**. La visite du mur : **Visite du mur** en haut du menu **?** sur un mur, ou **Faire la visite** dans **Paramètres › Le mur** (voir [Le mur](the-wall.md#visite-du-mur)).

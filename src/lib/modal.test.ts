@@ -98,3 +98,36 @@ describe("a view opened from a menu's item (App audit fix D)", () => {
     }
   });
 });
+
+describe("a menu whose card went with what it did (audit U M2)", () => {
+  it("gives the keyboard to the board (nowhere), never into the entry line, where Ctrl+Z undoes nothing", async () => {
+    const field = { focus: vi.fn(), blur: vi.fn() };
+    const node = Object.assign(new EventTarget(), {
+      isConnected: true,
+      closest: () => null,
+      contains: (el: unknown) => el === field,
+      hasAttribute: () => false,
+      querySelector: () => field,
+      querySelectorAll: () => [],
+    }) as unknown as HTMLElement;
+    // (A Wall card's ⋯, on the board under no view; the card is gone once the menu closes.)
+    const more = { isConnected: true, id: "", closest: () => null, focus: vi.fn(), blur: vi.fn() };
+    const capture = { closest: () => null, focus: vi.fn() };
+    const body = {};
+    vi.stubGlobal("document", { activeElement: more, body, addEventListener: () => {}, getElementById: () => capture, querySelectorAll: () => [] });
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    try {
+      const menu = modal(node, { initial: "#field", trap: false });
+      (document as unknown as { activeElement: unknown }).activeElement = field;
+      more.isConnected = false;
+      node.dispatchEvent(new Event("outrostart"));
+      await Promise.resolve();
+      expect(capture.focus).not.toHaveBeenCalled();
+      expect(field.blur).toHaveBeenCalledTimes(1);
+      menu.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

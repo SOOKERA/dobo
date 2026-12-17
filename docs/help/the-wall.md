@@ -47,7 +47,7 @@ They're the board's own notes, live: tick a task, edit a line, drag a line from 
 - **A new note**: **N** (in the middle of the view, its title ready to type), the **New note** tool then a click where you want it, or a right-click on bare paper › **New note**.
 - **Far away**: zoomed out under about half size, a note shows just its colour, its title and a bar of its done tasks. A note from another board shows its board's name over its title, and a note that's **Up next** shows its spark where its colour was. Under a fifth of its size, only its colour and that bar are left, its title in its tooltip. Zoom back in and it's whole again.
 
-A note made in the columns finds a free place on the Wall. Every note of the board is on its Wall, except archived ones (back at their place once restored). Taking a note off a wall never deletes it: a note is deleted from its menu, with its question, as on the board.
+A note made in the columns finds a free place on the Wall. Every note of the board is on its Wall, except archived ones (back at their place once restored). Taking a note off a wall never deletes it: a note is deleted from its menu, as on the board, and waits 30 days in the [Trash](archive.md#in-the-trash).
 
 ### Notes from other boards
 
@@ -167,7 +167,7 @@ A **Then** thread wakes the note it points to once every task of the note it com
 
 - Only a note's own tasks count: its ideas, its steps and its repeating tasks don't. A note of repeating tasks alone never wakes the next, and is never woken itself.
 - A woken note stays **Up next** while it has a task to do.
-- Archiving the finished note keeps its next one woken until that one's own tasks are done. Its thread hides on the Wall, so a **Remind me when it’s next** entry can only be put away from the Now card (**Open it**, **Later…** or **×**); to change or remove the thread, restore the finished note from the [Archive](archive.md). An archived note is never woken.
+- Archiving the finished note keeps its next one woken until that one's own tasks are done. Its thread hides on the Wall, so a **Remind me when it’s next** entry can only be put away from the Now card (**Open it**, **Later…** or **×**); to change or remove the thread, restore the finished note from the [Archive](archive.md). An archived note is never woken. A deleted one, in the Trash, wakes nothing and is never woken.
 - It works however you tick: on the board, on the Wall, in the Calendar, from a reminder's **Done**.
 
 You see it in the columns too:

@@ -86,8 +86,6 @@ export const app = {
   "Deadline: rings early, then more often": "Échéance : sonne en avance, puis de plus en plus souvent",
   "Reminds you at the time · end with\u00a0! for a deadline": "Rappel à l’heure dite · finissez par « ! » pour une échéance",
   "Deadline: end with\u00a0!": "Échéance : finissez par « ! »",
-  "Into {title}": "Dans {title}",
-  "Back to the Inbox": "Revenir à « À trier »",
   "Add a time like “3pm” or “tomorrow 9am”, and #note to pick where it goes": "Une heure comme « 15h » ou « demain 9h », #note pour la ranger",
   "“3pm”, “tomorrow 9am”, #note": "« 15h », « demain 9h », #note",
   "Add a time like “3pm” or “tomorrow 9am”, and #note or @board to pick where it goes": "Une heure comme « 15h » ou « demain 9h », #note ou @tableau pour la ranger",

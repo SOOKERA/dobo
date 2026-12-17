@@ -1,5 +1,19 @@
 # Nouveautés
 
+## 1.5.4
+
+Dobo 1.5.4 garde une note supprimée 30 jours dans une nouvelle corbeille, et ajoute deux boutons, Tâche et Idée, sous le champ « Ajouter » d’une note.
+
+### L’essentiel
+
+- **Une note supprimée attend 30 jours dans la corbeille.** Supprimer ne demande plus de confirmation : la note part dans la corbeille avec ses lignes et ses images, ses rappels en sourdine, et **Annuler** la fait revenir aussitôt. La corbeille est l’autre moitié des Archives, dans son propre onglet : chaque note indique le temps qu’il lui reste, et **Remettre** la replace sur son tableau. Au bout de 30 jours, elle disparaît pour de bon. Voir [Archives et corbeille](archive.md#dans-la-corbeille).
+- **Tâche et Idée sous le champ « Ajouter » d’une note.** Choisissez d’un clic ce que sera la ligne suivante, ou comme avant avec Entrée pour une tâche et Maj+Entrée pour une idée. Le champ reste ouvert pour la ligne suivante. Voir [Tâches et idées](tasks-and-ideas.md#ajouter-dans-une-note).
+- **« Ajouter » dans le menu d’une note** ouvre le champ « Ajouter » de cette note, prêt pour la saisie, là où vous regardez. C’était « Écrire dans cette note », qui vous renvoyait à la ligne du haut.
+
+### Aussi
+
+- « Vider les archives » place désormais les notes archivées dans la corbeille : elles peuvent encore revenir pendant 30 jours.
+
 ## 1.5.3
 
 Dobo 1.5.3 rend fluide le retour du mur aux colonnes, et veille à ce que le bandeau « À trier » ouvert ne cache plus le mur.

@@ -10,7 +10,7 @@ Find a note, a task or an idea in a few letters, and jump straight to it.
 
 **Search in**: **All spaces** or **This space** (**Here** when the window is too narrow for it).
 
-Archived notes aren't searched: open the [Archive](archive.md) to see them.
+Archived notes and notes in the Trash aren't searched: open the [Archive](archive.md) to see them.
 
 Search also finds the words and zones of your [walls](the-wall.md), under **On the wall**, each saying which wall it's on ("On the wall · Website"): **Enter** opens that wall and takes you to it. Opened over a Wall, Search lets you bring a note of its space there: the note selected has **Put on this wall** beside it (or press **Alt+Enter**).
 

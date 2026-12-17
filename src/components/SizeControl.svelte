@@ -45,6 +45,9 @@
   // (On a Wall its menu has both tours, the Wall's own first.)
   let helpName = $derived(wallUi.shows ? t("Help and tours") : t("Help and the quick tour"));
   let archived = $derived(store.archived.length);
+  // (Shown too while only the Trash holds notes, never counted: it opens on the Trash then.
+  // LOG decision 4.)
+  let trashed = $derived(store.trashed.length);
   // (A narrow window, as the shell's container query sees it: the Archive's tooltip names it, its
   // words being gone.)
   let narrow = $state(false);
@@ -97,9 +100,9 @@
 
 <!-- (Under the tree over the board, it steps aside: it would be over the drawer.) -->
 <div class="corner" class:hushed={!!itemDrag.item || (tree.over && tree.overOpen)} class:aside={cornerAside.on} class:on-wall={wallUi.shows} bind:this={cornerEl}>
-{#if archived}
-  <button class="to-archive" aria-label={t("Archive ({n})", { n: archived })} data-tip={narrow ? t("Archive ({n})", { n: archived }) : t("Open the archive")} onclick={() => store.openArchive("board")} transition:rise={{ y: 6, duration: 240 }}
-    ><Icon name="archive" size={14} stroke={1.8} /><span class="words" aria-hidden="true">{t("Archive ({n})", { n: archived })}</span><span class="count" aria-hidden="true">{archived}</span></button
+{#if archived || trashed}
+  <button class="to-archive" aria-label={archived ? t("Archive ({n})", { n: archived }) : t("Archive and Trash")} data-tip={narrow ? (archived ? t("Archive ({n})", { n: archived }) : t("Archive and Trash")) : archived ? t("Open the archive") : t("Open the Trash")} onclick={() => store.openArchive("board")} transition:rise={{ y: 6, duration: 240 }}
+    ><Icon name="archive" size={14} stroke={1.8} /><span class="words" aria-hidden="true">{archived ? t("Archive ({n})", { n: archived }) : t("Archive")}</span>{#if archived}<span class="count" aria-hidden="true">{archived}</span>{/if}</button
   >
 {/if}
 <div class="sizes" class:open={helpMenu.open} role="group" aria-label={wallUi.shows ? t("Zoom") : t("Note size")} bind:this={group}>

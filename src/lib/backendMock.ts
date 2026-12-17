@@ -30,6 +30,8 @@ import type {
   Repeat,
   Rhythm,
   Space,
+  Thing,
+  TrashClock,
   WindowInfo,
 } from "./types";
 import { PICTURE_MAX, blankItem, tooBig, type Backend, type RingFields, type BackupInfo, type BackupNotice, type BackupStatus, type DataInfo, type RecoveryChoice, type RecoveryProblem, type UpdateView } from "./backend";
@@ -411,6 +413,120 @@ export function mockBackend(): Backend {
     save();
   };
   sampleCalendar();
+  // ---- The Trash (things.rs): its clock, its marks made right and what is 30 days old gone, as
+  // at the app's start ----
+  data.things ??= [];
+  const DAY = 86_400_000;
+  /** The Trash's clock moved on to `now` and kept (things.rs `Clock`: never more than a day at a
+   * look, never back). */
+  const trashNow = (now = Date.now()): number => {
+    const c = data.settings.trash_clock as TrashClock | undefined;
+    const next = c && typeof c.at === "number" && typeof c.seen === "number" ? { at: c.at + Math.min(Math.max(now - c.seen, 0), DAY), seen: now } : { at: now, seen: now };
+    data.settings.trash_clock = next;
+    return next.at;
+  };
+  /** A new lasting address (32 hex digits). */
+  const address = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+  /** How a note was before it went into the Trash (things.rs `Was`, JSON in `away_with`). */
+  type Was = { archived: boolean; archived_at: number | null; away?: string; away_at?: number | null };
+  const wasOf = (t: Thing): Was | null => {
+    try {
+      return t.away_with ? (JSON.parse(t.away_with) as Was) : null;
+    } catch {
+      return null;
+    }
+  };
+  /** The archive time the Trash gave a note (an earlier build's mark: its `away_at`). */
+  const keptAt = (t: Thing) => {
+    const w = wasOf(t);
+    return w && "archived_at" in w ? w.archived_at : t.away_at;
+  };
+  /** Into the Trash (things.rs `trash`): never an Inbox, a note that isn't there or one in the
+   * Trash already. Its archive time the real time (from the Archive: the one it had). */
+  const trashIn = (ids: number[], at: number, now = Date.now()) => {
+    for (const id of ids) {
+      const n = data.notes.find((x) => x.id === id);
+      if (!n || firstInbox(n.space) === id) continue;
+      const t = data.things!.find((x) => x.note_id === n.id);
+      if (t?.away === "trash") continue;
+      const was: Was = { archived: n.archived, archived_at: n.archived ? (n.archived_at ?? null) : now, ...(t?.away ? { away: t.away, away_at: t.away_at } : {}) };
+      Object.assign(n, { archived: true, archived_at: was.archived_at });
+      const mark = { away: "trash", away_at: at, away_with: JSON.stringify(was), last_name: n.title, last_space: n.space };
+      if (t) Object.assign(t, mark);
+      else data.things!.push({ address: address(), note_id: n.id, place_id: null, waiting: false, ...mark });
+    }
+  };
+  // (things.rs `repair`: a row whose note is gone goes; a note out of the Archive is live; one
+  // archived again since, with a new time, is in the Archive; a board's row is left alone.)
+  data.things = data.things.filter((t) => t.note_id == null || t.place_id != null || data.notes.some((n) => n.id === t.note_id));
+  for (const t of data.things) {
+    const n = data.notes.find((x) => x.id === t.note_id);
+    if (!n || t.place_id != null) continue;
+    const prior = t.away === "trash" ? wasOf(t)?.away : undefined;
+    if ((t.away === "trash" || t.away === "archive") && !n.archived) {
+      const keep = prior != null && prior !== "trash" && prior !== "archive";
+      Object.assign(t, { away: keep ? prior : null, away_at: keep ? wasOf(t)?.away_at : null, away_with: t.away === "trash" ? null : t.away_with });
+    } else if (t.away === "trash" && (n.archived_at ?? null) !== keptAt(t)) {
+      const keep = prior != null && prior !== "trash";
+      Object.assign(t, { away: keep ? prior : null, away_at: keep ? wasOf(t)?.away_at : null, away_with: null });
+    }
+    Object.assign(t, { last_name: n.title, last_space: n.space });
+  }
+  {
+    // (things.rs `at_start`: 30 days in on the Trash's clock, still marked as this version marks.)
+    const at = trashNow();
+    const due = new Set(
+      data.things.flatMap((t) => {
+        const n = data.notes.find((x) => x.id === t.note_id);
+        return t.place_id == null && t.away === "trash" && t.away_at != null && t.away_at + 30 * DAY <= at && n?.archived && (n.archived_at ?? null) === keptAt(t) ? [n.id] : [];
+      }),
+    );
+    if (due.size) {
+      data.notes = data.notes.filter((n) => !due.has(n.id));
+      data.items = data.items.filter((i) => !due.has(i.note_id));
+      data.pictures = data.pictures.filter((p) => !due.has(p.note_id));
+      data.things = data.things.filter((t) => t.note_id == null || !due.has(t.note_id));
+    }
+  }
+  // ?trash=sample: two notes in the Trash (one put there today, one 18 days ago: "Gone in 12
+  // days") and two in the Archive, once (the preview's board keeps them).
+  const sampleTrash = () => {
+    if (params.get("trash") !== "sample" || data.notes.some((n) => n.title === "Open day 2025")) return;
+    const now = Date.now();
+    let sort = data.notes.reduce((m, n) => Math.max(m, n.sort), 0);
+    const make = (title: string, space: Space, color: string, lines: [Item["kind"], string, Partial<Item>?][]) => {
+      const n: Note = { id: nextId("notes"), title, space, palette: "soft", color, sort: ++sort, archived: false, created_at: now - 40 * DAY, wide: false, folded: false, paper: "plain", board_id: null };
+      data.notes.push(n);
+      lines.forEach(([kind, text, over], i) => data.items.push(blankItem({ id: nextId("items"), note_id: n.id, kind, text, sort: i, created_at: now - 40 * DAY, ...over })));
+      return n;
+    };
+    const open = make("Open day 2025", "work", "Sky", [
+      ["task", "Book the hall", { done_at: now - 30 * DAY }],
+      ["task", "Print the badges", { done_at: now - 30 * DAY }],
+      ["task", "Thank the speakers"],
+      ["idea", "A wall of photos by the door"],
+    ]);
+    const dune = make("Dune", "personal", "Peach", [
+      ["task", "Read over two weeks in November"],
+      ["idea", "Slow for a hundred pages, then it never lets go"],
+    ]);
+    const fair = make("Summer fair", "work", "Lilac", [
+      ["task", "Book the table", { done_at: now - 5 * DAY }],
+      ["task", "Print the cards", { done_at: now - 5 * DAY }],
+      ["idea", "Thank Ana"],
+    ]);
+    const site = make("Website copy", "work", "Sage", [
+      ["task", "Home page", { done_at: now - 2 * DAY }],
+      ["task", "About us"],
+    ]);
+    const at = trashNow(now);
+    Object.assign(fair, { archived: true, archived_at: now - 3 * DAY });
+    Object.assign(site, { archived: true, archived_at: now });
+    trashIn([dune.id], at - 18 * DAY);
+    trashIn([open.id], at);
+    save();
+  };
+  sampleTrash();
   // The walls (backendMockWall.ts): their rows tidied as at the app's start (wall.rs `prune`),
   // then ?wall=sample or ?wall=heavy, once.
   const kit = { data: () => data, save, nextId };
@@ -753,6 +869,35 @@ export function mockBackend(): Backend {
       keepInboxes(had);
       save();
       return ok(data.notes.find((n) => n.id === note.id) ?? saved);
+    },
+    trashNotes: (ids, at) => {
+      const had = inboxSpaces();
+      const when = at ?? trashNow();
+      trashIn(ids, when);
+      keepInboxes(had);
+      save();
+      return ok({ notes: data.notes.filter((n) => ids.includes(n.id)), things: data.things!, at: when });
+    },
+    untrashNotes: (backs) => {
+      const had = inboxSpaces();
+      for (const b of backs) {
+        const t = data.things!.find((x) => x.note_id === b.id && x.away === "trash");
+        const n = data.notes.find((x) => x.id === b.id);
+        if (!t || !n) continue;
+        Object.assign(n, { archived: b.archived, archived_at: b.archived ? b.archived_at : null });
+        // (A newer Dobo's mark it had is given back; the Archive's only to a note back there.)
+        const w = wasOf(t);
+        const prior = w?.away != null && w.away !== "trash" && (b.archived || w.away !== "archive") ? w.away : null;
+        Object.assign(t, { away: prior, away_at: prior ? (w?.away_at ?? null) : null, away_with: null });
+      }
+      keepInboxes(had);
+      save();
+      return ok(data.notes.filter((n) => backs.some((b) => b.id === n.id)));
+    },
+    trashClock: () => {
+      const at = trashNow();
+      save();
+      return ok(at);
     },
     deleteNote: (id) => {
       const had = inboxSpaces();

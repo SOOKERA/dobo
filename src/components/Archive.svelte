@@ -1,17 +1,26 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
-  // The Archive: notes put away with "Archive note". Each shows as a small card in its own look
-  // (colour dot, paper, its first lines), with when it went in. Restore puts it back on the
-  // board at its place (its card settles in there once this page has gone); Delete takes it
-  // away for good, but Undo (the toast, Ctrl+Z) brings it back until Dobo closes. Empty archive
-  // asks first, and is one step Undo takes back whole.
-  // Opened from the board's right-click menu, the "See archive" of an Archived toast, or
-  // Settings › Archive (then Back goes to Settings).
+  // The Archive and the Trash, two tabs of one page ("Archive · 6", "Trash · 2", each count only
+  // while it holds some). The Archive: notes put away with "Archive note". The Trash: deleted
+  // notes, kept 30 days with their lines and pictures, their reminders quiet, then gone for good
+  // (src-tauri/src/things.rs; counted on the Trash's own clock, so a wrong PC date never empties
+  // it at once). Each note shows as a small card in its own look (colour dot, paper, its first
+  // lines): in the Archive with when it went in, Restore (back on the board at its place: its
+  // card settles in there once this page has gone) and Delete (into the Trash, no question: Undo
+  // or Put back bring it back); in the Trash with how long it has left and Put back (where it
+  // was: on its board at its place, its board gone, its space's main board; or the Archive, when
+  // it was deleted from there). "Empty archive…" asks first and moves
+  // them all into the Trash, never touching what is there already; "Empty the Trash…" asks first
+  // and deletes them for good, one step Undo takes back whole until Dobo closes. Switching tabs
+  // slides the page the way the tabs go (and back), the chosen tab's pill gliding under it.
+  // Opened from the board's right-click menu, the "See archive" of an Archived toast, the "See the
+  // Trash" of a deleted note's toast (on the Trash), or Settings › Archive (then Back goes to
+  // Settings); on the Trash while only the Trash holds notes (store `openArchive`).
   import { doneOrder } from "../lib/doneOrder";
   import Icon from "./Icon.svelte";
   import StepTrace from "./StepTrace.svelte";
-  import ViewHeader, { type Crumb } from "./ViewHeader.svelte";
+  import ViewHeader from "./ViewHeader.svelte";
   import { store } from "../lib/store.svelte";
   import { thumbs } from "../lib/thumbs.svelte";
   import { NOT_OURS } from "../lib/ownFiles";
@@ -20,7 +29,7 @@
   import { pushLayer } from "../lib/layers";
   import { modal, takeFocus } from "../lib/modal";
   import { isUnreachable, quietOut } from "../lib/shield";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { noteTitle } from "../lib/names";
   import { APP_NAME } from "../lib/app";
   import { arrive, easeHeight, fadeQuick, fold, glide, glideTo, imgFade, leave, reduced, sheet } from "../lib/motion";
@@ -29,16 +38,20 @@
   import { pathParts } from "../lib/places";
   import PathText from "./places/PathText.svelte";
 
-  let { from, onBack, onClose }: { from: "board" | "settings"; onBack: () => void; onClose: () => void } = $props();
+  // (`from`: where it was opened from; App.svelte's Back goes there.)
+  let { onBack, onClose }: { from: "board" | "settings"; onBack: () => void; onClose: () => void } = $props();
 
   // Esc: straight to the board; Back (mouse back, Alt+Left, Backspace): where it was opened from.
   $effect(() => pushLayer(onClose, { back: () => onBack() }));
 
-  let crumbs = $derived<Crumb[]>(from === "settings" ? [{ label: t("Settings"), go: onBack }, { label: t("Archive") }] : [{ label: t("Archive") }]);
-  let notes = $derived(store.archived);
+  type Tab = "archive" | "trash";
+  const TABS: Tab[] = ["archive", "trash"];
+  let tab = $derived<Tab>(store.archiveTab);
+  let inTrash = $derived(tab === "trash");
+  let notes = $derived(inTrash ? store.trashed : store.archived);
   let dark = $derived(look.dark);
   let confirmEmpty = $state(false);
-  // (Nothing left to empty: the question goes.)
+  // (Nothing left to empty, or the other tab: the question goes.)
   $effect(() => {
     if (!notes.length) confirmEmpty = false;
   });
@@ -47,11 +60,91 @@
     if (!confirmEmpty) return;
     return pushLayer(keepAll);
   });
-  /** "Keep them" (or Esc): the keyboard goes back to "Empty archive…". */
+  /** "Keep them" (or Esc): the keyboard goes back to "Empty archive…" / "Empty the Trash…". */
   let kept = $state(false);
   function keepAll() {
     kept = true;
     confirmEmpty = false;
+  }
+
+  // ---- The tabs ----
+  /** Which way the page slides as the tab changes: toward the tab chosen (1: to the Trash, on the
+   * right), and back the other way. */
+  let way = $state(1);
+  let tabEls = $state<Record<Tab, HTMLElement | undefined>>({ archive: undefined, trash: undefined });
+  function choose(next: Tab, keys = false) {
+    if (next !== tab) {
+      const a = tabEls[tab];
+      const b = tabEls[next];
+      pill = a && b && !reduced() ? { x0: a.offsetLeft, w0: a.offsetWidth, x1: b.offsetLeft, w1: b.offsetWidth, y: b.offsetTop, h: b.offsetHeight } : null;
+      way = next === "trash" ? 1 : -1;
+      switched = true;
+      confirmEmpty = false;
+      kept = false;
+      store.archiveTab = next;
+      // (The new tab's page from its top: the old one's place means nothing there.)
+      sheetEl?.scrollTo({ top: 0 });
+    }
+    if (keys) tabEls[next]?.focus();
+  }
+  // A tab asked for while the page is open ("See the Trash" in the toast of a note deleted here):
+  // as a click on that tab, sliding there with its pill, its page from the top, the keyboard on
+  // the tab (the toast's button it was on is gone). Audit U M1. (Only an ask made after the page
+  // opened: nothing at its opening.)
+  let asked = untrack(() => store.archiveAsk?.n ?? 0);
+  $effect(() => {
+    const ask = store.archiveAsk;
+    if (!ask || ask.n === asked) return;
+    asked = ask.n;
+    untrack(() => choose(ask.tab, true));
+  });
+  /** Left / Right (Home / End) between the tabs, as tabs go. */
+  function tabKeys(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const i = TABS.indexOf(tab);
+    const to = e.key === "ArrowRight" ? TABS[Math.min(i + 1, 1)] : e.key === "ArrowLeft" ? TABS[Math.max(i - 1, 0)] : e.key === "Home" ? TABS[0] : e.key === "End" ? TABS[1] : null;
+    if (!to) return;
+    e.preventDefault();
+    choose(to, true);
+  }
+  // The chosen tab sits on ink (CSS alone: nothing measured as the page opens). Choosing the other
+  // one, a pill glides from the old one to it, under its words (measured then, from the two
+  // buttons), and the new tab's own ink shows once it has arrived.
+  let pill = $state<{ x0: number; w0: number; x1: number; w1: number; y: number; h: number } | null>(null);
+  function pillGlide(node: HTMLElement, g: NonNullable<typeof pill>) {
+    const a = node.animate(
+      [
+        { transform: `translateX(${g.x0}px)`, width: `${g.w0}px` },
+        { transform: `translateX(${g.x1}px)`, width: `${g.w1}px` },
+      ],
+      { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+    );
+    a.onfinish = () => (pill = null);
+    return { destroy: () => a.cancel() };
+  }
+  /** A tab was chosen here (the page's own opening slides nothing: the sheet comes in whole). */
+  let switched = false;
+  /** The page sliding in and out as the tab changes (a fade alone with reduced motion). */
+  function slide(_node: Element, { dir, out }: { dir: number; out: boolean }) {
+    if (!switched) return { duration: 0 };
+    if (reduced()) return { duration: out ? 90 : 140, css: (t: number) => `opacity:${t}` };
+    const dx = (out ? -dir : dir) * 18;
+    return out
+      ? { duration: 150, easing: (x: number) => x, css: (t: number) => `opacity:${Math.pow(t, 1.5).toFixed(3)};transform:translateX(${((1 - t) * dx).toFixed(2)}px)` }
+      : { delay: 70, duration: 280, easing: glide, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateX(${(u * dx).toFixed(2)}px)` };
+  }
+
+  /** A tab's count coming or going ("· 2"): its width eases with its fade, so the tab beside it
+   * glides rather than jumps (audit U L2). */
+  function countWidth(node: HTMLElement) {
+    if (reduced()) return { duration: 120, css: (t: number) => `opacity:${t}` };
+    const w = node.offsetWidth;
+    // (The gap before it too: the tab's own `gap` is 5px.)
+    return {
+      duration: 240,
+      easing: glide,
+      css: (t: number) => `opacity:${Math.pow(t, 2).toFixed(3)};max-width:${(t * w).toFixed(2)}px;margin-left:${((t - 1) * 5).toFixed(2)}px;clip-path:inset(0)`,
+    };
   }
 
   /** The first lines, as the note shows them: its tasks (done ones last only when it puts them
@@ -85,14 +178,25 @@
     const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const days = Math.round((start(store.now) - start(d)) / 86_400_000);
     if (days >= 0 && days < 7) {
-      const rel = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" }).format(-days, "day");
+      // (Kept whole on a line: in a narrow card it wraps after "Archived", « Archivée ».)
+      const rel = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" }).format(-days, "day").replace(/ /g, "\u00a0");
       return t("Archived {when}", { when: rel });
     }
     return t("Archived on {date}", { date: d.getFullYear() === store.now.getFullYear() ? dayMonth(d) : dayMonthYear(d) });
   }
 
-  // A card leaving: restored, it rises a little toward the board; deleted, it sinks. Out of the
-  // flow at once (Svelte holds it in place), so the others glide into its room.
+  const DAY = 86_400_000;
+  /** "Gone in 12 days": its 30 days counted on the Trash's clock (things.rs), whole days left,
+   * rounded up (put in just now: 30). Past them it goes when the day turns (or at the next start,
+   * Dobo closed by then: things.rs `tick`): "Gone tonight". */
+  function goneIn(n: Note): string {
+    const at = store.trash.get(n.id) ?? store.trashClock;
+    const left = Math.ceil((at + 30 * DAY - store.trashClock) / DAY);
+    return left >= 1 ? t("Gone in {n} days", { n: Math.min(left, 30) }) : t("Gone tonight");
+  }
+
+  // A card leaving: restored or put back, it rises a little toward the board; deleted, it sinks.
+  // Out of the flow at once (Svelte holds it in place), so the others glide into its room.
   let leaving = new Map<number, "restore" | "delete">();
   function out(_node: Element, { id }: { id: number }) {
     const how = leaving.get(id) ?? "delete";
@@ -122,7 +226,8 @@
   async function restore(n: Note) {
     leaving.set(n.id, "restore");
     const i = notes.indexOf(n);
-    await store.unarchive(n);
+    if (inTrash) await store.putBackNote(n);
+    else await store.unarchive(n);
     await nextCard(i);
   }
   async function remove(n: Note) {
@@ -132,19 +237,20 @@
     await nextCard(i);
   }
   /** A card gone (restored, deleted) with the keyboard on it: the keyboard goes to the card now at
-   * its place (its Restore), else the one before, else the Archive itself. */
+   * its place (its Restore or Put back), else the one before, else the page itself. */
   async function nextCard(i: number) {
     await tick();
     const a = document.activeElement;
     if (a && a !== document.body && !isUnreachable(a) && sheetEl?.contains(a) && a !== sheetEl) return;
-    const cards = [...(sheetEl?.querySelectorAll<HTMLElement>(".list > article") ?? [])].filter((c) => !c.inert);
+    const cards = [...(sheetEl?.querySelectorAll<HTMLElement>(".panel:not(.leaving) .list > article") ?? [])].filter((c) => !c.inert);
     const to = cards[Math.min(i, cards.length - 1)]?.querySelector<HTMLElement>(".foot .strong");
     (to ?? sheetEl)?.focus({ preventScroll: true });
   }
   async function emptyAll() {
     confirmEmpty = false;
     for (const n of notes) leaving.set(n.id, "delete");
-    await store.emptyArchive();
+    if (inTrash) await store.emptyTrash();
+    else await store.emptyArchive();
   }
 
   let sheetEl = $state<HTMLElement>();
@@ -165,108 +271,150 @@
   /** Where it goes back to: its board's path when it was on a board ("Work › Clients › Website"),
    * else its space, as before boards. */
   const whereOf = (n: Note): string[] => pathParts(store.places, store.noteBoard(n), n.space);
+  const counts = $derived<Record<Tab, number>>({ archive: store.archived.length, trash: store.trashed.length });
+  const names: Record<Tab, () => string> = { archive: () => t("Archive"), trash: () => t("Trash") };
 </script>
 
 <!-- (Focused when it opens, so the keyboard is in it: Backspace / Alt+Left go back from here.) -->
-<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Archive")} tabindex="-1" bind:this={sheetEl} transition:sheet|global use:quietOut use:modal={{ initial: "self" }}>
+<div class="sheet" class:toast-room={toastRoom} role="dialog" aria-label={t("Archive and Trash")} tabindex="-1" bind:this={sheetEl} transition:sheet|global use:quietOut use:modal={{ initial: "self" }}>
   <div class="top" data-drag-area={store.win.mode === "floating" || undefined}>
-    <ViewHeader {crumbs} big={24} sub={notes.length ? t("{n} notes", { n: notes.length }) : ""} {onBack} {onClose} />
+    <ViewHeader crumbs={[]} {onBack} {onClose}>
+      <div class="tabs-row">
+      <!-- (The keyboard is on a tab, never on the list: Left / Right reach it from either.) -->
+      <!-- svelte-ignore a11y_interactive_supports_focus -->
+      <div class="tabs" class:gliding={!!pill} role="tablist" aria-label={t("Archive and Trash")} onkeydown={tabKeys}>
+        {#if pill}{#key pill}<span class="pill" style:top="{pill.y}px" style:height="{pill.h}px" use:pillGlide={pill} aria-hidden="true"></span>{/key}{/if}
+        {#each TABS as k (k)}
+          <button
+            role="tab"
+            id="archive-tab-{k}"
+            class="tab"
+            class:on={tab === k}
+            aria-selected={tab === k}
+            aria-controls={tab === k ? `archive-panel-${k}` : undefined}
+            tabindex={tab === k ? 0 : -1}
+            bind:this={tabEls[k]}
+            onclick={() => choose(k)}
+            ><span class="w" data-text={names[k]()}>{names[k]()}</span>{#if counts[k]}<span class="n" transition:countWidth>· {counts[k]}</span>{/if}</button
+          >
+        {/each}
+      </div>
+      </div>
+    </ViewHeader>
   </div>
 
-  <!-- (The row eases to its new height when the question takes the button's place.) -->
-  <div class="intro-room" use:easeHeight>
-  <div class="intro-row">
-    <p class="intro">{t("Notes you put away, with their lines and pictures. Their reminders stay quiet until they come back.")}</p>
-    {#if notes.length}
-      <span class="empty-swap" transition:fadeQuick>
-        {#if confirmEmpty}
-          <span class="confirm" in:arrive={{ delay: 80, duration: 220, y: 0 }} out:leave={{ duration: 110, y: 0 }}>
-            <span class="ask">{t("Delete all {n} archived notes?", { n: notes.length })}</span>
-            <span class="btns">
-              <!-- (The keyboard comes to the safe choice.) -->
-              <button class="small" use:takeFocus onclick={keepAll}>{t("Keep them")}</button>
-              <button class="small danger" onclick={emptyAll}>{t("Delete all")}</button>
-            </span>
-          </span>
-        {:else}
-          <span class="confirm" in:arrive={{ delay: 80, duration: 220, y: 0 }} out:leave={{ duration: 110, y: 0 }}>
-            <button class="small" use:takeFocus={kept} onfocus={() => (kept = false)} onclick={() => (confirmEmpty = true)}><Icon name="trash" size={14} />{t("Empty archive…")}</button>
-          </span>
-        {/if}
-      </span>
-    {/if}
-  </div>
-  </div>
-  {#if confirmEmpty}
-    <p class="undo-note" transition:fold={{ duration: 240 }}>{t("Undo can bring them back until {app} closes.", { app: APP_NAME })}</p>
-  {/if}
-
-  <div class="list" data-grid>
-    {#each notes as n, i (n.id)}
-      {@const tone = dark ? swatchOf(n, store.custom).dark : swatchOf(n, store.custom).light}
-      {@const p = preview(n)}
-      {@const pics = store.picturesByNote.get(n.id) ?? []}
-      <article
-        class="card paper-{n.paper ?? 'plain'}"
-        class:lined={lined(n)}
-        style:--rule={tone.corner}
-        aria-label={noteTitle(n)}
-        in:cardIn={{ i: opened ? 0 : i }}
-        out:out={{ id: n.id }}
-        animate:glideTo={{ duration: 300 }}
-      >
-        <div class="head">
-          <span class="dot" style:background={tone.dot}></span>
-          <h3 class="title">{noteTitle(n)}</h3>
-        </div>
-        <div class="meta">
-          <span>{meta(n)}</span>
-          <span class="space"><PathText parts={whereOf(n)} /></span>
-        </div>
-        {#if p.tasks.length || p.ideas.length}
-          <div class="lines" aria-hidden="true">
-            {#each p.tasks as it (it.id)}
-              {@const steps = store.stepsOf.get(it.id) ?? []}
-              {@const stepsDone = steps.filter((x) => x.done_at != null).length}
-              <div class="task" class:done={it.done_at != null}
-                ><span class="box" class:all={it.done_at == null && steps.length > 0 && stepsDone === steps.length}
-                  >{#if it.done_at != null}<Icon name="check" size={10} stroke={2.6} />{/if}{#if steps.length && it.done_at == null}<span class="trace"><StepTrace done={stepsDone} total={steps.length} size={18} radius={6} stroke={1.2} /></span>{/if}</span
-                ><span class="txt">{it.text}</span>{#if steps.length}<span class="count">{stepsDone}/{steps.length}</span>{/if}</div
-              >
-            {/each}
-            {#if p.ideas.length}
-              <div class="ideas" style:--tint={tone.bg} style:--idea-ink={tone.ink}>
-                {#each p.ideas as it (it.id)}<span class="txt">{it.text}</span>{/each}
-              </div>
+  <div class="panels">
+    {#key tab}
+      <div class="panel" id="archive-panel-{tab}" role="tabpanel" aria-labelledby="archive-tab-{tab}" in:slide={{ dir: way, out: false }} out:slide={{ dir: way, out: true }} onoutrostart={(e) => e.currentTarget.classList.add("leaving")}>
+        <!-- (The row eases to its new height when the question takes the button's place.) -->
+        <div class="intro-room" use:easeHeight>
+          <div class="intro-row">
+            <p class="intro">{inTrash ? t("Nothing in here rings. After 30 days, it’s gone for good.") : t("Notes you put away, with their lines and pictures. Their reminders stay quiet until they come back.")}</p>
+            {#if notes.length}
+              <span class="empty-swap" transition:fadeQuick>
+                {#if confirmEmpty}
+                  <span class="confirm" in:arrive={{ delay: 80, duration: 220, y: 0 }} out:leave={{ duration: 110, y: 0 }}>
+                    <span class="ask">{inTrash ? t("Delete these {n} notes for good?", { n: notes.length }) : t("Move all {n} archived notes to the Trash?", { n: notes.length })}</span>
+                    <span class="btns">
+                      <!-- (The keyboard comes to the safe choice.) -->
+                      <button class="small" use:takeFocus onclick={keepAll}>{t("Keep them")}</button>
+                      <button class="small" class:danger={inTrash} class:strong={!inTrash} onclick={emptyAll}>{inTrash ? t("Delete all") : t("Move to the Trash")}</button>
+                    </span>
+                  </span>
+                {:else}
+                  <span class="confirm" in:arrive={{ delay: 80, duration: 220, y: 0 }} out:leave={{ duration: 110, y: 0 }}>
+                    <button class="small" use:takeFocus={kept} onfocus={() => (kept = false)} onclick={() => (confirmEmpty = true)}><Icon name="trash" size={14} />{inTrash ? t("Empty the Trash…") : t("Empty archive…")}</button>
+                  </span>
+                {/if}
+              </span>
             {/if}
-            {#if p.more > 0}<span class="more-lines">{t("and {n} more lines", { n: p.more })}</span>{/if}
           </div>
-        {/if}
-        {#if pics.length}
-          <div class="pics" aria-hidden="true">
-            {#each pics.slice(0, 4) as pic (pic.id)}{@const src = store.thumbSrc(pic)}{#if src === NOT_OURS}<span class="pic-ph"><Icon name="image" size={14} stroke={1.7} /></span>{:else}<img {src} alt="" loading="lazy" decoding="async" draggable="false" use:imgFade onerror={() => thumbs.failed(pic)} />{/if}{/each}
-            {#if pics.length > 4}<span class="pics-more">+{pics.length - 4}</span>{/if}
-          </div>
-        {/if}
-        <div class="foot">
-          <span class="when">{when(n)}</span>
-          <span class="acts">
-            <button class="act del" aria-label={t("Delete “{name}”", { name: noteTitle(n) })} data-tip={t("Delete · Undo can bring it back")} onclick={() => remove(n)}><Icon name="trash" size={15} /></button>
-            <button class="small strong" aria-label={t("Restore “{name}”", { name: noteTitle(n) })} data-tip={t("Back on the board, at its place")} onclick={() => restore(n)}>{t("Restore")}</button>
-          </span>
         </div>
-      </article>
-    {/each}
-  </div>
+        {#if confirmEmpty}
+          <p class="undo-note" transition:fold={{ duration: 240 }}>{inTrash ? t("Undo can bring them back until {app} closes.", { app: APP_NAME }) : t("They wait 30 days in the Trash, then they’re gone for good.")}</p>
+        {/if}
 
-  {#if !notes.length}
-    <div class="nothing" in:arrive={{ delay: opened ? 260 : 120, duration: 320, y: 8 }} out:fadeQuick={{ duration: 120 }}>
-      <div class="tray" aria-hidden="true"><span class="c1"></span><span class="c2"></span><span class="c3"></span></div>
-      <p class="big">{t("Nothing in the archive")}</p>
-      <p class="soft">{t("Archive a note from its ⋯ menu to put it away without deleting it. It waits here, quiet, until you need it again.")}</p>
-      <button class="small" onclick={onClose}>{t("Back to the board")}</button>
-    </div>
-  {/if}
+        <div class="list" data-grid>
+          {#each notes as n, i (n.id)}
+            {@const tone = dark ? swatchOf(n, store.custom).dark : swatchOf(n, store.custom).light}
+            {@const p = preview(n)}
+            {@const pics = store.picturesByNote.get(n.id) ?? []}
+            <article
+              class="card paper-{n.paper ?? 'plain'}"
+              class:lined={lined(n)}
+              style:--rule={tone.corner}
+              aria-label={noteTitle(n)}
+              in:cardIn={{ i: opened ? 0 : i }}
+              out:out={{ id: n.id }}
+              animate:glideTo={{ duration: 300 }}
+            >
+              <div class="head">
+                <span class="dot" style:background={tone.dot}></span>
+                <h3 class="title">{noteTitle(n)}</h3>
+              </div>
+              <div class="meta">
+                <span>{meta(n)}</span>
+                <span class="space"><PathText parts={whereOf(n)} /></span>
+              </div>
+              {#if p.tasks.length || p.ideas.length}
+                <div class="lines" aria-hidden="true">
+                  {#each p.tasks as it (it.id)}
+                    {@const steps = store.stepsOf.get(it.id) ?? []}
+                    {@const stepsDone = steps.filter((x) => x.done_at != null).length}
+                    <div class="task" class:done={it.done_at != null}
+                      ><span class="box" class:all={it.done_at == null && steps.length > 0 && stepsDone === steps.length}
+                        >{#if it.done_at != null}<Icon name="check" size={10} stroke={2.6} />{/if}{#if steps.length && it.done_at == null}<span class="trace"><StepTrace done={stepsDone} total={steps.length} size={18} radius={6} stroke={1.2} /></span>{/if}</span
+                      ><span class="txt">{it.text}</span>{#if steps.length}<span class="count">{stepsDone}/{steps.length}</span>{/if}</div
+                    >
+                  {/each}
+                  {#if p.ideas.length}
+                    <div class="ideas" style:--tint={tone.bg} style:--idea-ink={tone.ink}>
+                      {#each p.ideas as it (it.id)}<span class="txt">{it.text}</span>{/each}
+                    </div>
+                  {/if}
+                  {#if p.more > 0}<span class="more-lines">{t("and {n} more lines", { n: p.more })}</span>{/if}
+                </div>
+              {/if}
+              {#if pics.length}
+                <div class="pics" aria-hidden="true">
+                  {#each pics.slice(0, 4) as pic (pic.id)}{@const src = store.thumbSrc(pic)}{#if src === NOT_OURS}<span class="pic-ph"><Icon name="image" size={14} stroke={1.7} /></span>{:else}<img {src} alt="" loading="lazy" decoding="async" draggable="false" use:imgFade onerror={() => thumbs.failed(pic)} />{/if}{/each}
+                  {#if pics.length > 4}<span class="pics-more">+{pics.length - 4}</span>{/if}
+                </div>
+              {/if}
+              <div class="foot">
+                {#if inTrash}
+                  <span class="when">{goneIn(n)}</span>
+                  <span class="acts">
+                    <button class="small strong" aria-label={t("Put back “{name}”", { name: noteTitle(n) })} data-tip={store.fromArchive(n.id) ? t("Back in the archive, where it was") : t("Back on its board, at its place")} onclick={() => restore(n)}>{t("Put back")}</button>
+                  </span>
+                {:else}
+                  <span class="when">{when(n)}</span>
+                  <span class="acts">
+                    <button class="act del" aria-label={t("Delete “{name}”", { name: noteTitle(n) })} data-tip={t("Delete: it waits 30 days in the Trash")} onclick={() => remove(n)}><Icon name="trash" size={15} /></button>
+                    <button class="small strong" aria-label={t("Restore “{name}”", { name: noteTitle(n) })} data-tip={t("Back on the board, at its place")} onclick={() => restore(n)}>{t("Restore")}</button>
+                  </span>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
+
+        {#if !notes.length}
+          <div class="nothing" in:arrive={{ delay: opened ? 260 : 120, duration: 320, y: 8 }} out:fadeQuick={{ duration: 120 }}>
+            <div class="tray" aria-hidden="true"><span class="c1"></span><span class="c2"></span><span class="c3"></span></div>
+            {#if inTrash}
+              <p class="big">{t("Nothing in the Trash")}</p>
+              <p class="soft">{t("Deleted notes wait here for 30 days, so you can put them back. Then they’re gone for good.")}</p>
+            {:else}
+              <p class="big">{t("Nothing in the archive")}</p>
+              <p class="soft">{t("Archive a note from its ⋯ menu to put it away without deleting it. It waits here, quiet, until you need it again.")}</p>
+            {/if}
+            <button class="small" onclick={onClose}>{t("Back to the board")}</button>
+          </div>
+        {/if}
+      </div>
+    {/key}
+  </div>
 </div>
 
 <style>
@@ -289,6 +437,93 @@
     margin: 0 calc(-1 * var(--s6));
     padding: var(--s3) var(--s6);
     background: var(--ground);
+  }
+  /* The tabs, where the path would be: a card holding the two, the chosen one on ink (its pill
+     glides to the other as it is chosen). */
+  .tabs-row {
+    flex: 1 1 auto;
+    display: flex;
+    min-width: 0;
+  }
+  .tabs {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+  }
+  .tab {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--soft);
+    font-size: var(--t-md);
+    line-height: 26px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .tab:hover {
+    color: var(--ink);
+  }
+  .tab.on {
+    background: var(--ink);
+    color: var(--card);
+    font-weight: 600;
+  }
+  /* (While the pill glides to it, the chosen tab's own ink waits for it.) */
+  .tabs.gliding .tab.on {
+    background: transparent;
+  }
+  /* (As wide as its words in bold, chosen or not: the tabs never shift as the choice moves.) */
+  .tab .w {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .tab .w::after {
+    content: attr(data-text);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .tab .n {
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.72;
+  }
+  .tab:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .pill {
+    position: absolute;
+    left: 0;
+    border-radius: 7px;
+    background: var(--ink);
+  }
+  /* The two tabs' pages on one spot, so the one leaving and the one coming cross there. */
+  .panels {
+    display: grid;
+  }
+  .panel {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .panel:global(.leaving) {
+    pointer-events: none;
   }
   .intro-row {
     display: flex;
@@ -578,13 +813,20 @@
     padding-top: 8px;
     border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   }
+  /* (Beside the bin and Restore in a narrow card, "Archived 3 days ago" / « Archivée il y a 3
+     jours » takes two even lines rather than being cut: audit U L7.) */
   .when {
     min-width: 0;
     font-size: var(--t-sm);
+    /* (Two lines as tall as the buttons beside them: the foot keeps its height.) */
+    line-height: 1.25;
     color: var(--muted);
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    text-wrap: balance;
   }
   .acts {
     flex: none;

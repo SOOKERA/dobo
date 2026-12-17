@@ -61,12 +61,21 @@ export const en: Partial<Record<Key, Entry>> = {
   "Next (tour)": "Next",
   "folded (inbox strip)": "folded",
   "Done (tour)": "Done",
-  "Deleted {n} archived notes": { one: "Deleted {n} archived note", other: "Deleted {n} archived notes" },
   "{n} notes put away, their reminders quiet. Restore or delete them there.": {
     one: "{n} note put away, its reminders quiet. Restore or delete it there.",
     other: "{n} notes put away, their reminders quiet. Restore or delete them there.",
   },
   "{n} notes": { one: "{n} note", other: "{n} notes" },
+  // The Trash (fr-trash.ts).
+  "Moved {n} archived notes to the Trash": { one: "Moved {n} archived note to the Trash", other: "Moved {n} archived notes to the Trash" },
+  "Deleted {n} notes for good": { one: "Deleted {n} note for good", other: "Deleted {n} notes for good" },
+  "Gone in {n} days": { one: "Gone in {n} day", other: "Gone in {n} days" },
+  "{n} deleted notes, kept 30 days so you can put them back.": {
+    one: "{n} deleted note, kept 30 days so you can put it back.",
+    other: "{n} deleted notes, kept 30 days so you can put them back.",
+  },
+  "Delete these {n} notes for good?": { one: "Delete this note for good?", other: "Delete these {n} notes for good?" },
+  "Move all {n} archived notes to the Trash?": { one: "Move the archived note to the Trash?", other: "Move all {n} archived notes to the Trash?" },
   // Said after a folder's name in the tree (a screen reader's words).
   "folder (in the tree)": "folder",
   "{n} boards": { one: "{n} board", other: "{n} boards" },
@@ -106,7 +115,6 @@ export const en: Partial<Record<Key, Entry>> = {
   "just a line (a thread)": "just a line",
   "leads to {name} and {n} more": { one: "leads to {name} and {n} more", other: "leads to {name} and {n} more" },
   "{n} things moved": { one: "{n} thing moved", other: "{n} things moved" },
-  "Delete all {n} archived notes?": { one: "Delete {n} archived note?", other: "Delete all {n} archived notes?" },
   "Small (size)": "Small",
   "Normal (size)": "Normal",
   "Large (size)": "Large",
