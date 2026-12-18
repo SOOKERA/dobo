@@ -69,13 +69,15 @@
     // (What the measure depends on besides the sizes: a change measures again.)
     const opts = { big, fit: fit || keepFirst };
     const check = () => {
-      const parts = [...m.querySelectorAll<HTMLElement>(".crumb:not(.dots)")].map((e) => e.offsetWidth);
-      const width = (sel: string) => m.querySelector<HTMLElement>(sel)?.offsetWidth ?? 0;
+      // (Laid out widths, exact: `offsetWidth` rounds, and the view may still be growing in.)
+      const wide = (e: Element | null) => (e && parseFloat(getComputedStyle(e).width)) || 0;
+      const parts = [...m.querySelectorAll(".crumb:not(.dots)")].map(wide);
+      const width = (sel: string) => wide(m.querySelector(sel));
       // (A page that follows the scroll: each of its names, so the shape holds while you scroll.)
-      const names = steadyEl ? [...steadyEl.children].map((e) => (e as HTMLElement).offsetWidth) : [];
+      const names = steadyEl ? [...steadyEl.children].map(wide) : [];
       // (The first level's cell keeps 2.6em of the row's own size, more than a short name takes.)
       const floor = 2.6 * parseFloat(getComputedStyle(b).fontSize);
-      ({ fold, alone, tight } = pathFit({ room: b.clientWidth, whole: m.scrollWidth, parts, sep: width(".sep"), dots: width(".dots"), gap: 6, floor, steady: names, ...opts }));
+      ({ fold, alone, tight } = pathFit({ room: wide(b), whole: wide(m), parts, sep: width(".sep"), dots: width(".dots"), gap: 6, floor, steady: names, ...opts }));
     };
     const ro = new ResizeObserver(check);
     ro.observe(b);

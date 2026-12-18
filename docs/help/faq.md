@@ -3,16 +3,16 @@
 Short answers to the things people ask most.
 
 **Where are my notes kept?**
-On your PC only, in the data folder shown in **Settings › About** (**Open folder** opens it). There's no account. See [Backups and your data](backups-and-data.md).
+On your PC only, in the data folder shown in **Settings › Your notes › Data folder** (**Open folder** opens it). There's no account. See [Backups and your data](backups-and-data.md).
 
 **Can I back up and restore?**
-Yes. Dobo backs up your notes and pictures once a day and keeps the last 14 (**Settings › Backups**). You can choose the folder, click **Back up now**, and **Restore…** any backup in the list. Before a restore, your current notes are backed up too.
+Yes. Dobo backs up your notes and pictures once a day and keeps the last 14 (**Settings › Your notes › Backups**). You can choose the folder, click **Back up now**, and **Restore…** any backup in the list. Before a restore, your current notes are backed up too.
 
 **Can I move my notes to another PC?**
-Yes: copy a backup to the new PC, choose its folder in **Settings › Backups**, and restore it. A portable Dobo moves with its folder. See [Move your notes to another PC](backups-and-data.md#move-your-notes-to-another-pc).
+Yes: copy a backup to the new PC, choose its folder in **Settings › Your notes › Backups**, and restore it. A portable Dobo moves with its folder. See [Move your notes to another PC](backups-and-data.md#move-your-notes-to-another-pc).
 
 **Why didn't a reminder ring?**
-Reminders only ring while Dobo runs. Closing the window keeps it in the tray; **Quit Dobo** stops it. Keep **Settings › Start › Start Dobo with Windows** on, and check that Windows lets Dobo show notifications (and that Do not disturb is off). A note in the Archive or the Trash stays quiet until it comes back.
+Reminders only ring while Dobo runs. Closing the window keeps it in the tray; **Quit Dobo** stops it. Keep **Settings › General › Start Dobo with Windows** on, and check that Windows lets Dobo show notifications (and that Do not disturb is off). A note in the Archive or the Trash stays quiet until it comes back.
 
 **Where did my line go?**
 A line without a **#note** goes to the Inbox, the strip at the top of the board. Click the strip to open it.
@@ -42,19 +42,19 @@ Open the Archive (**Archive (2)** at the bottom right of the board, or the **?**
 Yes, for 30 days. Click **Undo** in the message (or press **Ctrl+Z**), or open the Archive, its **Trash** tab, and click **Put back**: it's back on its board, at its place (or in the Archive, if you deleted it from there). See [Archive and Trash](archive.md).
 
 **How do I see the tour again?**
-**Take the tour** in the **?** menu at the board's corner (**F1**), the header's **⋯** menu, the board's right-click menu, or **Settings › Help**. The Wall's own tour: **Tour of the wall** at the top of the **?** menu on a Wall, or **Take the tour** in **Settings › The Wall** (see [The Wall](the-wall.md#tour-of-the-wall)).
+**Take the tour** in the **?** menu at the board's corner (**F1**), the header's **⋯** menu, the board's right-click menu, or **Settings › Help**. The Wall's own tour: **Tour of the wall** at the top of the **?** menu on a Wall, or **Take the tour** in **Settings › Calendar and Wall** (see [The Wall](the-wall.md#tour-of-the-wall)). Settings has its own short tour too: **Tour of Settings** in **Settings › Help** (see [Settings](settings.md#the-tour-of-settings)).
 
 **Will it change my Windows Sticky Notes?**
-No. Dobo reads a copy of them, and brings them in only when you ask: on the first start, or later from **Settings › Start**.
+No. Dobo reads a copy of them, and brings them in only when you ask: on the first start, or later from **Settings › Your notes**.
 
 **How do I switch to French (or English)?**
-**Settings › Appearance › Language / Langue**: **Follow Windows**, **English** or **Français**. It changes at once, no restart. Dobo understands times in both languages, whichever one it's in.
+**Settings › General › Language / Langue**: **Follow Windows**, **English** or **Français**. It changes at once, no restart. Dobo understands times in both languages, whichever one it's in.
 
 **How do I see "3:00 PM" instead of "15:00"?**
-**Settings › Appearance › Clock**: **12-hour (AM/PM)** or **24-hour** (the one Dobo starts with). Every time Dobo shows follows at once, the notifications too.
+**Settings › General › Clock**: **12-hour (AM/PM)** or **24-hour** (the one Dobo starts with). Every time Dobo shows follows at once, the notifications too.
 
 **How do I turn on dark mode?**
-**Settings › Appearance** (**Light**, **Dark**, **Follow Windows**, **By hours**), the Style panel, or the sun/moon button in the header.
+**Settings › General › Appearance** (**Light**, **Dark**, **Follow Windows**, **By hours**), the Style panel, or the sun/moon button in the header.
 
 **A shortcut doesn't work.**
 Another app may already use it. Choose new keys in **Settings › Keyboard** (**Change**, then press the keys). Dobo says so when the keys you pick are taken.
@@ -63,7 +63,7 @@ Another app may already use it. Choose new keys in **Settings › Keyboard** (**
 Drag it by its top: the header, or the top row of whatever is open. Buttons and fields there don't move it.
 
 **Does Dobo need the internet?**
-No. It goes online only for link cards of the pages you dump, once a day to check for updates (unless you turn that off in **Settings › Updates**), and when you send a problem report yourself, never before you accept its terms of use. See [Privacy](privacy.md).
+No. It goes online only for link cards of the pages you dump, once a day to check for updates (unless you turn that off in **Settings › Updates and about**), and when you send a problem report yourself, never before you accept its terms of use. See [Privacy](privacy.md).
 
 **Something went wrong. How do I tell you?**
 **Report a problem** in the **?** menu at the board's corner (**F1**), or in **Settings › Help**. Say what happened, check what goes with it, then **Send report** or **Send by email**. See [Report a problem](report-a-problem.md). For an idea or a question, use [GitHub Discussions](https://github.com/sookera/dobo/discussions).
@@ -72,7 +72,7 @@ No. It goes online only for link cards of the pages you dump, once a day to chec
 Never by itself. When Dobo has to stop or can't start, it writes a short line on your PC, with your user folder, file names and anything in quotes taken out. That line leaves your PC only in a report you send yourself, and you can leave it out. See [The recent problems](report-a-problem.md#the-recent-problems).
 
 **How do I update Dobo?**
-You don't have to: once a day, Dobo downloads and checks a new version by itself, and uses it the next time it starts (or now, with **Restart now** in **Settings › Updates**). If the new version doesn't start properly, the one you had is put back. Your notes are never touched. See [Updates](install-and-update.md#updates).
+You don't have to: once a day, Dobo downloads and checks a new version by itself, and uses it the next time it starts (or now, with **Restart now** in **Settings › Updates and about**). If the new version doesn't start properly, the one you had is put back. Your notes are never touched. See [Updates](install-and-update.md#updates).
 
 **Does it work on Mac or Linux?**
 Not yet. Dobo is for Windows for now.

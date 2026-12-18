@@ -87,12 +87,13 @@ describe("a view's keyboard with the markers (modal.ts)", () => {
     const body = {};
     const doc = { activeElement: active, body, addEventListener: () => {}, getElementById: () => null, querySelectorAll: () => [] };
     vi.stubGlobal("document", doc);
-    vi.stubGlobal("requestAnimationFrame", () => 0);
+    // (Each frame at once: the keyboard comes a frame later, a field's too.)
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => (f(), 0));
     vi.stubGlobal("cancelAnimationFrame", () => {});
     return doc;
   }
   it("a view on its way out (`data-leaving`) never takes the keyboard back when its focus is let go", async () => {
-    const field = { focus: vi.fn() };
+    const field = { isConnected: true, closest: () => null, focus: vi.fn() };
     const node = fakeView(field);
     const doc = page(null);
     const view = modal(node as unknown as HTMLElement, { initial: "#field" });

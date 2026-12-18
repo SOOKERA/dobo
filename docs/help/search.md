@@ -16,7 +16,7 @@ Search also finds the words and zones of your [walls](the-wall.md), under **On t
 
 ## Search the settings
 
-Inside **Settings**, **Ctrl+F** searches the settings instead. English and French words both work ("dark", "sombre", "backup", "rappel"). **Esc** clears the search, then closes Settings.
+Inside **Settings**, **Ctrl+F** searches the settings instead, every page at once: what matches shows under its page's name, ready to change, and a click on that name opens the page there. English and French words both work ("dark", "sombre", "backup", "rappel"). **Esc** clears the search, then closes Settings. See [Settings](settings.md#search-every-page).
 
 ## Change the key
 

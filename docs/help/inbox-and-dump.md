@@ -50,4 +50,4 @@ To show that card, Dobo fetches the page's title and picture once (see [Privacy]
 
 ### A nudge to tidy
 
-Dobo reminds you to tidy once a day (at 17:30 at first) and when many things wait (10 at first). Change both, or turn them off, in **Settings › Reminders › Tidy the Inbox**.
+Dobo reminds you to tidy once a day (at 17:30 at first) and when many things wait (10 at first). Change both, or turn them off, in **Settings › Days and reminders › Tidy the Inbox**.

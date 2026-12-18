@@ -1,5 +1,24 @@
 # What's new
 
+## 1.5.5
+
+Dobo 1.5.5 gives Settings eight short pages, a search that looks through all of them at once, and a short tour of its own.
+
+### Highlights
+
+- **Settings, in eight pages.** General, Window, Days and reminders, Calendar and Wall, Keyboard, Your notes, Help, and Updates and about: each holds one kind of setting. In a narrow window, Settings opens on its list of pages, each with a line saying what it holds now; a page slides in over the list, and **‹ Back** slides it away. In a wide window, the pages sit in a column beside the page you’re on, one click from each other. Resize the window and you stay where you were. See [Settings](settings.md).
+- **Search every page at once.** Type a word: what matches shows under its page’s name, ready to change, and a click on that name opens the page there. See [Settings](settings.md#search-every-page).
+- **The keys on one page.** **All keys and gestures** gathers Dobo’s keys and what the mouse does, with your shortcuts as you set them. It’s under Keyboard and Help, and **Keyboard shortcuts** in the **?** menu opens it. See [Settings](settings.md#all-keys-and-gestures).
+- **A short tour of Settings**, five steps in Settings itself, the first time you open it. Take it again from **Settings › Help › Tour of Settings**. See [Settings](settings.md#the-tour-of-settings).
+
+### Also
+
+- In **Your notes**, your backups fold under one row, with how many there are and the newest one’s date, and **Archive** and **Trash** are two rows with their counts, each opening the Archive on its tab.
+- A few settings moved to where you’d look for them: **Note size** and **Start Dobo with Windows** are in **General**, **Dates written in a note** in **Days and reminders**, and bringing in your Windows Sticky Notes and the **Data folder** in **Your notes**.
+- If your backups folder can’t be reached, on a drive that’s unplugged for instance, **Your notes** says so, instead of showing no backup.
+- Changing the window’s width while Settings, or any view over the whole board, is open is smoother.
+- In the tours, screen readers now read only the word a button shows.
+
 ## 1.5.4
 
 Dobo 1.5.4 keeps a deleted note for 30 days in a new Trash, and gives a note’s “+ Add” a Task and an Idea button.

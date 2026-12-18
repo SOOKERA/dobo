@@ -119,8 +119,9 @@ export function movesItself(el: Element): boolean {
  * is seen. While it moves, the box clips (with a small margin so rings and shadows show), unless
  * `clip` is false: a card of its own that folds away over what rises under it stays whole
  * instead of being cut. Content that is already easing its own height (a card's own
- * transition) is left to it. */
-export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip = true }: { grow?: number; shrink?: number; clip?: boolean } = {}) {
+ * transition) is left to it. While `still` says so (nobody sees it: lib/underView), it takes its
+ * new height at once. */
+export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip = true, still }: { grow?: number; shrink?: number; clip?: boolean; still?: () => boolean } = {}) {
   const inner = node.firstElementChild as HTMLElement | null;
   if (!inner) return {};
   // (The heights the observer gives, never a layout read of its own: one only when a move is
@@ -163,7 +164,7 @@ export function easeHeight(node: HTMLElement, { grow = 320, shrink = 260, clip =
     // Content that is already easing its own height (a card arriving or leaving) is followed
     // as it is, not smoothed a second time. (Known from its transition, never asked of the page:
     // that would work the page's styles out again in the middle of a write.)
-    if (reduced() || !node.isConnected || movesItself(inner)) return;
+    if (reduced() || still?.() || !node.isConnected || movesItself(inner)) return;
     const to = h + pad;
     if (clip) {
       node.style.overflow = "clip";
@@ -618,3 +619,94 @@ export interface Box4 {
 }
 /** Partway from one box to another (p from 0 to 1). */
 export const between = (a: Box4, b: Box4, p: number): Box4 => ({ x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p, w: a.w + (b.w - a.w) * p, h: a.h + (b.h - a.h) * p });
+
+// ---- Settings' pages (Settings.svelte) ----
+// Kept screens (A's list, each page) moved with `replayHeld`: each move's in and out start
+// together, and one turned back goes on from where it is seen (`Replay.t()`). Each pair below
+// draws one screen the same way both ways, so turning back never jumps: `pushIn` going on and
+// `pushOut({ back })` are the page's own track, `pushOut` going on and `pushIn({ back })` the
+// one it covers.
+
+/** A's slide (also a page ↔ All keys in B), 280 ms: the coming screen slides in from the right,
+ * whole, over the one it leaves, which moves a third of the way left and fades. Back: the page
+ * slides out to the right while the one under it comes back from the left. Reduced motion: a
+ * 140 ms fade, nothing moves. */
+export const PUSH_MS = 280;
+export function pushIn(_node?: Element, { back = false }: { back?: boolean } = {}): Played {
+  if (reduced()) return { duration: 140, css: (t: number) => `opacity:${t.toFixed(3)}` };
+  return back ? pushUnder() : pushTop();
+}
+export function pushOut(_node?: Element, { back = false }: { back?: boolean } = {}): Played {
+  if (reduced()) return { duration: 140, css: (t: number) => `opacity:${t.toFixed(3)}` };
+  return back ? pushTop() : pushUnder();
+}
+/** (The screen on top: in from 100 %, out to 100 %.) */
+const pushTop = (): Played => ({ duration: PUSH_MS, easing: glide, css: (_t: number, u: number) => `transform:translateX(${(u * 100).toFixed(3)}%)` });
+/** (The screen under it: out to -30 % fading, back from there.) */
+const pushUnder = (): Played => ({ duration: PUSH_MS, easing: glide, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateX(${(-u * 30).toFixed(3)}%)` });
+
+/** B's drift between two pages of the column (`dir` 1 going down it): the old page fades and
+ * rises a little (140 ms) as the new one comes from a little below, from 60 ms (240 ms): never a
+ * moment of bare ground between them (from 90 ms, the two summed under 0.2 for three
+ * frames). Played on the same page both ways (in with `dir`, out with `-dir` is the same track). Reduced motion:
+ * 140 ms fades, nothing moves. */
+export function driftOut(_node?: Element, { dir = 1 }: { dir?: number } = {}): Played {
+  if (reduced()) return { duration: 140, css: (t: number) => `opacity:${t.toFixed(3)}` };
+  return { duration: 140, easing: cubicOut, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateY(${(-dir * u * 10).toFixed(2)}px)` };
+}
+export function driftIn(_node?: Element, { dir = 1 }: { dir?: number } = {}): Played {
+  if (reduced()) return { duration: 140, css: (t: number) => `opacity:${t.toFixed(3)}` };
+  return { delay: 60, duration: 240, easing: glide, css: (t: number, u: number) => `opacity:${t.toFixed(3)};transform:translateY(${(dir * u * 10).toFixed(2)}px)` };
+}
+
+/** The dip: what changes all at once under a still header (Settings crossing 860 px, the search
+ * coming and going) fades out (90 ms), changes, and comes back (160 ms). Reduced motion: no fade
+ * out, a 100 ms fade in. */
+export function dipOut(_node?: Element): Played {
+  if (reduced()) return { duration: 0 };
+  return { duration: 90, css: (t: number) => `opacity:${t.toFixed(3)}` };
+}
+export function dipIn(_node?: Element): Played {
+  if (reduced()) return { duration: 100, css: (t: number) => `opacity:${t.toFixed(3)}` };
+  return { duration: 160, easing: cubicOut, css: (t: number) => `opacity:${t.toFixed(3)}` };
+}
+
+/** `replay`, held at its first frame through its delay too (a screen coming in after a moment is
+ * never seen as it stays before it), and with a way to end it at once where it goes (`finish`:
+ * its `end` runs). The delay only counts from rest: turned back, it goes on at once. */
+export interface HeldReplay extends Replay {
+  finish(): void;
+}
+export function replayHeld(node: Element, played: Played, to: 0 | 1, from: number, end: () => void): HeldReplay {
+  const fromRest = from === (to ? 0 : 1);
+  const { ms, frames } = playedFrames(played, to, from);
+  const easing = played.easing ?? ((t: number) => t);
+  const delay = fromRest ? (played.delay ?? 0) : 0;
+  let ended = false;
+  const done = () => {
+    if (ended) return;
+    ended = true;
+    end();
+  };
+  if (!ms) {
+    done();
+    return { t: () => to, cancel() {}, finish() {} };
+  }
+  const a = node.animate(frames, { duration: ms, delay, fill: "both" });
+  a.onfinish = () => {
+    done();
+    a.cancel();
+  };
+  return {
+    t: () => (ended ? to : from + (to - from) * easing(Math.min(1, Math.max(0, (Number(a.currentTime ?? 0) - delay) / ms)))),
+    cancel() {
+      a.onfinish = null;
+      a.cancel();
+    },
+    finish() {
+      a.onfinish = null;
+      a.cancel();
+      done();
+    },
+  };
+}

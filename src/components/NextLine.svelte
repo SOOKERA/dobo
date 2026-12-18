@@ -16,6 +16,7 @@
   import { nextEntries, sameEntries, type NextEntry } from "../lib/nextLine";
   import { wallTour } from "../lib/wallTour.svelte";
   import { untrack } from "svelte";
+  import { underView } from "../lib/underView.svelte";
 
   // (The same three as before stay the same list: the entries are measured for their glide only
   // when what shows changes, not each time any line changes. A change is taken at the start of
@@ -40,7 +41,7 @@
   }
 </script>
 
-<div class="wrap" use:easeHeight>
+<div class="wrap" use:easeHeight={{ still: () => underView.hidden }}>
   <div class="stack">
     {#if next.length}
       <div class="then" in:arrive={{ delay: 110, duration: 240, y: -3 }} out:leave={{ duration: 110, y: -3 }}>

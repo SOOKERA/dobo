@@ -14,6 +14,7 @@
   import { i18n, t } from "../lib/i18n.svelte";
   import { flushSync, untrack } from "svelte";
   import { blip, easeHeight, fadeQuick, GLIDE, reduced } from "../lib/motion";
+  import { Owed, underView } from "../lib/underView.svelte";
 
   let { onHide, onSettings, onSearch, onTidy, onStyle }: { onHide: () => void; onSettings: () => void; onSearch: () => void; onTidy: () => void; onStyle: () => void } = $props();
   let waiting = $derived(store.inboxWaiting.length);
@@ -121,10 +122,11 @@
   /** Picks the layout that keeps the logo whole with the fewest buttons tucked away. Runs when
    * the bar's width changes, before that frame is painted; the pieces glide to their new places
    * (the bar's height eases in its box) instead of jumping. */
-  function fit() {
+  function fit(still = false) {
     if (!barEl || !toolsEl) return;
+    owed.drop();
     // (Where the pieces were, for their glide: only once the header shows and moves.)
-    const glides = shown && !reduced();
+    const glides = shown && !still && !reduced();
     const before = glides ? new Map([...barEl.children].map((el) => [el, el.getBoundingClientRect()])) : null;
     const was = step;
     const w = barEl.clientWidth;
@@ -177,6 +179,21 @@
       el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 320, easing: GLIDE });
     }
   }
+  // (Hidden under a view, a new width waits: lib/underView. Right in the first frame that shows it
+  // again, before it is painted.)
+  const owed = new Owed(() =>
+    requestAnimationFrame(() => {
+      fit(true);
+      // (Its new height at once too, taken in this frame's own delivery.)
+      fitted = true;
+      requestAnimationFrame(() => (fitted = false));
+    }),
+  );
+  let fitted = false;
+  $effect(() => () => owed.end());
+  $effect.pre(() => {
+    if (!underView.hidden) untrack(() => owed.pay());
+  });
   $effect(() => {
     if (!barEl) return;
     // (Its width changing only: its height changes with the steps fit() itself takes, and nothing
@@ -184,7 +201,10 @@
     let lastW = -1;
     const ro = new ResizeObserver((es) => {
       const w = es[0]?.contentBoxSize?.[0]?.inlineSize ?? -2;
-      if (w !== lastW || w < 0) fit();
+      if (w !== lastW || w < 0) {
+        if (shown && underView.hidden) owed.add();
+        else fit();
+      }
       lastW = w;
       shown = true;
     });
@@ -213,7 +233,7 @@
       // (At the next frame, still before it is painted: right after the words changed it laid
       // the whole page out in the new words in the same task as their writing, ~70 ms more in
       // one piece at a slow CPU. Smooth round G8.)
-      requestAnimationFrame(fit);
+      requestAnimationFrame(() => fit());
     });
   });
 
@@ -233,7 +253,7 @@
 </script>
 
 <!-- (Floating, the header is the window's drag area: lib/windrag.) -->
-<div class="room" use:easeHeight>
+<div class="room" use:easeHeight={{ still: () => underView.hidden || fitted }}>
 <header class="bar" class:floating class:snug class:tight class:narrow class:compact class:slim={styleIn} bind:this={barEl} bind:offsetHeight={barH} data-drag-area={floating || undefined}>
   <div class="brand" bind:this={brandEl}>
     <span class="name" bind:this={nameEl}><Logo size={32} wordSize={22} /></span>

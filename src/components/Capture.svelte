@@ -17,6 +17,7 @@
   import { noteTitle } from "../lib/names";
   import { arrive, crumbIn, crumbOut, easeHeight, leave, pop, widen } from "../lib/motion";
   import { composing } from "../lib/compose";
+  import { underView } from "../lib/underView.svelte";
 
   let { input = $bindable() }: { input?: HTMLInputElement } = $props();
 
@@ -291,7 +292,7 @@
   {#if listOpen}
     <!-- Under the field (never over what is typed), over the hint line. -->
     <div class="tags" class:roomy={store.hasBoards} transition:pop={{ duration: 160 }}>
-      <div class="room" use:easeHeight={{ grow: 200, shrink: 180 }}>
+      <div class="room" use:easeHeight={{ grow: 200, shrink: 180, still: () => underView.hidden }}>
         <div>
           <ul id="tag-list" role="listbox" aria-label={at?.sigil === "@" ? t("Boards for @{board}", { board: at?.query ?? "" }) : t("Notes for #{tag}", { tag: at?.query ?? "" })}>
             <span class="lit" aria-hidden="true" style:transform="translateY({lit * 34}px)"></span>

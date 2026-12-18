@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
-// The last smoothness fix round, covers (design/app-audit/smooth-audit/covers.md): Settings made
-// a few sections at a time and kept at its end (M1, M2), a view opened from a view that leaves
+// The last smoothness fix round, covers: a view opened from a view that leaves
 // takes the keyboard and gives it back down the chain (M3), the wheel over a view fading out goes
 // to the board (L1), the keyboard let go of a covered opener (L3), what floats over the board
 // closed by a cover (L4), no view over a carried note (L5), a right-click on a veil (L6), the
@@ -9,18 +8,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backTo, modal } from "./modal";
 import { LEAVING, passWheel, quietOut, resetShieldForTests, setShield } from "./shield";
-import { firstSections, forgetRooms, guessRoom, room, sawRoom } from "./settingsRoom";
 
 const SRC = import.meta.glob<string>(["/src/components/*.svelte", "/src/App.svelte"], { query: "?raw", import: "default", eager: true });
+const WINDOW_PAGE = import.meta.glob<string>("/src/components/settings/WindowPage.svelte", { query: "?raw", import: "default", eager: true });
 const src = (path: string) => SRC[path];
-const settings = () => src("/src/components/Settings.svelte");
-/** A component's style block alone, its comments left out. */
-const css = (path: string) => src(path).slice(src(path).indexOf("<style")).replace(/\/\*[\s\S]*?\*\//g, "");
 
 afterEach(() => {
   vi.unstubAllGlobals();
   resetShieldForTests();
-  forgetRooms();
 });
 
 // ---- A small page: elements with parents, attributes and focus ----
@@ -320,78 +315,13 @@ describe("the wheel over a view fading out (covers L1, owner call)", () => {
   });
 });
 
-describe("Settings made a few sections at a time (covers M2)", () => {
-  const KEYS = ["Appearance", "Updates", "Window", "Notes", "Archive", "Calendar", "My day", "Screen", "Work hours", "Reminders", "Keyboard", "Backups", "Start", "Help", "About"] as const;
-
-  it("opens making the sections that fill the window, from the one it opens on", () => {
-    // (Docked 420 px, 900 px tall, English: 332 + 255 + 430 = 1 017, then Notes for the spare.)
-    expect(firstSections(KEYS, null, 420, "en", 900)).toEqual(["Appearance", "Updates", "Window", "Notes"]);
-    expect(firstSections(KEYS, "Keyboard", 420, "en", 900)).toEqual(["Keyboard"]);
-    expect(firstSections(KEYS, "Archive", 420, "en", 900)).toEqual(["Archive", "Calendar", "My day", "Screen", "Work hours"]);
-    // (A height seen counts, as it will be kept.)
-    sawRoom("Appearance", 420, "en", 1200);
-    expect(room("Appearance", 420, "en")).toBe(1200);
-    expect(firstSections(KEYS, null, 420, "en", 900)).toEqual(["Appearance"]);
-  });
-
-  it("every section waits unmade (`later`, its height kept) until it is made", () => {
-    const s = settings();
-    const secs = [...s.matchAll(/<section data-key="([^"]+)" class:later=\{!made\.has\("([^"]+)"\)\} style:--room=\{roomOf\("([^"]+)"\)\}>\n\s*\{#if made\.has\("([^"]+)"\)\}/g)];
-    expect(secs.length).toBe(16);
-    for (const [, a, b, c, d] of secs) expect([b, c, d], a).toEqual([a, a, a]);
-    expect(s.match(/\{\/if\}\n {2}<\/section>/g)?.length).toBe(16);
-    expect(css("/src/components/Settings.svelte")).toMatch(/section\.later,\s*\.sheet:global\(\.whole\) section\.later \{\s*content-visibility: hidden;/);
-  });
-
-  it("the rest come one a frame, the nearest first; a search, a jump, a scrollbar press or a moving key make them all first", () => {
-    const s = settings();
-    expect(s).toMatch(/made = new Set\(\[\.\.\.made, k\]\);\s*await frame\(\);/);
-    expect(s).toMatch(/if \(text\.trim\(\)\) await makeAll\(\);\s*if \(filter\(text\)\) onScroll\(\);/);
-    expect(s).toMatch(/if \(smooth \|\| !made\.has\(key\)\) void makeAll\(\)\.then\(go\);/);
-    expect(s).toMatch(/const MOVES = \["Tab", "End", "Home", "PageDown", "PageUp"\];/);
-    // (Before Tab looks for the next control: on the window, ahead of modal.ts' own listener.)
-    expect(s).toMatch(/window\.addEventListener\("keydown", key, true\);\s*return \(\) => window\.removeEventListener\("keydown", key, true\);\s*\}\);\s*\/\/ Then, in calm moments/);
-    expect(s).toMatch(/const press = \(\) => \{[\s\S]*?void makeAll\(\);/);
-    // (A height not seen yet isn't kept as seen.)
-    expect(s).toMatch(/if \(!sec\.classList\.contains\("later"\)\) sawRoom\(/);
-  });
-
-  it("the warm-up off the page makes every section, so the first opening finds them all built", () => {
-    expect(src("/src/App.svelte")).toMatch(/\[Settings, \{ onClose: none, whole: true \}\]/);
-    expect(settings()).toMatch(/whole \? SECTIONS : firstSections\(/);
-  });
-});
-
-describe("Settings kept at its end (covers M1)", () => {
-  it("End or a scroll to the bottom keeps it there as sections take their real height", () => {
-    const s = settings();
-    // (The hold itself, lib/settingsRoom.ts' EndHold, played on a page of its own: fixes2Covers.test.ts.)
-    expect(s).toMatch(/if \(!end\.grew\(el\) && pinned && performance\.now\(\) < pinned\.until\) place\(pinned\.key, false\);/);
-    // (On its way there, once it has stopped: a glide on to the real end.)
-    expect(s).toMatch(/const settled = \(\) => \{[\s\S]*?end\.settled\(el, !reduced\(\)\);/);
-    // (A scroll that went down to the bottom: break fix, covers M1, `holdsEnd`.)
-    expect(s).toMatch(/end\.scrolled\(sheetEl\);/);
-    // (End in the search field moves its caret, not the page; a scroll up lets the end go.)
-    expect(s).toMatch(/if \(e\.key === "End" && e\.target === el && !e\.shiftKey && !e\.altKey\) end\.on = true;/);
-    expect(s).toMatch(/if \(e\.deltaY < 0\) end\.on = false;/);
-  });
-
-  it("guesses each width and language, French its own, a 380 px window its own", () => {
-    expect(guessRoom("About", 380, "fr")).toBe(389);
-    expect(guessRoom("About", 420, "fr")).toBe(338);
-    expect(guessRoom("About", 420, "en")).toBe(320);
-    expect(guessRoom("Keyboard", 1440, "fr")).toBe(2231);
-    // (Another language: as French, the longer.)
-    expect(guessRoom("Help", 420, "de")).toBe(guessRoom("Help", 420, "fr"));
-    expect(room("Help", 420, "fr")).toBe(1990);
-  });
-});
-
-describe("every section of Settings on a whole pixel (the Settings 1 px, owner call)", () => {
-  it("the mode cards' row and the screens' drawing are a whole number of px tall", () => {
-    const c = css("/src/components/Settings.svelte");
+describe("every part of Settings on a whole pixel", () => {
+  it("the mode cards' row and the screens' drawing are a whole number of px tall", async () => {
+    // (The widgets' styles live in settings.css now; Window's page draws the screens.)
+    const fs = await import(/* @vite-ignore */ "node:fs" as string);
+    const c = (fs.readFileSync("src/components/settings/settings.css", "utf8") as string).replace(/\/\*[\s\S]*?\*\//g, "");
     expect(c).toMatch(/\.modes \{\s*height: calc-size\(auto, round\(size, 1px\)\);/);
-    expect(settings()).toMatch(/<div class="screens" style:height="\{Math\.round\(layout\.h\) \+ 8\}px"/);
+    expect(WINDOW_PAGE["/src/components/settings/WindowPage.svelte"]).toMatch(/<div class="screens" style:height="\{Math\.round\(layout\.h\) \+ 8\}px"/);
     // (The cards' words keep their lines.)
     expect(c).toMatch(/\.mode-text \{\s*font-size: var\(--t-sm\);\s*line-height: 1\.45;/);
   });

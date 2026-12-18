@@ -69,7 +69,7 @@ A task that becomes an idea leaves its time behind. A step stays a task: only a 
 
 ## Dates written in a note
 
-When you edit a task and write a day and a time in it ("Call the client tomorrow 9am"), the date gets a dotted line and a **Remind?** offer. **Enter** adds the reminder, **Esc** leaves it. In **Settings › Notes › Dates written in a note** choose **Ask** (as described), **Automatic** (only when the date is certain, a day and an hour like "Monday 2:30pm") or **Off**.
+When you edit a task and write a day and a time in it ("Call the client tomorrow 9am"), the date gets a dotted line and a **Remind?** offer. **Enter** adds the reminder, **Esc** leaves it. In **Settings › Days and reminders › Dates written in a note** choose **Ask** (as described), **Automatic** (only when the date is certain, a day and an hour like "Monday 2:30pm") or **Off**.
 
 ## Pictures and files
 

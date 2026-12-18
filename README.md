@@ -50,9 +50,9 @@ From [dobo.sookera.com](https://dobo.sookera.com) or the
   beside it.
 
 Both update themselves: once a day Dobo looks for a new version, checks its signature, SHA-256 and size, and uses it
-the next time it starts (or now, with **Restart now** in Settings › Updates). A new version that doesn't start
+the next time it starts (or now, with **Restart now** in Settings › Updates and about). A new version that doesn't start
 properly is replaced by the one before. Your notes are never touched. The daily check can be turned off in
-Settings › Updates.
+Settings › Updates and about.
 
 The first time, Windows may say it protected your PC: choose **More info**, then **Run anyway**.
 

@@ -118,11 +118,29 @@ describe("a view taking the keyboard (speed L5)", () => {
     for (const f of frames.splice(0)) f();
     expect(button.focus).not.toHaveBeenCalled();
   });
-  it("a field at once: what is typed right away goes there", () => {
+  it("a field a frame later too; what is typed right away still goes there", () => {
+    const frames: (() => void)[] = [];
+    page(frames);
+    let early: ((e: KeyboardEvent) => void) | null = null;
+    vi.stubGlobal("window", { addEventListener: (_t: string, f: (e: KeyboardEvent) => void) => (early = f), removeEventListener: () => (early = null) });
+    const field = { focus: vi.fn(), isConnected: true, closest: () => null, matches: (sel: string) => sel.includes("input"), dispatchEvent: vi.fn() };
+    const m = modal(view(field), { initial: "#find" });
+    expect(field.focus).not.toHaveBeenCalled();
+    // (A letter in that frame: the field takes the keyboard during its keydown, and the key goes
+    // on, so its character lands in the field.)
+    const key = { key: "d", ctrlKey: false, altKey: false, metaKey: false, isComposing: false, keyCode: 68, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() };
+    early!(key as unknown as KeyboardEvent);
+    expect(field.focus).toHaveBeenCalledTimes(1);
+    expect(key.preventDefault).not.toHaveBeenCalled();
+    m.destroy();
+  });
+  it("a field: with no key meanwhile, it takes the keyboard a frame later", () => {
     const frames: (() => void)[] = [];
     page(frames);
     const field = { focus: vi.fn(), isConnected: true, closest: () => null, matches: (sel: string) => sel.includes("input") };
     const m = modal(view(field), { initial: "#find" });
+    expect(field.focus).not.toHaveBeenCalled();
+    for (const f of frames.splice(0)) f();
     expect(field.focus).toHaveBeenCalledTimes(1);
     m.destroy();
   });
@@ -218,7 +236,7 @@ describe("the shell's rules (time M2, places L7, speed M8, words M7, H2, M9)", (
     const h = raw["/src/components/Header.svelte"];
     expect(h).toMatch(/const TWO_ROWS_UNDER = 700;/);
     expect(h).toMatch(/let step = \$state\(window\.innerWidth - 24 < TWO_ROWS_UNDER \? 3 : 0\);/);
-    expect(h).toMatch(/if \(w !== lastW \|\| w < 0\) fit\(\);/);
+    expect(h).toMatch(/if \(w !== lastW \|\| w < 0\) \{\s*if \(shown && underView\.hidden\) owed\.add\(\);\s*else fit\(\);/);
   });
   it("the language switch ends its own fades, never asks the page for its animations", () => {
     const i = raw["/src/lib/i18n.svelte.ts"];

@@ -33,7 +33,7 @@ import {
 } from "./wallPencil";
 import type { WallItem } from "./types";
 
-const raw = import.meta.glob<string>(["/src/components/wall/*.svelte", "/src/components/Settings.svelte", "/src/lib/*.ts"], { query: "?raw", import: "default", eager: true });
+const raw = import.meta.glob<string>(["/src/components/wall/*.svelte", "/src/lib/*.ts"], { query: "?raw", import: "default", eager: true });
 const src = (p: string) => raw[p] ?? "";
 
 const pic = (over: Partial<WallItem> = {}): WallItem => ({
@@ -374,7 +374,7 @@ describe("the pencil's keys, dock, menu and words", () => {
   });
 
   it("Settings' keys name them; a picture's menu erases its strokes (the keyboard's way)", () => {
-    expect(src("/src/components/Settings.svelte")).toContain('["D · E", "the pencil, to draw on pictures · its eraser"]');
+    expect(src("/src/lib/settingsKeys.ts")).toContain('["D · E", "the pencil, to draw on pictures · its eraser"]');
     const menu = src("/src/components/wall/WallThingMenu.svelte");
     expect(menu).toMatch(/\{#if strokes > 0\}\s*<button class="item" onclick=\{run\(onErase\)\}><span>\{t\("Erase its strokes"\)\}/);
     // (Said as the eraser says it: W9 fix round, audit M5; the browser checks hear it.)

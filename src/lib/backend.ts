@@ -421,7 +421,8 @@ export interface Backend {
   saveNoteImage(bytes: Uint8Array, name: string): Promise<string>;
   reveal(path: string): Promise<void>;
   backupNow(): Promise<BackupInfo>;
-  backupList(): Promise<BackupInfo[]>;
+  /** `out_of_reach`: the backups folder itself couldn't be read (its drive unplugged); the copies kept in the data folder are listed all the same. */
+  backupList(): Promise<{ backups: BackupInfo[]; out_of_reach: boolean }>;
   backupStatus(): Promise<BackupStatus>;
   backupRestore(path: string): Promise<void>;
   backupFolder(): Promise<string>;

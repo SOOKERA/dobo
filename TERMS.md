@@ -34,7 +34,7 @@ important, and keep copies of notes that matter: Dobo makes backups, and you can
 
 - Dobo has no account, no ads, no analytics and no automatic crash reports.
 - It goes online only to fetch the title and picture of a web page you put in a note, once a day to check
-  for a new version of Dobo (you can turn that off in Settings › Updates), and to send a problem report when you
+  for a new version of Dobo (you can turn that off in Settings › Updates and about), and to send a problem report when you
   ask. An update is used only if it is signed by Sookera.
 - A problem report goes only when you send it yourself (Report a problem, in the ? menu), with what Dobo shows
   you before you send it. We keep it private and use it only to fix Dobo.

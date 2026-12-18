@@ -98,8 +98,8 @@ describe("a note size laid out once (smooth S3), the tree's push ending without 
 
   it("takes the new width with the zoom, in the same update, and keeps a width within a hair", () => {
     // (To the whole pixel, as `clientWidth` gave it: breakage fix round, board / looks L6.)
-    expect(script).toMatch(/if \(width > 0 && now > 0 && was !== now\) width = wholePx\(\(width \* was\) \/ now\);/);
-    expect(script).toMatch(/function takeWidth\(w: number\) \{\s*const px = wholePx\(w\);\s*if \(px > 0 && Math\.abs\(px - width\) > WIDTH_HAIR\) width = px;/);
+    expect(script).toMatch(/if \(width > 0 && now > 0 && was !== now\) \{\s*width = wholePx\(\(width \* was\) \/ now\);/);
+    expect(script).toMatch(/function takeWidth\(w: number, atOnce = false\) \{\s*const px = wholePx\(w\);\s*if \(px <= 0\) return;[\s\S]*?owed\.drop\(\);\s*if \(Math\.abs\(px - width\) > WIDTH_HAIR\) width = px;/);
     // The push's end keeps the width it went to.
     expect(script).toMatch(/if \(Math\.abs\(width - goingTo\) <= WIDTH_HAIR\) width = goingTo;\s*goingTo = null;/);
     // (No note made before the board knows its width: laid out at 0 px, every line wrapped.)

@@ -79,7 +79,7 @@ describe("M2: at rest every note is drawn, in what screen readers see", () => {
   });
 
   it("is armed by a note size in the same update as the zoom, and calm again after the placing rounds stop", () => {
-    expect(board).toMatch(/if \(width > 0 && now > 0 && was !== now\) width = wholePx\(\(width \* was\) \/ now\);\s*if \(was !== now\) armFar\(\);/);
+    expect(board).toMatch(/if \(width > 0 && now > 0 && was !== now\) \{\s*width = wholePx\(\(width \* was\) \/ now\);[\s\S]{0,120}?\}\s*(?:\/\/.*\s*)?if \(was !== now\) armFar\(\);/);
     expect(board).toMatch(/let farArmed = \$state\(false\);/);
     expect(board).toMatch(/farCalm = setTimeout\(\(\) => \{\s*farCalm = null;\s*farArmed = false;\s*farAheadOn = undefined;\s*\}, FAR_CALM_MS\);/);
     expect(board).toMatch(/void layout;\s*if \(untrack\(\(\) => farArmed\)\) calmFar\(\);/);
@@ -214,7 +214,7 @@ describe("L6: the board's width to the whole pixel, as clientWidth gave it", () 
   });
 
   it("everywhere the width is taken: measured, at a zoom, a push's way", () => {
-    expect(board).toMatch(/function takeWidth\(w: number\) \{\s*const px = wholePx\(w\);/);
+    expect(board).toMatch(/function takeWidth\(w: number, atOnce = false\) \{\s*const px = wholePx\(w\);/);
     expect(board).toMatch(/width = wholePx\(\(width \* was\) \/ now\);/);
     expect(board).toMatch(/goingTo = wholePx\(to\);/);
   });

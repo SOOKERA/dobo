@@ -30,6 +30,20 @@ describe("a view's path in its row (app audit, words M2, M4, L4)", () => {
   });
 });
 
+// Settings › Keyboard › All keys and gestures in French, at 560 px: a hair short of whole.
+describe("a path of several levels a hair too long", () => {
+  it("folds: the browser would cut the earlier levels for the least bit", () => {
+    const w = { ...base, whole: 80.4 + 45.3 + 330.6 + 2 * 7 + 4 * 6, parts: [80.4, 45.3, 330.6] };
+    expect(pathFit({ ...w, room: w.whole - 0.6 })).toEqual({ fold: true, alone: false, tight: false });
+    expect(pathFit({ ...w, room: w.whole }).fold).toBe(false);
+  });
+  it("with two levels, shows the current page alone rather than both cut", () => {
+    const w = { ...base, whole: 80.4 + 7 + 150.2 + 12, parts: [80.4, 150.2] };
+    expect(pathFit({ ...w, room: w.whole - 0.6 }).alone).toBe(true);
+    expect(pathFit({ ...w, room: w.whole }).alone).toBe(false);
+  });
+});
+
 // The last fix round (words M1, L1, L2): widths measured in the headless preview at 380 / 420.
 describe("a view's path gives up only what makes the current page whole (last round)", () => {
   it("never shows a current page alone, nor smaller, when it would be cut anyway (M1)", () => {

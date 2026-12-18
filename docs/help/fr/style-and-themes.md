@@ -40,7 +40,7 @@ Choisissez **Aquarelle** pour voir nos cinq peintures. **Repeindre** fait une no
 
 ## Clair et sombre
 
-- **Paramètres › Apparence** : **Clair**, **Sombre**, **Comme Windows** ou **Selon l’heure** (sombre entre deux heures, de 19:00 à 07:00 au départ). Le panneau Style propose le même choix.
+- **Paramètres › Général › Apparence** : **Clair**, **Sombre**, **Comme Windows** ou **Selon l’heure** (sombre entre deux heures, de 19:00 à 07:00 au départ). Le panneau Style propose le même choix.
 - Le bouton soleil/lune de l’en-tête bascule tout de suite.
 - Le mode sombre assombrit l’appli et les notes. Le tableau garde son style, sauf si votre thème a un style sombre.
 

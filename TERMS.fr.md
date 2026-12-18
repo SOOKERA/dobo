@@ -36,7 +36,7 @@ que ce soit d’important, et gardez des copies des notes qui comptent : Dobo f
 
 - Dobo n’a ni compte, ni publicité, ni mesure d’audience, ni rapport de plantage automatique.
 - Il ne va en ligne que pour récupérer le titre et l’image d’une page web que vous mettez dans une note, une fois par jour pour
-  chercher une nouvelle version de Dobo (vous pouvez le désactiver dans Paramètres › Mises à jour), et pour envoyer un rapport
+  chercher une nouvelle version de Dobo (vous pouvez le désactiver dans Paramètres › Mises à jour et à propos), et pour envoyer un rapport
   de problème quand vous le demandez. Une mise à jour n’est utilisée que si elle est signée par Sookera.
 - Un rapport de problème ne part que si vous l’envoyez vous-même (Signaler un problème, dans le menu ?), avec ce que Dobo
   vous montre avant l’envoi. Nous le gardons privé et ne l’utilisons que pour corriger Dobo.

@@ -1,5 +1,24 @@
 # Nouveautés
 
+## 1.5.5
+
+Dobo 1.5.5 range les Paramètres en huit courtes pages, avec une recherche qui les parcourt toutes à la fois, et leur propre petite visite.
+
+### L’essentiel
+
+- **Les Paramètres, en huit pages.** Général, Fenêtre, Journées et rappels, Calendrier et mur, Clavier, Vos notes, Aide, et Mises à jour et à propos : chacune regroupe un type de réglages. Dans une fenêtre étroite, les Paramètres s’ouvrent sur la liste des pages, chacune avec une ligne qui dit ce qu’elle contient maintenant ; une page glisse par-dessus la liste, et **‹ Retour** la fait repartir. Dans une fenêtre large, les pages forment une colonne à côté de la page ouverte, à un clic l’une de l’autre. Redimensionnez la fenêtre : vous restez où vous étiez. Voir [Paramètres](settings.md).
+- **Chercher dans toutes les pages à la fois.** Tapez un mot : ce qui correspond s’affiche sous le nom de sa page, prêt à être changé, et un clic sur ce nom ouvre la page à cet endroit. Voir [Paramètres](settings.md#chercher-dans-toutes-les-pages).
+- **Les touches sur une page.** **Toutes les touches et les gestes** rassemble les touches de Dobo et ce que fait la souris, avec vos raccourcis tels que vous les avez réglés. Elle est sous Clavier et Aide, et **Raccourcis clavier** dans le menu **?** l’ouvre. Voir [Paramètres](settings.md#toutes-les-touches-et-les-gestes).
+- **Une courte visite des Paramètres**, cinq étapes dans les Paramètres eux-mêmes, la première fois que vous les ouvrez. Refaites-la depuis **Paramètres › Aide › Visite des paramètres**. Voir [Paramètres](settings.md#la-visite-des-paramètres).
+
+### Aussi
+
+- Dans **Vos notes**, vos sauvegardes se replient sous une seule ligne, avec leur nombre et la date de la plus récente, et **Archives** et **Corbeille** sont deux lignes avec leur nombre, qui ouvrent chacune les Archives sur leur onglet.
+- Quelques réglages ont rejoint l’endroit où vous les chercheriez : **Taille des notes** et **Démarrer Dobo avec Windows** sont dans **Général**, **Dates écrites dans une note** dans **Journées et rappels**, et la récupération de vos Pense-bêtes et le **Dossier des données** dans **Vos notes**.
+- Si le dossier de vos sauvegardes est inaccessible, par exemple sur un disque débranché, **Vos notes** le dit, au lieu de n’afficher aucune sauvegarde.
+- Changer la largeur de la fenêtre pendant que les Paramètres, ou une autre vue en plein tableau, sont ouverts est plus fluide.
+- Dans les visites, les lecteurs d’écran ne lisent plus que le mot affiché sur un bouton.
+
 ## 1.5.4
 
 Dobo 1.5.4 garde une note supprimée 30 jours dans une nouvelle corbeille, et ajoute deux boutons, Tâche et Idée, sous le champ « Ajouter » d’une note.

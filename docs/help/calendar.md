@@ -115,7 +115,9 @@ The eye button beside it (its tooltip says **How lines show**) opens **Names on 
 
 ## Settings
 
-**Settings › Calendar**:
+**Settings › Calendar and Wall**, under **Calendar**:
+
+- **Open or close it** shows its key, **Ctrl+Shift+A**.
 
 - **Opens on**: **Last used** (the first time, the Agenda), or always the **Agenda**, the **Week** or the **Month**. Each opening starts on today.
 - **Names on each line**: **None**, **Note** or **Full path**.

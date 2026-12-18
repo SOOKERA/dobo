@@ -4,7 +4,7 @@ A short look at your day: what got done, what's still open, and today's new idea
 
 ## In the evening
 
-Once a day, Dobo offers a look back at the top of your notes, just under the Inbox. It comes at the end of your day (**Settings › My day**, **ends at** 22:00 at first), or at the end of your work hours on work days if **Settings › Work hours › Switch between Work and Personal by the clock** is on. Work hours that cross midnight (22:00 to 06:00) bring it the next morning, when they end: Monday's night brings "That was Monday." on Tuesday at 06:00, and it stays until that day's own. It counts the whole night, up to 06:00; Tuesday's then starts there.
+Once a day, Dobo offers a look back at the top of your notes, just under the Inbox. It comes at the end of your day (**My day** in **Settings › Days and reminders**, **ends at** 22:00 at first), or at the end of your work hours on work days if **Switch between Work and Personal by the clock** is on, on the same page. Work hours that cross midnight (22:00 to 06:00) bring it the next morning, when they end: Monday's night brings "That was Monday." on Tuesday at 06:00, and it stays until that day's own. It counts the whole night, up to 06:00; Tuesday's then starts there.
 
 A Windows notification tells you it's there: "That was Tuesday." On a day when the look back would be empty (nothing ticked, nothing still open, no new idea), there's no notification. The look back itself says "That was Tuesday." and shows:
 

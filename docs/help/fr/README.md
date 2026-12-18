@@ -17,6 +17,7 @@ Ces guides expliquent ce que fait Dobo, avec les noms que vous voyez dans la fen
 - [Archives et corbeille](archive.md) : ranger des notes sans les supprimer, et récupérer une note supprimée pendant 30 jours.
 - [Style et thèmes](style-and-themes.md) : fonds, aquarelle, vos propres styles, clair et sombre, partager un style.
 - [Ancrée ou flottante](docked-and-floating.md) : où Dobo se place sur votre écran, et comment il s’ouvre.
+- [Paramètres](settings.md) : les huit pages et ce que chacune contient, en fenêtre étroite ou large, la recherche dans toutes à la fois, les touches de Dobo sur une page, et la visite des paramètres.
 - [Raccourcis clavier](keyboard-shortcuts.md) : toutes les touches et tous les gestes au même endroit.
 - [Sauvegardes et données](backups-and-data.md) : sauvegardes quotidiennes et leurs types, restauration, si vos notes ne s’ouvrent pas, où sont vos notes, changer de PC.
 - [Installer et mettre à jour](install-and-update.md) : Dobo-Setup.exe ou Dobo.exe portable, les conditions au premier lancement, les mises à jour, l’installation silencieuse, la désinstallation, les boutons des notifications.

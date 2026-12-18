@@ -17,6 +17,7 @@ These guides explain what Dobo does, with the names you see in the window.
 - [Archive and Trash](archive.md): put notes away without deleting them, get a deleted one back within 30 days.
 - [Style and themes](style-and-themes.md): backgrounds, watercolour, your own styles, light and dark, sharing a look.
 - [Docked or floating](docked-and-floating.md): where Dobo sits on your screen, and how it opens.
+- [Settings](settings.md): the eight pages and what each holds, narrow and wide, searching them all at once, Dobo's keys on one page, and the tour of Settings.
 - [Keyboard shortcuts](keyboard-shortcuts.md): every key and every gesture in one place.
 - [Backups and your data](backups-and-data.md): daily backups and their kinds, restoring, if your notes don't open, where your notes are, moving to another PC.
 - [Installing and updating](install-and-update.md): Dobo-Setup.exe or the portable Dobo.exe, the terms at first start, updates, silent installs, uninstalling, notification buttons.

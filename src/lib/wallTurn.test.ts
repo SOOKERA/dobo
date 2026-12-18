@@ -196,7 +196,7 @@ describe("the notes going back to the columns", () => {
     expect(back.indexOf("settle?.()")).toBeLessThan(back.indexOf("spots?.()"));
     const board = code("/src/components/Board.svelte");
     expect(board).toMatch(/const underWall = !!place && \(place\.hasAttribute\("data-away"\) \|\| place\.style\.opacity === SEE_THROUGH\);/);
-    expect(board).toMatch(/if \(live \|\| underWall\) \{\s*stopSlot\(id, true\);\s*continue;/);
+    expect(board).toMatch(/if \(live \|\| underWall \|\| unseenRound\) \{\s*stopSlot\(id, true\);\s*continue;/);
   });
 
   it("the widths and the fading copies go with the glide, however it ends; a landing height is never the Wall's", () => {

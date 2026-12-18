@@ -62,7 +62,7 @@ describe("a note size change on a big board (fix round, note size)", () => {
     const board = src("Board");
     const snap = board.slice(board.indexOf("let placed = new Map"), board.indexOf("$effect(() => {\n    const l = layout;"));
     // (A glide just over counts as still: last smoothness fix round, board, `moving`.)
-    expect(snap).toMatch(/const still = at && !moving\(id\)/);
+    expect(snap).toMatch(/const rest = at && \(unseenRound \|\| \(!moving\(id\)/);
     // (The page is looked at only for one gliding, carried or going: after the `still` test.)
     expect(snap.indexOf("getBoundingClientRect")).toBeGreaterThan(snap.indexOf("const still"));
     // (Its measuring takes the observer's size, no read of the page.)

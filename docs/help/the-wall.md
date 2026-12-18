@@ -26,11 +26,11 @@ It waits for the next time you open a wall if something else is showing (the qui
 
 The tour never changes your wall. Its steps, its thread and the examples it brings for anything your wall doesn't have yet are only on the screen: nothing is saved, nothing goes into **Undo**, and when it ends, the view goes back exactly where it was.
 
-Take it again whenever you like: **Tour of the wall** at the top of the **?** menu at the Wall's corner (or press **F1**), or **Take the tour** in **Settings › The Wall** or **Settings › Help**. From Settings, the board turns over to its Wall first. In **All** or a folder, which have none, Dobo opens the Wall of the last board you had open that has something on it or, if none has yet, your space's main board's.
+Take it again whenever you like: **Tour of the wall** at the top of the **?** menu at the Wall's corner (or press **F1**), or **Take the tour** in **Settings › Calendar and Wall** or **Settings › Help**. From Settings, the board turns over to its Wall first. In **All** or a folder, which have none, Dobo opens the Wall of the last board you had open that has something on it or, if none has yet, your space's main board's.
 
 ## Move around
 
-- **The wheel** moves the view (with **Shift**, sideways), and so does a touchpad's two-finger scroll (or both zoom, with **Settings › The Wall › The wheel on the wall** set to **Zooms**). **Ctrl+wheel**, or a pinch, zooms about the pointer.
+- **The wheel** moves the view (with **Shift**, sideways), and so does a touchpad's two-finger scroll (or both zoom, with **Settings › Calendar and Wall › The wheel on the wall** set to **Zooms**). **Ctrl+wheel**, or a pinch, zooms about the pointer.
 - **Drag with the right mouse button**, from anywhere on the Wall, a note or a picture too, to move the view. Without dragging, a right-click opens the usual menu. **Space + drag**, the middle button, or the **Move the view** tool (the hand) drags it too.
 - **The zoom**, at the bottom right where **A A A** sits on the columns: **−** and **+**, the percentage (click it for 100%) and **Fit**, which shows everything on the Wall at once. From 10% to 400%. The keys are **+** / **−** (or **Ctrl +** / **Ctrl −**), **Ctrl 0** for 100% and **Shift+1** to fit.
 
@@ -200,14 +200,14 @@ Its pictures, words, zones and threads go with it, and the question counts them:
 
 ## Settings
 
-**Settings › The Wall**:
+**Settings › Calendar and Wall**, under **The Wall**:
 
 - **Turn a board over** shows its key, **Ctrl+Shift+W**.
 - **Opens on**: **Last side used** (at first: each board opens on the side it was on last) or **Always Columns** (the tree's wall marks go too).
 - **The wheel on the wall**: **Pans** (at first) or **Zooms**. **Ctrl+wheel** zooms either way, and a drag with the right button (or **Space + drag**, or the middle button) moves the view.
 - **Tour of the wall**: **Take the tour** starts it again (see [Tour of the wall](#tour-of-the-wall)). It's in **Settings › Help** too.
 
-**Settings › Keyboard** lists the Wall's keys under **On the wall**.
+**Settings › Keyboard › All keys and gestures** lists the Wall's keys under **On the wall**.
 
 ## Keys
 

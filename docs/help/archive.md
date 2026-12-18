@@ -16,9 +16,9 @@ Open the note's menu › **Delete note**. There's no question: the note goes to 
 - The board's right-click menu › **Archived notes…**
 - The header's **⋯** menu › **Archive**.
 - The **?** menu at the board's corner › **Archive**.
-- **Settings › Archive › Open the archive**, or **Open the Trash**.
+- **Settings › Your notes**, under **Archive and Trash**: the **Archive** row or the **Trash** row, each with how many notes it holds.
 
-It opens on the Archive, or on the Trash while only the Trash holds notes. It has two tabs at the top, **Archive** and **Trash**, each with how many notes it holds ("Archive · 6", "Trash · 2"). Click one, or use **Left** and **Right** on them. **‹ Back** returns to where you came from (Settings, say); **×** or **Esc** goes straight to the board.
+It opens on the Archive, or on the Trash while only the Trash holds notes. It has two tabs at the top, **Archive** and **Trash**, each with how many notes it holds ("Archive · 6", "Trash · 2"). Click one, or use **Left** and **Right** on them. **‹ Back** returns to where you came from (**Settings › Your notes**, say); **×** or **Esc** goes straight to the board.
 
 ## In the Archive
 

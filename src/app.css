@@ -313,7 +313,16 @@ button {
    under a class, all but Settings' own pass it by at once.) */
 .sheet[role="dialog"] ::highlight(settings-find) {
   background-color: rgba(233, 196, 106, 0.55);
-  color: inherit;
+  /* (A quiet grey is hard to read on the mark: the marked letters in ink.) */
+  color: var(--ink);
+}
+:root[data-mode="dark"] .sheet[role="dialog"] ::highlight(settings-find) {
+  background-color: rgba(233, 196, 106, 0.32);
+}
+/* (Where the words are the card's colour on ink, they stay so.) */
+.sheet[role="dialog"] .small.strong::highlight(settings-find),
+.sheet[role="dialog"] .days button.on::highlight(settings-find) {
+  color: var(--card);
 }
 
 /* The app's one tooltip (lib/tip.ts): a control's name, then its shortcut as key chips. */

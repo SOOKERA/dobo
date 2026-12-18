@@ -23,7 +23,7 @@ Dobo se range au bord de l’écran et glisse d’une touche, ou reste sorti en 
 
 ## Plusieurs écrans
 
-**Paramètres › Écran › Afficher sur** : **L’écran de la souris**, ou **Un seul écran** (cliquez sur l’écran voulu ; Dobo l’utilise tant qu’il est branché).
+**Paramètres › Fenêtre › Afficher sur** : **L’écran de la souris**, ou **Un seul écran** (cliquez sur l’écran voulu ; Dobo l’utilise tant qu’il est branché).
 
 ## Une fenêtre étroite
 

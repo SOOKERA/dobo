@@ -243,7 +243,7 @@ describe("the held board let go in a calm moment (G8)", () => {
 describe("the top bar in the new words", () => {
   it("is fitted at the next frame, not in the same task as the words' writing", () => {
     const h = raw["/src/components/Header.svelte"];
-    expect(h).toMatch(/void i18n\.lang;\s*void floating;\s*untrack\(\(\) => \{\s*failsAt = \[0, 0, 0\];[\s\S]{0,300}requestAnimationFrame\(fit\);/);
+    expect(h).toMatch(/void i18n\.lang;\s*void floating;\s*untrack\(\(\) => \{\s*failsAt = \[0, 0, 0\];[\s\S]{0,300}requestAnimationFrame\(\(\) => fit\(\)\);/);
     expect(h).not.toMatch(/queueMicrotask\(fit\)/);
   });
 });

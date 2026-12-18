@@ -330,7 +330,7 @@ export const board = {
   "{a} of {n}": "{a} sur {n}",
   "folded (inbox strip)": "replié",
   Edit: "Modifier",
-  "Will remind you (Settings › Notes › Dates)": "Vous le rappellera (Paramètres › Notes › Dates)",
+  "Will remind you (Settings › Days and reminders)": "Vous le rappellera (Paramètres › Journées et rappels)",
   "Add the reminder (Esc leaves it)": "Ajouter le rappel (Échap pour s’en passer)",
   reminds: "rappel",
   "Remind?": "Rappel ?",

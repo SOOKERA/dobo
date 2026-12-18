@@ -16,7 +16,7 @@ La recherche trouve aussi le texte et les zones de vos [murs](the-wall.md), sous
 
 ## Chercher dans les paramètres
 
-Dans les **Paramètres**, **Ctrl+F** cherche plutôt parmi les réglages. Les mots en français et en anglais marchent (« sombre », « dark », « sauvegarde », « backup »). **Échap** efface la recherche, puis ferme les Paramètres.
+Dans les **Paramètres**, **Ctrl+F** cherche plutôt parmi les réglages, dans toutes les pages à la fois : ce qui correspond s’affiche sous le nom de sa page, prêt à être changé, et un clic sur ce nom ouvre la page à cet endroit. Les mots en français et en anglais marchent (« sombre », « dark », « sauvegarde », « backup »). **Échap** efface la recherche, puis ferme les Paramètres. Voir [Paramètres](settings.md#chercher-dans-toutes-les-pages).
 
 ## Changer la touche
 

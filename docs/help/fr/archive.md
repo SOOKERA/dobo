@@ -16,9 +16,9 @@ Ouvrez le menu de la note › **Supprimer la note**. Aucune question : la note 
 - Clic droit sur le tableau › **Notes archivées…**
 - Le menu **⋯** de l’en-tête › **Archives**.
 - Le menu **?** au coin du tableau › **Archives**.
-- **Paramètres › Archives › Ouvrir les archives**, ou **Ouvrir la corbeille**.
+- **Paramètres › Vos notes**, sous **Archives et corbeille** : la ligne **Archives** ou la ligne **Corbeille**, chacune avec le nombre de notes qu’elle contient.
 
-Elles s’ouvrent sur les Archives, ou sur la corbeille quand elle seule contient des notes. Deux onglets en haut, **Archives** et **Corbeille**, disent chacun combien de notes ils contiennent (« Archives · 6 », « Corbeille · 2 »). Cliquez sur l’un d’eux, ou passez de l’un à l’autre avec **Gauche** et **Droite**. **‹ Retour** revient là d’où vous venez (les Paramètres, par exemple) ; **×** ou **Échap** ramène directement au tableau.
+Elles s’ouvrent sur les Archives, ou sur la corbeille quand elle seule contient des notes. Deux onglets en haut, **Archives** et **Corbeille**, disent chacun combien de notes ils contiennent (« Archives · 6 », « Corbeille · 2 »). Cliquez sur l’un d’eux, ou passez de l’un à l’autre avec **Gauche** et **Droite**. **‹ Retour** revient là d’où vous venez (**Paramètres › Vos notes**, par exemple) ; **×** ou **Échap** ramène directement au tableau.
 
 ## Dans les Archives
 

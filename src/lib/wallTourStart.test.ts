@@ -9,7 +9,7 @@ import type { WallReach, WallTourWaits } from "./wallTourStart";
 import { matchSettings, type Group } from "./settingsFind";
 import { i18n, t, type Key } from "./i18n.svelte";
 
-const raw = import.meta.glob<string>(["/src/App.svelte", "/src/components/SizeControl.svelte", "/src/components/Settings.svelte", "/src/components/Tour.svelte", "/src/lib/wallTrip.svelte.ts"], { query: "?raw", import: "default", eager: true });
+const raw = import.meta.glob<string>(["/src/App.svelte", "/src/components/SizeControl.svelte", "/src/components/settings/CalWallPage.svelte", "/src/components/settings/HelpPage.svelte", "/src/components/Tour.svelte", "/src/lib/wallTrip.svelte.ts"], { query: "?raw", import: "default", eager: true });
 const src = (p: string) => raw[p].replace(/\r\n/g, "\n");
 
 const WALL_TOUR_SINCE = "wall_tour_since";
@@ -484,17 +484,20 @@ describe("the ways to take it again", () => {
   });
 
   it("Settings: a row under The Wall, and one under Help beside the quick tour, each starting it from Settings", () => {
-    const s = src("/src/components/Settings.svelte");
-    const section = (key: string) => s.slice(s.indexOf(`<section data-key="${key}"`), s.indexOf("</section>", s.indexOf(`<section data-key="${key}"`)));
     const row = '<span>{t("Tour of the wall")} <small>{t("Seven short steps on the wall itself: moving, tools, pictures, the pencil, threads.")}</small></span>';
-    const wallSec = section("The Wall");
+    const page = src("/src/components/settings/CalWallPage.svelte");
+    const wallSec = page.slice(page.indexOf('<Part key="wall"'));
     expect(wallSec).toContain(row);
     expect(wallSec).toContain('<button class="small strong" onclick={() => askWallTour("settings")}>{t("Take the tour")}</button>');
-    const help = section("Help");
-    expect(help).toContain(row);
-    expect(help.indexOf(row)).toBeGreaterThan(help.indexOf('{t("Quick tour")}'));
-    expect(help.indexOf(row)).toBeLessThan(help.indexOf('{t("Keys to know")}'));
-    expect(help).toContain('onclick={() => askWallTour("settings")}');
+    // (Help's tours, as a list: the wall's after the quick tour, before the All keys and gestures row.)
+    const help = src("/src/components/settings/HelpPage.svelte");
+    const quick = help.indexOf('{ title: "Quick tour"');
+    const wall = help.indexOf('{ title: "Tour of the wall"');
+    expect(quick).toBeGreaterThan(-1);
+    expect(wall).toBeGreaterThan(quick);
+    expect(help.slice(wall)).toMatch(/^\{ title: "Tour of the wall", text: "Seven short steps on the wall itself: moving, tools, pictures, the pencil, threads\.", run: \(\) => askWallTour\("settings"\) \}/);
+    expect(help).toMatch(/\{#each TOURS as tour \(tour\.title\)\}\s*<div class="line tour-row">\s*<span>\{t\(tour\.title\)\} <small>\{t\(tour\.text\)\}<\/small><\/span>/);
+    expect(help.indexOf("{#each TOURS as tour")).toBeLessThan(help.indexOf('<GoRow label={t("All keys and gestures")}'));
   });
 
   it("their words, in both languages", () => {

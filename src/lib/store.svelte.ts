@@ -110,6 +110,8 @@ export interface BoardHands {
   /** Shown again (unseen yet) from under its Wall: its width and every note's height taken now,
    * and its notes put where they belong, so `spots` says where they will be. */
   settle?(): Promise<void>;
+  /** It keeps an old width under a view, and owes the new one (lib/underView). */
+  owes?(): boolean;
   /** Before it shows again from under its Wall: its notes far below the view stay undrawn until it
    * is calm again (lib/boardFar), so the frame it comes back in paints those near the view only. */
   farAhead?(): void;
@@ -1549,7 +1551,7 @@ class Store {
     this.api.onEvent("reload", retry);
     document.addEventListener("visibilitychange", () => !document.hidden && retry());
     // The automatic backup didn't work (once, until one works again): never a silent failure.
-    this.api.onEvent("backup-failed", (e) => this.showToast(() => tr("Today’s backup didn’t work: {error}. Settings › Backups", { error: String(e) }), undefined, 12_000));
+    this.api.onEvent("backup-failed", (e) => this.showToast(() => tr("Today’s backup didn’t work: {error}. Settings › Your notes", { error: String(e) }), undefined, 12_000));
     setInterval(() => {
       this.now = new Date();
       this.applyClock(false);

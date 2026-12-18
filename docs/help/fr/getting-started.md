@@ -13,7 +13,7 @@ La première fois, Dobo ouvre une petite fenêtre d’accueil au milieu de l’�
    Cliquez sur **Continuer**. Vous pourrez changer cela à tout moment dans **Paramètres › Fenêtre** (voir [Ancrée ou flottante](docked-and-floating.md)).
 2. **Quelques touches à retenir** : **Ctrl+Maj+Espace** ouvre ou masque Dobo et **Ctrl+Maj+D** dépose vite dans « À trier » : ces deux-là marchent depuis n’importe où. **Ctrl+F** recherche, dans Dobo. Modifiez-les dans **Paramètres › Clavier**.
 3. **Démarrer Dobo avec Windows** est activé. Les rappels ne sonnent que si Dobo tourne ; il attend sans bruit dans la zone de notification.
-4. **Pense-bêtes de Windows** : si vous les utilisez, l’accueil demande « Récupérer vos 4 notes de Pense-bêtes ? » **Importer** les copie sur le tableau (une note chacune ; une note d’une seule ligne va dans « À trier »). **Pas maintenant** les laisse, et Dobo ne redemande pas. Rien n’est récupéré sans votre accord. Dobo lit une copie de la base de données de Pense-bêtes sur ce PC : vos Pense-bêtes restent tels quels et rien ne quitte votre PC. Plus tard, c’est dans **Paramètres › Démarrage › Récupérer les notes de Pense-bêtes (Windows)**. Sans pense-bêtes sur ce PC, cette partie n’apparaît pas.
+4. **Pense-bêtes de Windows** : si vous les utilisez, l’accueil demande « Récupérer vos 4 notes de Pense-bêtes ? » **Importer** les copie sur le tableau (une note chacune ; une note d’une seule ligne va dans « À trier »). **Pas maintenant** les laisse, et Dobo ne redemande pas. Rien n’est récupéré sans votre accord. Dobo lit une copie de la base de données de Pense-bêtes sur ce PC : vos Pense-bêtes restent tels quels et rien ne quitte votre PC. Plus tard, c’est dans **Paramètres › Vos notes › Récupérer les notes de Pense-bêtes (Windows)**. Sans pense-bêtes sur ce PC, cette partie n’apparaît pas.
 
 Cliquez sur **Commencer**. La fenêtre d’accueil se ferme et Dobo prend sa place.
 
@@ -54,5 +54,5 @@ Cliquez dans la ligne de saisie en haut (elle est prête dès que Dobo s’ouvre
 ## L’aide dans Dobo
 
 - Le **?** en bas à droite du tableau ouvre un petit menu : **Faire la visite**, **Raccourcis clavier**, **Archives**, **Nouveautés**, **Signaler un problème** et **Aide et paramètres**. Sur un mur, **Visite du mur** vient en premier, et la visite rapide, en dessous, s’y appelle **Visite rapide** (voir [Le mur](the-wall.md#visite-du-mur)). **F1** ouvre ce menu ; **F1** une seconde fois ouvre **Paramètres › Aide**.
-- **Paramètres › Aide** contient les deux visites, les **Touches à connaître** et les **Gestes**.
+- **Paramètres › Aide** propose toutes les visites à refaire (les Paramètres ont aussi la leur, courte), **Toutes les touches et les gestes** et **Signaler un problème**. Ce que contient chacune des huit pages des Paramètres : voir [Paramètres](settings.md).
 - Pointez n’importe quel bouton : son info-bulle le nomme et montre ses touches.

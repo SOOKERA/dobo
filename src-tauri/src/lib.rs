@@ -1351,7 +1351,7 @@ fn backup_now(app: AppHandle) -> R<backup::BackupInfo> {
 }
 
 #[tauri::command(async)]
-fn backup_list(app: AppHandle) -> R<Vec<backup::BackupInfo>> {
+fn backup_list(app: AppHandle) -> R<backup::Listed> {
     backup::list(&app)
 }
 

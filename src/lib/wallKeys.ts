@@ -222,7 +222,7 @@ export function isWallKey(e: Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "a
 /** What Ctrl+Shift+W does: in All or a folder (no Wall there), only a short tip; over the
  * Calendar, the Calendar closes (the board comes back on the side it was on); over a view
  * (Settings, Search…), the view closes, and from the columns the board turns over to its Wall as
- * it does (a Wall under the view only shows again); else it turns over: to its Wall, or back to
+ * it does (a Wall or the Calendar under the view only shows again); else it turns over: to its Wall, or back to
  * its columns. */
 export function wallToggle(ctx: { board: string | null; on: boolean; calendar: boolean; covered: boolean }): "tip" | "uncover" | "wall" | "columns" {
   if (!ctx.board) return "tip";

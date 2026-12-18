@@ -3,7 +3,7 @@
 <script lang="ts">
   // Calendar K2b-a: a line of the Calendar edited in place, as a task's words on the board
   // (ItemRow): its words in a field, the date or time found in them underlined and offered as
-  // its time ("Remind?"; at once with Settings › Notes › Dates on Automatic); Enter keeps them
+  // its time ("Remind?"; at once with Dates written in a note on Automatic); Enter keeps them
   // (and the offer), Esc first turns the offer down, then keeps them; a click outside keeps them
   // too. Words all gone: the line is deleted (Undo brings it back), as on the board.
   // `step`: a step added to it (its menu's "Add a step"), as under a task on the board: Enter
@@ -122,7 +122,7 @@
         class="offer"
         class:auto
         transition:fold={{ y: -3, duration: 240 }}
-        data-tip={auto ? t("Will remind you (Settings › Notes › Dates)") : t("Add the reminder (Esc leaves it)")}
+        data-tip={auto ? t("Will remind you (Settings › Days and reminders)") : t("Add the reminder (Esc leaves it)")}
         data-tip-keys={auto ? null : "Enter"}
         onpointerdown={(e) => e.preventDefault()}
         onclick={() => end(true)}

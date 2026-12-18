@@ -62,7 +62,7 @@ Chaque note appartient à un espace, **Travail** ou **Perso**, et chaque espace 
 
 Chaque espace a son tableau principal, qui porte son nom, et peut avoir ses propres tableaux et dossiers : voir [Tableaux et dossiers](boards-and-folders.md).
 
-Pour changer selon l’heure, activez **Paramètres › Heures de travail › Passer de Travail à Perso selon l’heure**, et choisissez les jours et les heures (de 09:00 à 19:00 au départ). Les heures peuvent passer minuit, comme de 22:00 à 06:00 : elles finissent le lendemain matin et comptent pour le jour où elles commencent, donc samedi 02:00 fait encore partie de la nuit de vendredi. Les rappels de l’autre espace sonnent toujours : le tableau y passe le temps de ce rappel et propose d’y revenir. Vous pouvez toujours changer à la main.
+Pour changer selon l’heure, ouvrez **Paramètres › Journées et rappels**, activez **Passer de Travail à Perso selon l’heure** sous **Heures de travail**, et choisissez les jours et les heures (de 09:00 à 19:00 au départ). Les heures peuvent passer minuit, comme de 22:00 à 06:00 : elles finissent le lendemain matin et comptent pour le jour où elles commencent, donc samedi 02:00 fait encore partie de la nuit de vendredi. Les rappels de l’autre espace sonnent toujours : le tableau y passe le temps de ce rappel et propose d’y revenir. Vous pouvez toujours changer à la main.
 
 ## L’autre côté : le mur
 
@@ -70,7 +70,7 @@ Chaque tableau, les tableaux principaux compris, a un mur : les mêmes notes, e
 
 ## Taille des notes
 
-**Petite**, **Normale** ou **Grande** : les **A A A** au coin du tableau, **Ctrl+molette**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (retour à Normale), ou **Paramètres › Notes › Taille des notes**. Sur un mur, ces touches et la molette zooment le mur à la place, et son zoom prend la place des **A A A**.
+**Petite**, **Normale** ou **Grande** : les **A A A** au coin du tableau, **Ctrl+molette**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (retour à Normale), ou **Paramètres › Général › Taille des notes**. Sur un mur, ces touches et la molette zooment le mur à la place, et son zoom prend la place des **A A A**.
 
 ## Annuler
 

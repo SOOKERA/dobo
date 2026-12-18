@@ -50,4 +50,4 @@ Pour afficher cette carte, Dobo va chercher une fois le titre et l’image de la
 
 ### Un rappel pour trier
 
-Dobo vous rappelle de trier une fois par jour (à 17:30 au départ) et quand beaucoup de choses attendent (10 au départ). Changez les deux, ou coupez-les, dans **Paramètres › Rappels › Faire le tri**.
+Dobo vous rappelle de trier une fois par jour (à 17:30 au départ) et quand beaucoup de choses attendent (10 au départ). Changez les deux, ou coupez-les, dans **Paramètres › Journées et rappels › Faire le tri**.

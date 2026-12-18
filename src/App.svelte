@@ -2,6 +2,7 @@
 <!-- Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. -->
 <script lang="ts">
   import { quietOut, setShield, shield } from "./lib/shield";
+  import { underView } from "./lib/underView.svelte";
   import { noteShift, topNote, type SeenNote } from "./lib/boardNote";
   import { composing } from "./lib/compose";
   import Header from "./components/Header.svelte";
@@ -90,7 +91,7 @@
   import { gridKey } from "./lib/gridkeys";
   import { boardKey, focusWords, isStrip, liveLine, liveNote, undoKey } from "./lib/keys";
   import { calendarUi, leaveCalendar, shutCalendar } from "./lib/calendarUi.svelte";
-  import { latinKey, sizeKey } from "./lib/keyboard";
+  import { latinKey, sizeKey, takesText } from "./lib/keyboard";
   import { HOURS_LIFT, itemDrag, type Back, type Landing } from "./lib/itemdrag.svelte";
   import { dropWords } from "./lib/dayDrop";
   import { viewer } from "./lib/viewer.svelte";
@@ -103,7 +104,7 @@
   import { boardReturn } from "./lib/boardReturn.svelte";
   import { arrive, card, drawer, fadeQuick, movesItself, placeIn, placeOut, pop, pushRoom, veil, GLIDE } from "./lib/motion";
   import { beforeNewWords, i18n, keysText, languageAtRest, t, type Key } from "./lib/i18n.svelte";
-  import { tick, untrack } from "svelte";
+  import { flushSync, tick, untrack } from "svelte";
 
   /** A word from the recovery screen on what it did ("Your notes are back."), or none. */
   let { welcome = null }: { welcome?: string | null } = $props();
@@ -179,6 +180,9 @@
   // top bar stays as it is, for the window to be moved by (its Tab stays in the dialog).
   let fullCover = $derived(settingsOpen || tidyOpen || viewer.open || !!store.archiveOpen || !!reportOpen || !!whatsNew || onboarding || termsOpen);
   let covered = $derived(fullCover || searchOpen || store.templatesOpen);
+  // (Hidden whole by a sheet: the board and the header keep their layout under it, lib/underView.)
+  let hiddenWhole = $derived(settingsOpen || tidyOpen || !!store.archiveOpen || !!reportOpen || !!whatsNew);
+  $effect.pre(() => void (underView.hidden = hiddenWhole));
   // (Shielded, not made inert: `inert` restyled the whole board as it came and as it went, 150–230
   // ms on a big board at a slow CPU, twice per view. The shield (lib/shield.ts) restyles nothing,
   // so it comes and goes at once, with the cover: hidden from screen readers, presses swallowed,
@@ -242,7 +246,8 @@
     const t = setTimeout(
       () =>
         void rehearse([
-          [Settings, { onClose: none, whole: true }],
+          // (Settings also laid out once where it opens, unseen: its slowest part.)
+          [Settings, { onClose: none, whole: true }, { lay: ".shell" }],
           [StylePanel, { onClose: none }],
           [Tidy, { onClose: none }],
           [Search, { onClose: none }],
@@ -382,8 +387,7 @@
   });
 
   function typing(): boolean {
-    const a = document.activeElement as HTMLElement | null;
-    return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
+    return takesText(document.activeElement as HTMLInputElement | null);
   }
   /** Words or a zone's name being typed in on the Wall showing (not a note's line, nor a menu's
    * field). */
@@ -1054,21 +1058,28 @@
   /** Ctrl+Shift+W (W5): the board showing turned over, to its Wall or back to its columns. Over
    * the Calendar, the Calendar closes (the board comes back on the side it was on); over a view
    * (Settings, Search, Tidy…), the view closes, and from the columns the board turns to its Wall
-   * as it does (a Wall under the view only shows again). In All or a folder: a short tip, and
+   * as it does (a Wall or the Calendar under the view only shows again). In All or a folder: a short tip, and
    * nothing else (wallKeys `wallToggle`). */
   function wallByKey() {
     if (onboarding || termsOpen || tour.open) return;
     const covered = settingsOpen || searchOpen || tidyOpen || !!store.archiveOpen || viewer.open || store.templatesOpen || !!reportOpen || !!whatsNew;
     const act = wallToggle({ board: wallBoard, on: !!wallUi.on, calendar: store.calendar.open, covered });
     if (act === "tip") return store.showToast(() => t("Open a board, Work or Personal to see its wall."), undefined, 5000);
-    if (store.calendar.open) return shutCalendar();
+    if (store.calendar.open && !covered) return shutCalendar();
+    // (The board may still owe the window's new width, given it under the view: it takes it and is
+    // measured before its Wall starts from it. A first Wall kept the old columns for good, notes out
+    // of the window.)
+    const hands = act === "wall" && store.board?.owes?.() ? store.board : null;
     if (covered) {
       closeOverBoard();
       settingsOpen = searchOpen = false;
       store.archiveOpen = null;
       whatsNew = null;
     }
-    if (act === "wall") wallUi.pick("wall");
+    if (hands) {
+      flushSync();
+      void hands.settle?.().then(() => store.board === hands && wallUi.pick("wall"));
+    } else if (act === "wall") wallUi.pick("wall");
     else if (act === "columns") wallUi.pick("columns");
   }
   /** The tree of boards and folders (not under a view over the whole board: it would open

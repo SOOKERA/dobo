@@ -71,7 +71,7 @@
       {/if}
       <button class="btn" onclick={onBack} data-tip={first ? t("Skip the tour") : t("Back")} data-tip-keys={first ? "Esc" : "Left|Mouse back"}>{first ? t("Skip") : t("Back")}</button>
       <button class="btn strong" bind:this={next} onclick={onNext} data-tip={last ? t("Close the tour") : t("Next step")} data-tip-keys="Right|Enter">
-        <span class="swap"><span class:on={!last}>{t("Next (tour)")}</span><span class:on={last}>{t("Done (tour)")}</span></span>
+        <span class="swap"><span class:on={!last} aria-hidden={last}>{t("Next (tour)")}</span><span class:on={last} aria-hidden={!last}>{t("Done (tour)")}</span></span>
       </button>
     </div>
   </div>

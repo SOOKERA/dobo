@@ -103,6 +103,8 @@
     <path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" />
   {:else if name === "tour"}
     <circle cx="12" cy="12" r="8.5" /><path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z" />
+  {:else if name === "window"}
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" /><path d="M3.5 8.5h17" /><path d="M6.5 6.5h.01M8.8 6.5h.01" />
   {:else if name === "keyboard"}
     <rect x="3" y="6" width="18" height="12" rx="2.2" /><path d="M7 10h.01M10.3 10h.01M13.7 10h.01M17 10h.01M8 14h8" />
   {:else if name === "archive"}

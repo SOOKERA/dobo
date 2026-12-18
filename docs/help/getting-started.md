@@ -13,7 +13,7 @@ The first time, Dobo opens a small welcome window in the middle of your screen. 
    Click **Continue**. You can change this any time in **Settings › Window** (see [Docked or floating](docked-and-floating.md)).
 2. **A few keys to remember**: **Ctrl+Shift+Space** opens or hides Dobo and **Ctrl+Shift+D** is the quick dump into the Inbox: these two work from anywhere. **Ctrl+F** searches, inside Dobo. Change them in **Settings › Keyboard**.
 3. **Start Dobo with Windows** is on. Reminders only ring while Dobo runs, and it waits quietly in the tray.
-4. **Windows Sticky Notes**: if you use them, the welcome asks "Bring in your 4 Windows Sticky Notes?". **Import** copies them onto the board (a note each; a one-line one goes into the Inbox). **Not now** leaves them, and Dobo doesn't ask again. Nothing is brought in without asking. Dobo reads a copy of Sticky Notes' database on this PC, so your Sticky Notes stay as they are and nothing leaves your PC. Later, it's in **Settings › Start › Bring in the notes from Windows Sticky Notes**. With no sticky notes on this PC, this part isn't shown.
+4. **Windows Sticky Notes**: if you use them, the welcome asks "Bring in your 4 Windows Sticky Notes?". **Import** copies them onto the board (a note each; a one-line one goes into the Inbox). **Not now** leaves them, and Dobo doesn't ask again. Nothing is brought in without asking. Dobo reads a copy of Sticky Notes' database on this PC, so your Sticky Notes stay as they are and nothing leaves your PC. Later, it's in **Settings › Your notes › Bring in the notes from Windows Sticky Notes**. With no sticky notes on this PC, this part isn't shown.
 
 Click **Start**. The welcome window closes and Dobo goes to its place.
 
@@ -54,5 +54,5 @@ Click the entry line at the top (it's ready as soon as Dobo opens), type, and pr
 ## Help inside Dobo
 
 - The **?** at the board's bottom-right corner opens a small menu: **Take the tour**, **Keyboard shortcuts**, **Archive**, **What’s new**, **Report a problem** and **Help & settings**. On a Wall, **Tour of the wall** comes first, and the quick tour below it reads **Quick tour** (see [The Wall](the-wall.md#tour-of-the-wall)). **F1** opens the menu; **F1** again opens **Settings › Help**.
-- **Settings › Help** has both tours, **Keys to know** and **Gestures**.
+- **Settings › Help** has every tour again (Settings has a short one of its own), **All keys and gestures** and **Report a problem**. What each of Settings' eight pages holds: see [Settings](settings.md).
 - Point at any button: its tooltip names it and shows its keys.

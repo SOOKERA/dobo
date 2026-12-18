@@ -41,10 +41,6 @@ export const trash = {
   "They wait 30 days in the Trash, then they’re gone for good.": "Elles attendent 30 jours dans la corbeille, puis disparaissent pour de bon.",
   "Delete: it waits 30 days in the Trash": "Supprimer : elle attend 30 jours dans la corbeille",
   // ---- Settings › Archive, and the corner's Archive button ----
-  "{n} deleted notes, kept 30 days so you can put them back.": {
-    one: "{n} note supprimée, gardée 30 jours : vous pouvez la remettre.",
-    other: "{n} notes supprimées, gardées 30 jours : vous pouvez les remettre.",
-  },
   "Empty. A deleted note waits there 30 days, then it’s gone for good.": "Vide. Une note supprimée y attend 30 jours, puis disparaît pour de bon.",
   "Open the Trash": "Ouvrir la corbeille",
 } satisfies Record<string, Entry>;

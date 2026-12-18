@@ -106,15 +106,17 @@ describe("Settings › The Wall: its two settings", () => {
   });
 
   it("Settings shows them after the Calendar, each written only by a pick, with the shortcut", () => {
-    const set = src("/src/components/Settings.svelte");
-    const sec = set.slice(set.indexOf('<section data-key="The Wall"'), set.indexOf('<section data-key="My day"'));
-    expect(set.indexOf('<section data-key="Calendar"')).toBeLessThan(set.indexOf('<section data-key="The Wall"'));
+    // (Settings › Calendar and Wall: its two parts, the Calendar's first.)
+    const set = src("/src/components/settings/CalWallPage.svelte");
+    const sec = set.slice(set.indexOf('<Part key="wall"'));
+    expect(set.indexOf('<Part key="calendar"')).toBeGreaterThan(-1);
+    expect(set.indexOf('<Part key="calendar"')).toBeLessThan(set.indexOf('<Part key="wall"'));
     expect(sec).toContain('keysText("Ctrl+Shift+W")');
-    expect(sec).toMatch(/onclick=\{\(\) => wallOpens !== k && store\.setSetting\("wall_open_on", k\)\}/);
-    expect(sec).toMatch(/onclick=\{\(\) => wallWheels !== k && store\.setSetting\("wall_wheel", k\)\}/);
+    expect(sec).toMatch(/onclick=\{\(\) => s\.wallOpens !== k && store\.setSetting\("wall_open_on", k\)\}/);
+    expect(sec).toMatch(/onclick=\{\(\) => s\.wallWheels !== k && store\.setSetting\("wall_wheel", k\)\}/);
     // (No other write of them anywhere: never at mount.)
     for (const [path, text] of Object.entries(raw)) {
-      if (path.endsWith(".test.ts") || path.endsWith("Settings.svelte")) continue;
+      if (path.endsWith(".test.ts") || path.endsWith("CalWallPage.svelte")) continue;
       expect(text, path).not.toMatch(/setSetting\("wall_(open_on|wheel)"/);
     }
   });
@@ -148,26 +150,30 @@ describe("Settings search finds The Wall", () => {
 });
 
 describe("Settings' key lists have the Wall's keys", () => {
-  const set = () => src("/src/components/Settings.svelte");
-  it("its own list under Keyboard, Ctrl+Shift+W everywhere and in Keys to know, the wheel's gesture as set", () => {
+  const set = () => src("/src/lib/settingsKeys.ts");
+  it("its own list in All keys and gestures, Ctrl+Shift+W under Everywhere, the wheel's gesture as set", () => {
     const s = set();
-    expect(s).toMatch(/<h4>\{t\("On the wall"\)\}<\/h4>\n\s*<div class="keymap">\n\s*\{#each WALL_KEYS as \[k, what\] \(k\)\}/);
-    const keys = s.slice(s.indexOf("const WALL_KEYS"), s.indexOf("];", s.indexOf("const WALL_KEYS")));
+    expect(s).toMatch(/\{ key: "wall", title: "On the wall", rows: WALL_KEYS \}/);
+    // (All keys and gestures draws each group's rows, its keys through kx() (each between " · " on
+    // its own when they have no words of their own: cap) and its words through t().)
+    const page = src("/src/components/settings/KeysPage.svelte");
+    expect(page).toMatch(/\{#each g\.rows \?\? \[\] as \[k, what\], i \(i\)\}\s*<span class="keys">\{cap\(k\)\}<\/span><span class="what">\{t\(what\)\}<\/span>/);
+    expect(page).toContain(`const cap = (k: string) => (isKey(k) || !k.includes(" · ") ? kx(k) : k.split(" · ").map(kx).join(" · "));`);
+    const keys = s.slice(s.indexOf("export const WALL_KEYS"), s.indexOf("];", s.indexOf("export const WALL_KEYS")));
     for (const k of ["V · H", "N · T · Z", "L · P", "Arrows", "Ctrl+arrows", "Tab · Shift+Tab", "Enter", "F2", "Delete · Backspace", "Ctrl+A · Ctrl+D", "Shift+F10 · Menu key", "Page Up / Down · Home / End", "Esc"]) expect(keys, k).toContain(`["${k}",`);
     // (Capitalised as its neighbours: "Calendar (again: close it)", then "A board’s wall (…)".)
     expect(s).toMatch(/\["Ctrl\+Shift\+A", "Calendar \(again: close it\)"\], \["Ctrl\+Shift\+W", "A board’s wall \(again: its columns\)"\]/);
-    expect(s).toMatch(/\["Ctrl\+Shift\+A", t\("Calendar \(again: close it\)"\)\], \["Ctrl\+Shift\+W", t\("A board’s wall \(again: its columns\)"\)\]/);
     expect(tIn("fr", "A board’s wall (again: its columns)")).toMatch(/^Le mur d’un tableau/);
     // (Ctrl + wheel's gesture says what it does on a wall, next to the Wall's own rows.)
     expect(s).toContain('["Ctrl + wheel", "note size (on a wall: its zoom)"], ...WALL_GESTURES');
     expect(tIn("fr", "note size (on a wall: its zoom)")).toBe("taille des notes (sur un mur\u00a0: son zoom)");
-    expect(s).toMatch(/wallWheels === "zoom" \? "zooms; dragging with the right button moves the view" : "moves the view; Ctrl \+ wheel zooms"/);
-    expect(s).toContain('t("Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style.")');
+    expect(s).toMatch(/wheel === "zoom" \? "zooms; dragging with the right button moves the view" : "moves the view; Ctrl \+ wheel zooms"/);
+    expect(src("/src/components/settings/HelpPage.svelte")).toContain('"Ten short steps, under a minute: dump, sort, give a time, see it on the calendar or a wall, pick a style."');
   });
 
   it("every word of them in French, and its key names too", () => {
     const s = set();
-    const lists = s.slice(s.indexOf("const WALL_KEYS"), s.indexOf("];", s.indexOf("const WALL_GESTURES")));
+    const lists = s.slice(s.indexOf("export const WALL_KEYS"), s.indexOf("];", s.indexOf("export const WALL_GESTURES")));
     const pairs = [...lists.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((m) => [m[1], m[2]]);
     expect(pairs.length).toBe(20);
     // (What each does, and each gesture's own words.)
@@ -259,8 +265,8 @@ describe("the help, as the app says it", () => {
 
   it("says the wheel follows Settings where it says what the wheel does", () => {
     const wheel = (text: string, row: RegExp) => text.split("\n").find((l) => row.test(l)) ?? "";
-    expect(wheel(md("the-wall", "en"), /^- \*\*The wheel\*\*/)).toContain("**Settings › The Wall › The wheel on the wall** set to **Zooms**");
-    expect(wheel(md("the-wall", "fr"), /^- \*\*La molette\*\*/)).toContain("**Paramètres › Le mur › La molette sur le mur** est sur **Zoome**");
+    expect(wheel(md("the-wall", "en"), /^- \*\*The wheel\*\*/)).toContain("**Settings › Calendar and Wall › The wheel on the wall** set to **Zooms**");
+    expect(wheel(md("the-wall", "fr"), /^- \*\*La molette\*\*/)).toContain("**Paramètres › Calendrier et mur › La molette sur le mur** est sur **Zoome**");
     expect(wheel(md("keyboard-shortcuts", "en"), /^\| Wheel, or two fingers/)).toContain("set to **Zooms**");
     expect(wheel(md("keyboard-shortcuts", "fr"), /^\| Molette, ou deux doigts/)).toContain("est sur **Zoome**");
   });

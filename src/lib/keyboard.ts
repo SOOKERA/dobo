@@ -3,6 +3,14 @@
 // Dobo's letter and digit keys on any keyboard layout: AZERTY, whose top row types "&", "é"…
 // without Shift; Cyrillic or Greek, whose letters aren't Latin.
 
+/** A field words are typed in: there, letters, Backspace and Alt+Left are its own. A switch or a
+ * choice is an <input> too, and types nothing. */
+export function takesText(a: { tagName: string; type?: string; isContentEditable?: boolean } | null | undefined): boolean {
+  if (!a) return false;
+  if (a.tagName === "INPUT") return a.type !== "checkbox" && a.type !== "radio";
+  return a.tagName === "TEXTAREA" || !!a.isContentEditable;
+}
+
 /** The letter a key gives, on any keyboard: what it types when that is a Latin letter (so AZERTY's
  * A is "a"), else the letter of its place on the keyboard (a Cyrillic or Greek layout's S key is
  * "s"), so Ctrl+Shift+S, F and Ctrl+Z work there too. */

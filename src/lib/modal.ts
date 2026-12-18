@@ -132,6 +132,14 @@ function stepFrom(node: HTMLElement, from: HTMLElement, back: boolean) {
   if (to != null) list[to].focus();
 }
 
+/** A key that types a character (or composes one): no Ctrl, Alt or Meta, AltGr's characters
+ * included (pure, for tests). */
+export function types(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "metaKey" | "isComposing" | "keyCode"> & { getModifierState?: (k: string) => boolean }): boolean {
+  if (e.isComposing || e.keyCode === 229 || e.key === "Dead" || e.key === "Process") return true;
+  if (e.key.length !== 1 || e.metaKey) return false;
+  return !(e.ctrlKey || e.altKey) || !!e.getModifierState?.("AltGraph");
+}
+
 /** Takes `el` the keyboard without scrolling (a field also shows where you type). */
 function put(el: HTMLElement) {
   el.focus({ preventScroll: true });
@@ -191,6 +199,7 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
     listening = true;
     document.addEventListener("keydown", onTab, true);
   }
+  let gone = false;
   // Now (the view is in the page, its motion starting); what it shows a frame later, then.
   const take = () => {
     if (entry.opts.initial === "none") return true;
@@ -201,14 +210,19 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
     if (entry.opts.trap !== false && !isTopModal(node)) return true;
     const el = pick(node, entry.opts);
     const to = el ?? (node.hasAttribute("tabindex") ? node : null);
-    // (Anything but a field takes it a frame later, the view laid out by then: a focus at once
-    // laid the page out in the middle of the view being made, 30–50 ms at a slow CPU. A field at
-    // once: what is typed right away goes there. App audit speed L5, fixer F.)
+    // (It takes it a frame later, the view laid out by then: a focus at once laid the page out in
+    // the middle of the view being made, then again in the frame for what its effects changed,
+    // 30–50 ms at a slow CPU; a field too.)
     // Meanwhile, a key pressed on a control the view now covers (its opener in the top bar) went
     // to the cover's guard and was lost (an Esc at once): the view takes the keyboard then, and
     // the key with it (`early`). And what had it may be let go of anyway (a view leaving for this
     // one, `quietOut`): the view still takes it a frame later. Covers fixes L3, M3.
-    if (to && !(to.matches?.("input, textarea, select, [contenteditable]") ?? true)) {
+    // A field: a key that types, pressed in that frame, wherever the keyboard was (nowhere, the
+    // board's own keys, included), has the field take the keyboard and goes on: a focus taken
+    // during its keydown puts its character in the field, so nothing typed at once is lost. A
+    // key composing (an IME) goes on the same way, the field having the keyboard as it starts.
+    if (to) {
+      const field = to.matches?.("input, textarea, select, [contenteditable]") ?? true;
       const had = document.activeElement;
       const mine = () => !gone && to.isConnected && !isUnreachable(to) && (entry.opts.trap === false || isTopModal(node));
       const free = () => {
@@ -216,7 +230,13 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
         return a === had || ((!a || a === document.body) && (!had || had === document.body || !had.isConnected || isUnreachable(had)));
       };
       const early = (e: KeyboardEvent) => {
-        if (document.activeElement !== had || !had || !isCovered(had) || !mine()) return;
+        if (document.activeElement !== had || !mine()) return;
+        if (field && types(e)) return put(to);
+        if (!had || !isCovered(had)) {
+          // (Nowhere, or on nothing the view covers: as before, a key there is its own, but a
+          // field's view takes the keyboard for it all the same, the key sent on to it.)
+          if (!field || (had && had !== document.body)) return;
+        }
         e.preventDefault();
         e.stopImmediatePropagation();
         put(to);
@@ -225,17 +245,16 @@ export function modal(node: HTMLElement, opts: ModalOpts = {}) {
         if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) return void stepFrom(node, to, e.shiftKey);
         to.dispatchEvent(new KeyboardEvent(e.type, e));
       };
-      const win = entry.opts.trap !== false && had && had !== document.body && !node.contains(had) && typeof window !== "undefined" ? window : null;
+      const win = entry.opts.trap !== false && (field || (had && had !== document.body && !node.contains(had))) && typeof window !== "undefined" ? window : null;
       win?.addEventListener("keydown", early, true);
       requestAnimationFrame(() => {
         win?.removeEventListener("keydown", early, true);
         if (mine() && free()) put(to);
       });
-    } else if (to) put(to);
+    }
     return !!el;
   };
   let frame = take() ? 0 : requestAnimationFrame(() => ((frame = 0), take()));
-  let gone = false;
   const go = () => {
     if (gone) return;
     gone = true;

@@ -22,6 +22,7 @@ import { wall } from "./fr-wall";
 import { float } from "./fr-float";
 import { walltour } from "./fr-walltour";
 import { trash } from "./fr-trash";
+import { settingsTour } from "./fr-settings-tour";
 
-export const parts = { app, settings, board, views, style, report, wall, float, walltour, trash };
-export const fr = { ...app, ...settings, ...board, ...views, ...style, ...report, ...wall, ...float, ...walltour, ...trash };
+export const parts = { app, settings, board, views, style, report, wall, float, walltour, trash, settingsTour };
+export const fr = { ...app, ...settings, ...board, ...views, ...style, ...report, ...wall, ...float, ...walltour, ...trash, ...settingsTour };

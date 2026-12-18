@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 import { describe, expect, it } from "vitest";
-import { digitKey, firesWhileTyping, latinKey, menuKey, sizeKey } from "./keyboard";
+import { digitKey, firesWhileTyping, latinKey, menuKey, sizeKey, takesText } from "./keyboard";
 import inApp from "./in-app-keys.json";
 import { isWallKey, wallAct, type WallKeyCtx } from "./wallKeys";
 
@@ -76,6 +76,15 @@ describe("the keys Dobo keeps for itself (in-app-keys.json, read by Rust too)", 
   it("Ctrl+Shift+A is the Calendar's, on AZERTY too (its A is where QWERTY's Q is)", () => {
     expect((inApp.keys as K[]).find((k) => k.accel === "Ctrl+Shift+A")?.what).toBe("calendar");
     expect(latinKey({ key: "A", code: "KeyQ" })).toBe("a");
+  });
+});
+
+describe("a field that takes text", () => {
+  it("is a field, a box of text, or words edited in place", () => {
+    for (const a of [{ tagName: "INPUT", type: "text" }, { tagName: "INPUT", type: "number" }, { tagName: "INPUT" }, { tagName: "TEXTAREA" }, { tagName: "DIV", isContentEditable: true }]) expect(takesText(a)).toBe(true);
+  });
+  it("is never a switch, a choice or a button: Back's keys work after a click on one", () => {
+    for (const a of [null, { tagName: "INPUT", type: "checkbox" }, { tagName: "INPUT", type: "radio" }, { tagName: "BUTTON", type: "button" }, { tagName: "DIV", isContentEditable: false }]) expect(takesText(a)).toBe(false);
   });
 });
 

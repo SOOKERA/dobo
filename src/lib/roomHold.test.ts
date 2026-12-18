@@ -548,7 +548,7 @@ describe("the wiring", () => {
     // (The card's own transition, as it was; reduced motion and a quiet one give no function: no hold.)
     expect(now).toMatch(/const c = card\(node, p, o\);\s*if \(typeof c !== "function"\) return c;/);
     expect(now).toMatch(/return \(way\?: \{ direction\?: "in" \| "out" \}\) => \{\s*const played = c\(\);\s*const room = node\.parentElement;\s*if \(room && played\.duration\) letGo = holdUnder\(room, played\.duration, way\?\.direction === "out" \? 2 : 1\);/);
-    expect(now).toMatch(/<div class="now-room" use:easeHeight>\s*<section class="now/);
+    expect(now).toMatch(/<div class="now-room" use:easeHeight=\{\{ still: \(\) => underView\.hidden \}\}>\s*<section class="now/);
     // (Gone with the card: let go too.)
     expect(now).toMatch(/\$effect\(\(\) => settled\);/);
   });

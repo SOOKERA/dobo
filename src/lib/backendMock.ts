@@ -580,6 +580,11 @@ export function mockBackend(): Backend {
     delete data.settings.wall_tour_offered;
   } else if (wallTourFlag === "seen") data.settings.wall_tour_seen = Date.now();
   else if (wallTourFlag === "offered") data.settings.wall_tour_offered = Date.now();
+  // The Settings tour (settingsTour.svelte.ts): ?settingstour=new, never seen (it starts at
+  // Settings' first plain opening); =seen, seen once (UI checks opening Settings for anything else).
+  const settingsTourFlag = params.get("settingstour");
+  if (settingsTourFlag === "new") delete data.settings.settings_tour_seen;
+  else if (settingsTourFlag === "seen") data.settings.settings_tour_seen = Date.now();
   const previewKept = `broken-${new Date().toISOString().slice(0, 10)}.sqlite`;
   let previewChosen: RecoveryChoice | null = null;
   let previewContinueFailed = false;
@@ -1408,10 +1413,11 @@ export function mockBackend(): Backend {
       return ok(info);
     },
     // (?backups=sample: one or two of each kind; one made before an update in the data folder,
-    // the chosen folder not answering then.)
+    // the chosen folder not answering then. ?backups=away: it isn't answering now.)
     backupList: () =>
-      ok(
-        params.get("backups") === "sample"
+      ok({
+        out_of_reach: params.get("backups") === "away",
+        backups: params.get("backups") === "sample"
           ? (
               [
                 ["daily", 2, null, false],
@@ -1424,7 +1430,7 @@ export function mockBackend(): Backend {
               ] as const
             ).map(([reason, h, version, kept_in_data], i) => ({ name: `sample-${i}`, path: `preview/sample-${i}`, at: Date.now() - h * 3600_000, bytes: 2_400_000 + i * 31_000, reason, version, kept_in_data }))
           : backups().map((b) => ({ name: b.name, path: b.path, at: b.at, bytes: b.bytes, reason: b.reason, version: b.version ?? null, kept_in_data: false })),
-      ),
+      }),
     // (A preview shows a failed one with backup_error set in its settings.)
     backupStatus: () => {
       const error = typeof data.settings.backup_error === "string" ? data.settings.backup_error : null;

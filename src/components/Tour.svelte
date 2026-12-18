@@ -929,10 +929,10 @@
       <span class="visually-hidden" aria-live="polite">{t("Step {a} of {b}", { a: tour.i + 1, b: STEPS.length })}</span>
       <div class="btns">
         <button class="btn" onclick={() => tour.back()} data-tip={tour.i ? t("Back") : t("Skip the tour")} data-tip-keys={tour.i ? "Left|Mouse back" : "Esc"}>
-          <span class="swap"><span class:on={tour.i === 0}>{t("Skip")}</span><span class:on={tour.i > 0}>{t("Back")}</span></span>
+          <span class="swap"><span class:on={tour.i === 0} aria-hidden={tour.i > 0}>{t("Skip")}</span><span class:on={tour.i > 0} aria-hidden={tour.i === 0}>{t("Back")}</span></span>
         </button>
         <button class="btn strong" bind:this={nextEl} onclick={() => tour.next()} data-tip={tour.last ? t("Close the tour") : t("Next step")} data-tip-keys="Right|Enter">
-          <span class="swap"><span class:on={!tour.last}>{t("Next (tour)")}</span><span class:on={tour.last}>{t("Done (tour)")}</span></span>
+          <span class="swap"><span class:on={!tour.last} aria-hidden={tour.last}>{t("Next (tour)")}</span><span class:on={tour.last} aria-hidden={!tour.last}>{t("Done (tour)")}</span></span>
         </button>
       </div>
     </div>

@@ -23,7 +23,7 @@ Dobo sits at the edge of your screen and slides in with one key, or stays out as
 
 ## Several screens
 
-**Settings › Screen › Show on**: **Screen with the mouse**, or **One screen** (click the screen you want; Dobo uses it while it's connected).
+**Settings › Window › Show on**: **Screen with the mouse**, or **One screen** (click the screen you want; Dobo uses it while it's connected).
 
 ## A narrow window
 

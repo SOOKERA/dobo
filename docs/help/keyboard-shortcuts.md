@@ -2,6 +2,8 @@
 
 The whole board works from the keyboard, and most things have a gesture too. These are the keys out of the box. The three marked "changeable" can be changed in **Settings › Keyboard** (**Change**, then press the new keys; **Reset** goes back). A new one needs Ctrl, Alt or Win (Shift alone only with a key that never types, such as F1 to F24), and can't be Shift+F10, Windows' menu key, nor a key Dobo uses in its own window, such as Ctrl+Z, or Ctrl+Shift+W and Ctrl+D for the Wall: Settings says so ("Dobo already uses Ctrl+D for the wall."). A shortcut saved on such a key earlier moves to another at the next start, and a message says where.
 
+Dobo has the same list, in short, with your three shortcuts as you set them, in **Settings › Keyboard › All keys and gestures** (or **Keyboard shortcuts** in the **?** menu at the board's corner).
+
 ## From anywhere
 
 | Keys | What it does |
@@ -19,7 +21,7 @@ The whole board works from the keyboard, and most things have a gesture too. The
 | ! at the end of a line | Make it a deadline |
 | # and a name | Send the line to a note (↑ / ↓ choose, Space completes) |
 | @ and a name | Send the line to a board, while the space has boards (↑ / ↓ choose, Space completes) |
-| Ctrl+F · / | Search (Ctrl+F is changeable; in Settings, it searches the settings; / does nothing in Tidy, the Archive, the picture viewer and New note, where Ctrl+F closes them first) |
+| Ctrl+F · / | Search (Ctrl+F is changeable; in Settings, it searches every page of Settings; / does nothing in Tidy, the Archive, the picture viewer and New note, where Ctrl+F closes them first) |
 | Ctrl+Shift+B | The tree of boards and folders (again: close it) |
 | Ctrl+Shift+A | The Calendar (again: close it) |
 | Ctrl+Shift+W | The board's Wall (again: back to its columns; over the Calendar, close it; over another view, close it, and from the columns, turn over too; in All or a folder, a short tip). Works while you type |
@@ -134,7 +136,7 @@ The arrows and the line's keys work while the keyboard is in the Calendar; Page 
 | Esc | Close a menu; then leave the line, back onto its note; then let go of a thing picked for a thread, then the tool in hand, then the selection; then back to the columns (held down, it stops before that) |
 | Backspace (nothing selected) · Alt+Left · mouse back | Back to the columns |
 
-They work while the Wall shows and you're not typing; with a line selected in a note, the line's keys work as on the board (Up and Down go on into the next note, Esc comes back out onto the note). **Settings › Keyboard** lists them under **On the wall**. See [The Wall](the-wall.md).
+They work while the Wall shows and you're not typing; with a line selected in a note, the line's keys work as on the board (Up and Down go on into the next note, Esc comes back out onto the note). **Settings › Keyboard › All keys and gestures** lists them under **On the wall**. See [The Wall](the-wall.md).
 
 ## Elsewhere
 
@@ -150,6 +152,7 @@ They work while the Wall shows and you're not typing; with a line selected in a 
 | Page Up / Page Down, arrows, Home / End, Esc | A repeating task's **History**: the month (or the year) before or after; in a year of weeks or months, square to square (on into the year before or after at either end), the first or last square of its row; close |
 | → or Enter, ←, Esc | Quick tour: next, back, close |
 | → or Enter, ←, Esc | Tour of the wall: next, back, close |
+| → or Enter, ←, Esc | Tour of Settings: next, back, close (Settings stays open) |
 | Shift (while dropping on the hours) | The exact minute instead of the quarter hour |
 | Esc (while carrying a line) | Send it back |
 | Enter, Esc (a new note's title, from the board's right-click menu) | Name it and go on to its first line; with nothing typed, Esc takes the note away again |
@@ -197,7 +200,7 @@ They work while the Wall shows and you're not typing; with a line selected in a 
 | Drop a picture or a file on a note | Keep it there |
 | Drop a .ztheme file on the board | Import a look |
 | Mouse side buttons (back / forward) | Back one level / forward again |
-| Wheel, or two fingers on a touchpad, on a Wall | Move the view (Shift: sideways), or zoom with **Settings › The Wall › The wheel on the wall** set to **Zooms**; a pinch zooms |
+| Wheel, or two fingers on a touchpad, on a Wall | Move the view (Shift: sideways), or zoom with **Settings › Calendar and Wall › The wheel on the wall** set to **Zooms**; a pinch zooms |
 | Drag with the right button (or the middle one), anywhere on a Wall | Move the view; without dragging, a right-click opens the usual menu |
 | Drag on a Wall's bare paper | Select what the box touches (Shift: add to the selection) |
 | Drag a note on a Wall by its title bar | Move it (and what's selected with it); Alt: no lining up |

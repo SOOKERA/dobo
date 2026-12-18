@@ -308,7 +308,7 @@
           transition:fold={{ y: -3, duration: 240 }}
           use:present={setOffered}
           class:auto
-          data-tip-key={auto ? "Will remind you (Settings › Notes › Dates)" : "Add the reminder (Esc leaves it)"} data-tip-keys={auto ? null : "Enter"}
+          data-tip-key={auto ? "Will remind you (Settings › Days and reminders)" : "Add the reminder (Esc leaves it)"} data-tip-keys={auto ? null : "Enter"}
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => end(true, true)}
         >

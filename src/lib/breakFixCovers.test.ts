@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms.
 // The breakage fix round, covers (design/app-audit/break-audit/covers.md, calendar.md L1):
-// Settings held at its end only by a scroll that went down to it (M1), every section in what
-// screen readers see once Settings is calm (M2), Search's and New note's veils out of reach as
+// Search's and New note's veils out of reach as
 // they fade like every leaving view (L1), the Style panel closed only under a view the user
 // opened (L2), the first Tab a frame early moving on from the view's first control (L4), Tab
 // into a part on its way out going on past it (calendar L1).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { holdsEnd } from "./settingsRoom";
 import { LEAVING, COVERED, pastLeaving, quietOut, resetShieldForTests, startShield } from "./shield";
 import { modal, tabStep } from "./modal";
 
 const SRC = import.meta.glob<string>(["/src/components/*.svelte", "/src/components/style/**/*.svelte", "/src/App.svelte"], { query: "?raw", import: "default", eager: true });
 const src = (path: string) => SRC[path];
-const settings = () => src("/src/components/Settings.svelte");
-/** A function's body in a component's code. */
-const body = (s: string, head: string) => {
-  const at = s.indexOf(head);
-  expect(at, head).toBeGreaterThan(-1);
-  return s.slice(at, s.indexOf("\n  }\n", at));
-};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -137,58 +128,6 @@ class Key extends Event {
     this.shiftKey = !!init.shiftKey;
   }
 }
-
-describe("Settings held at its end only by a scroll that went down to it (break fix, covers M1)", () => {
-  // (A page 8 000 px tall in a window 827 px tall: the end at 7 173.)
-  const H0 = 8000;
-  const C = 827;
-  const END = H0 - C;
-  /** Scrolls through `tops`, from `from`, the hold `on` before: the hold after each. */
-  const run = (on: boolean, from: number, tops: number[]) => {
-    let last = from;
-    return tops.map((top) => {
-      on = holdsEnd(on, last, top, H0, C);
-      last = top;
-      return on;
-    });
-  };
-
-  it("a smooth scroll that starts at the very end (F1 › Help, “See them”, the crumb) is never pulled back", () => {
-    // (Its first frames move a pixel or two, still "at the bottom": the audit's trace.)
-    expect(run(false, END, [7171, 7169, 7072, 6800, 2788])).toEqual([false, false, false, false, false]);
-  });
-  it("the wheel or the scrollbar down to the very bottom holds it; a little short doesn't", () => {
-    expect(run(false, 0, [300, 3000, END - 40, END])).toEqual([false, false, false, true]);
-    expect(run(false, 0, [END - 3])).toEqual([false]);
-  });
-  it("held, it stays held as sections take their real height (the page kept at its end)", () => {
-    expect(run(true, END, [END, END + 120, END + 80])).toEqual([true, true, true]);
-  });
-  it("any scroll the page starts itself lets it go first: a jump to a section, the crumb to the top", () => {
-    const s = settings();
-    expect(body(s, "function place(key: Key, smooth: boolean) {")).toMatch(/end\.on = false;\s*sheetEl\.scrollTo\(/);
-    expect(body(s, "function toTop() {")).toMatch(/end\.on = false;\s*sheetEl\?\.scrollTo\(/);
-    expect(body(s, "function goTo(key: Key) {")).toMatch(/end\.on = false;/);
-    // (Nothing else turns it on but End and `holdsEnd`, lib/settingsRoom.ts' EndHold.)
-    expect([...s.matchAll(/end\.on = true/g)].length).toBe(1);
-  });
-});
-
-describe("every Settings section in what screen readers see once calm (break fix, covers M2)", () => {
-  it("each one is drawn for good in calm moments (`.kept`), set aside only for a switch or a new width and kept again (fixes 2, covers L1)", () => {
-    const s = settings();
-    expect(s).toMatch(/sec\.classList\.add\("kept"\);/);
-    expect(s).not.toMatch(/classList\.remove\("kept"\)/);
-    expect(s).toMatch(/const any = setAside\(el, inSight, document\.activeElement\);\s*if \(any\) keepRest\(\);/);
-    expect(s).not.toMatch(/"draw"/);
-  });
-  it("kept, it is contained as `auto` draws it, so it looks the same to the pixel", () => {
-    const c = settings().slice(settings().indexOf("<style")).replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(c).toMatch(/section:global\(\.kept\) \{\s*content-visibility: visible;\s*contain: layout style paint;\s*\}/);
-    // (Not made yet: its kept height alone, even when kept or whole.)
-    expect(c.indexOf("section.later,")).toBeGreaterThan(c.indexOf("section:global(.kept)"));
-  });
-});
 
 describe("a press during a view's fade is swallowed everywhere, the wheel goes to the board (break fix, covers L1)", () => {
   it("Search's and New note's veils are out of reach as they fade, as their dialogs and every leaving view", () => {

@@ -22,7 +22,7 @@ export const WORDS = [
   "Time, repeat, reminder, steps…",
   "Open picture",
   "New step",
-  "Will remind you (Settings › Notes › Dates)",
+  "Will remind you (Settings › Days and reminders)",
   "Add the reminder (Esc leaves it)",
   // IdeaRow
   "Edit idea",

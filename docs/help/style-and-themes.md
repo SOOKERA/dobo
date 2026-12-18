@@ -40,7 +40,7 @@ Pick **Watercolour** to see our five paintings. **Repaint** makes a fresh painti
 
 ## Light and dark
 
-- **Settings › Appearance**: **Light**, **Dark**, **Follow Windows** or **By hours** (dark between two times, 19:00 to 07:00 at first). The Style panel has the same choice.
+- **Settings › General › Appearance**: **Light**, **Dark**, **Follow Windows** or **By hours** (dark between two times, 19:00 to 07:00 at first). The Style panel has the same choice.
 - The sun/moon button in the header switches right away.
 - Dark mode darkens the app and the notes. The board keeps its own look, unless your theme has a dark style.
 

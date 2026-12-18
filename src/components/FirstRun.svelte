@@ -41,7 +41,7 @@
 
   // Windows Sticky Notes: how many an import would bring in (null while that is read; 0 when
   // there are none, or "Not now" was said at an earlier start: then nothing is shown). Nothing
-  // comes in unless Import is pressed; Settings › Start can bring them in any time.
+  // comes in unless Import is pressed; Settings › Your notes can bring them in any time.
   let stickyCount = $state<number | null>(null);
   /** The offer: asked, being brought in, done, put off, or failed (then asked again). */
   let sticky = $state<"ask" | "busy" | "done" | "later" | "failed">("ask");
@@ -146,10 +146,10 @@
     stickyMsg = () => (n ? t("Your {n} sticky notes are on the board now.", { n }) : t("Nothing new to bring in from Sticky Notes."));
     await answered("done");
   }
-  /** Not now: remembered (a later start doesn't ask again); Settings › Start still can. */
+  /** Not now: remembered (a later start doesn't ask again); Settings › Your notes still can. */
   async function notNow() {
     if (sticky === "busy") return;
-    stickyMsg = () => t("They stay in Sticky Notes. Settings › Start brings them in any time.");
+    stickyMsg = () => t("They stay in Sticky Notes. Settings › Your notes brings them in any time.");
     await answered("later");
     await store.setSetting("sticky_declined", Date.now());
   }

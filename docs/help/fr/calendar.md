@@ -115,7 +115,9 @@ Le bouton en forme d’œil, à côté (son info-bulle dit **Affichage des ligne
 
 ## Paramètres
 
-**Paramètres › Calendrier** :
+**Paramètres › Calendrier et mur**, sous **Calendrier** :
+
+- **L’ouvrir ou le fermer** indique sa touche, **Ctrl+Maj+A**.
 
 - **S’ouvre sur** : **Dernière vue** (la première fois, l’Agenda), ou toujours l’**Agenda**, la **Semaine** ou le **Mois**. Chaque ouverture commence à aujourd’hui.
 - **Noms sur chaque ligne** : **Aucun**, **Note** ou **Chemin complet**.

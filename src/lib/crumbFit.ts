@@ -8,6 +8,7 @@
 // makes the current page whole: a level given up or a size lost for a page cut anyway buys
 // nothing, so the path then stays as it was, the current page shortened with "…".
 
+/** (In px, exact: rounded, a path a hair too long would count as fitting.) */
 export interface PathWidths {
   /** The row's room for the path. */
   room: number;
@@ -44,7 +45,9 @@ export const TIGHT_STEP = 2;
 
 export function pathFit(w: PathWidths): PathFit {
   const n = w.parts.length;
-  const room = w.room + 1;
+  // (The browser cuts a level short of its words by the least bit, and the earlier ones first: no
+  // slack while there are several, but what rounding leaves between equal sums.)
+  const room = w.room + (n > 1 ? 1 / 32 : 1);
   const first = n > 1 ? Math.max(w.parts[0] ?? 0, w.floor ?? 0) : (w.parts[0] ?? 0);
   const shown = w.parts[n - 1] ?? 0;
   const last = Math.max(shown, ...(w.steady ?? []));

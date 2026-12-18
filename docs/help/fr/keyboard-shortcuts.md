@@ -2,6 +2,8 @@
 
 Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici les touches de départ. Les trois marquées « modifiable » se changent dans **Paramètres › Clavier** (**Changer**, puis appuyez sur les nouvelles touches ; **Réinitialiser** revient au départ). Un nouveau raccourci demande Ctrl, Alt ou Win (Maj seule, seulement avec une touche qui n’écrit rien, comme F1 à F24), et ne peut être ni Maj+F10, la touche de menu de Windows, ni une touche que Dobo utilise dans sa fenêtre, comme Ctrl+Z, ou Ctrl+Maj+W et Ctrl+D pour le mur : les Paramètres le disent (« Dobo utilise déjà Ctrl+D pour le mur. »). Un raccourci enregistré plus tôt sur une telle touche passe sur une autre au démarrage suivant, et un message dit laquelle.
 
+Dobo a la même liste, en bref, avec vos trois raccourcis tels que vous les avez réglés, dans **Paramètres › Clavier › Toutes les touches et les gestes** (ou **Raccourcis clavier** dans le menu **?** au coin du tableau).
+
 ## Depuis n’importe où
 
 | Touches | Effet |
@@ -19,7 +21,7 @@ Tout le tableau se manie au clavier, et presque tout a aussi son geste. Voici le
 | ! à la fin d’une ligne | En faire une échéance |
 | # et un nom | Envoyer la ligne dans une note (↑ / ↓ pour choisir, Espace complète) |
 | @ et un nom | Envoyer la ligne vers un tableau, quand l’espace a des tableaux (↑ / ↓ pour choisir, Espace complète) |
-| Ctrl+F · / | Rechercher (Ctrl+F est modifiable ; dans les Paramètres, il cherche parmi les réglages ; / ne fait rien dans Trier, les Archives, la visionneuse et Nouvelle note, que Ctrl+F ferme d’abord) |
+| Ctrl+F · / | Rechercher (Ctrl+F est modifiable ; dans les Paramètres, il cherche dans toutes leurs pages ; / ne fait rien dans Trier, les Archives, la visionneuse et Nouvelle note, que Ctrl+F ferme d’abord) |
 | Ctrl+Maj+B | L’arbre des tableaux et dossiers (une seconde fois : le fermer) |
 | Ctrl+Maj+A | Le calendrier (une seconde fois : le fermer) |
 | Ctrl+Maj+W | Le mur du tableau (une seconde fois : retour à ses colonnes ; sur le calendrier, le fermer ; sur une autre vue, la fermer et, depuis les colonnes, retourner aussi le tableau ; dans Tout ou un dossier, un court conseil). Marche même pendant que vous écrivez |
@@ -134,7 +136,7 @@ Les flèches et les touches d’une ligne marchent quand le clavier est dans le 
 | Échap | Fermer un menu ; puis quitter la ligne, pour revenir sur sa note ; puis lâcher l’élément choisi pour un fil, puis l’outil en main, puis la sélection ; puis revenir aux colonnes (maintenue enfoncée, elle s’arrête avant) |
 | Retour arrière (rien de sélectionné) · Alt+Gauche · bouton Précédent | Revenir aux colonnes |
 
-Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’écrire ; avec une ligne sélectionnée dans une note, les touches de la ligne marchent comme sur le tableau (Haut et Bas continuent jusque dans la note suivante, Échap ramène sur la note). **Paramètres › Clavier** les liste sous **Sur le mur**. Voir [Le mur](the-wall.md).
+Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’écrire ; avec une ligne sélectionnée dans une note, les touches de la ligne marchent comme sur le tableau (Haut et Bas continuent jusque dans la note suivante, Échap ramène sur la note). **Paramètres › Clavier › Toutes les touches et les gestes** les liste sous **Sur le mur**. Voir [Le mur](the-wall.md).
 
 ## Ailleurs
 
@@ -150,6 +152,7 @@ Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’
 | Pg préc / Pg suiv, flèches, Début / Fin, Échap | L’**Historique** d’une tâche qui se répète : le mois (ou l’année) d’avant ou d’après ; dans une année de semaines ou de mois, d’un carré à l’autre (jusque dans l’année d’avant ou d’après, aux deux bouts), le premier ou le dernier carré de sa rangée ; fermer |
 | → ou Entrée, ←, Échap | Visite rapide : suivant, retour, fermer |
 | → ou Entrée, ←, Échap | Visite du mur : suivant, retour, fermer |
+| → ou Entrée, ←, Échap | Visite des paramètres : suivant, retour, fermer (les Paramètres restent ouverts) |
 | Maj (en déposant sur les heures) | La minute exacte au lieu du quart d’heure |
 | Échap (en portant une ligne) | La renvoyer à sa place |
 | Entrée, Échap (le titre d’une nouvelle note, depuis le clic droit sur le tableau) | La nommer et passer à sa première ligne ; sans rien avoir tapé, Échap retire la note |
@@ -197,7 +200,7 @@ Elles marchent quand le mur est affiché et que vous n’êtes pas en train d’
 | Déposer une image ou un fichier sur une note | L’y garder |
 | Déposer un fichier .ztheme sur le tableau | Importer un style |
 | Boutons latéraux de la souris (précédent / suivant) | Revenir d’un niveau / retourner là où vous étiez |
-| Molette, ou deux doigts sur un pavé tactile, sur un mur | Déplacer la vue (Maj : de côté), ou zoomer si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome** ; un pincement zoome |
+| Molette, ou deux doigts sur un pavé tactile, sur un mur | Déplacer la vue (Maj : de côté), ou zoomer si **Paramètres › Calendrier et mur › La molette sur le mur** est sur **Zoome** ; un pincement zoome |
 | Glisser avec le bouton droit (ou celui du milieu), n’importe où sur un mur | Déplacer la vue ; sans glisser, un clic droit ouvre le menu habituel |
 | Glisser sur un endroit vide d’un mur | Sélectionner ce que touche le cadre (Maj : ajouter à la sélection) |
 | Glisser une note d’un mur par sa barre de titre | La déplacer (avec ce qui est sélectionné) ; Alt : sans alignement |

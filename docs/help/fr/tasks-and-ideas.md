@@ -69,7 +69,7 @@ Une tâche qui devient une idée laisse son heure derrière elle. Une étape res
 
 ## Dates écrites dans une note
 
-Quand vous modifiez une tâche et y écrivez un jour et une heure (« Appeler le client demain 9h »), la date est soulignée en pointillé, avec une proposition **Rappel ?**. **Entrée** ajoute le rappel, **Échap** s’en passe. Dans **Paramètres › Notes › Dates écrites dans une note**, choisissez **Demander** (comme décrit), **Automatique** (seulement quand la date est sûre, un jour et une heure comme « lundi 14h30 ») ou **Non**.
+Quand vous modifiez une tâche et y écrivez un jour et une heure (« Appeler le client demain 9h »), la date est soulignée en pointillé, avec une proposition **Rappel ?**. **Entrée** ajoute le rappel, **Échap** s’en passe. Dans **Paramètres › Journées et rappels › Dates écrites dans une note**, choisissez **Demander** (comme décrit), **Automatique** (seulement quand la date est sûre, un jour et une heure comme « lundi 14h30 ») ou **Non**.
 
 ## Images et fichiers
 

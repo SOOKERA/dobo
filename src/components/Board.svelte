@@ -39,6 +39,7 @@
   import { aimAgainAt, anchorShift, centredScroll, wholePx } from "../lib/boardAnchor";
   import { holdCorner } from "../lib/cornerAside.svelte";
   import { wallUi } from "../lib/wallUi.svelte";
+  import { Owed, underView } from "../lib/underView.svelte";
 
   // (`ListNote`: what the board's list holds of a note, its card's own fields left out: `noteOf`.)
   let { notes, scroller }: { notes: readonly ListNote[]; scroller?: HTMLElement } = $props();
@@ -54,6 +55,15 @@
    * unrounded; set ahead where the board knows it already (a note size change, the tree's push
    * ending), so the notes are laid out once, at their new width (smooth S3, S11). */
   let width = $state(0);
+  /** The width owed to a board hidden under a view, taken in one round (the notes far below skip
+   * it, as at any new width). */
+  let nextWidth = 0;
+  const owed = new Owed(() => {
+    armFar();
+    still();
+    width = nextWidth;
+  });
+  $effect(() => () => owed.end());
   // (Replaced whole, once per round of measuring: one placing round for all the notes that
   // changed size together, not one per note.)
   let heights = $state.raw<Record<number, number>>({});
@@ -114,7 +124,10 @@
     const was = zWas;
     zWas = now;
     untrack(() => {
-      if (width > 0 && now > 0 && was !== now) width = wholePx((width * was) / now);
+      if (width > 0 && now > 0 && was !== now) {
+        width = wholePx((width * was) / now);
+        if (owed.on) nextWidth = wholePx((nextWidth * was) / now);
+      }
       // (The notes far below the view skip it: armed in this same update, lib/boardFar.)
       if (was !== now) armFar();
     });
@@ -127,8 +140,10 @@
   $effect.pre(() => {
     const by = store.boardHold;
     untrack(() => {
-      // (Turned round half-way, it starts again from the width the board has now.)
-      const to = pushWidth(width, by, z, MIN_COL);
+      // (Turned round half-way, it starts again from the width the board has now; hidden under a
+      // view, from the one it is owed: from the width it keeps, its columns were wrong for the
+      // push's third of a second if the view closed meanwhile.)
+      const to = pushWidth(owed.on ? nextWidth : width, by, z, MIN_COL);
       if (to != null) {
         // (To the whole pixel, as the board's width is taken: arrived, it is the same.)
         goingTo = wholePx(to);
@@ -154,9 +169,43 @@
   // L6). Within a hair of the width the board already works with, kept: a width set ahead is
   // confirmed, not laid out again.
   const WIDTH_HAIR = 0.5;
-  function takeWidth(w: number) {
+  function takeWidth(w: number, atOnce = false) {
     const px = wholePx(w);
-    if (px > 0 && Math.abs(px - width) > WIDTH_HAIR) width = px;
+    if (px <= 0) return;
+    // (Hidden under a view, it keeps the width it is laid out at and owes the new one:
+    // lib/underView. Not while it is away under its Wall, which lays it out there itself.)
+    if (!atOnce && width > 0 && Math.abs(px - width) > WIDTH_HAIR && underView.hidden && !boardEl?.closest(".board-place[data-away]")) {
+      nextWidth = px;
+      owed.add();
+      return;
+    }
+    owed.drop();
+    if (Math.abs(px - width) > WIDTH_HAIR) width = px;
+  }
+  /** Where it is in its scroll (`readSight`) is to be read again as the view goes... */
+  let sightOwed = false;
+  /** ...in the next frame's own delivery, the page laid out: watched anew. */
+  let lookAgain = () => {};
+  // (As the view starts to go, in the same update: the first frame that shows the board is right.)
+  $effect.pre(() => {
+    if (underView.hidden) return;
+    untrack(() => {
+      owed.pay();
+      if (sightOwed) lookAgain();
+    });
+  });
+  /** The notes take their places without gliding for a moment: the round itself, and the next ones
+   * as they are measured at their new width. */
+  let stillNow = false;
+  function still() {
+    const t0 = performance.now();
+    let frames = 0;
+    stillNow = true;
+    const step = () => {
+      if (++frames >= 3 && performance.now() - t0 >= 200) stillNow = false;
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
   function watchWidth(node: HTMLElement) {
     const ro = new ResizeObserver((entries) => {
@@ -273,12 +322,13 @@
         const b = boardEl.getBoundingClientRect();
         return { origin: { x: b.left, y: b.top }, z, pos: layout.pos, at: (id: number) => glidingAt(id) ?? seen.get(id) ?? null, slide: slideLeft() };
       },
+      owes: () => owed.on,
       settle: async () => {
         if (!boardEl?.isConnected || boardEl.closest(".board-place[data-away], [data-leaving]")) return;
         // (Its own glides, a resize's just before, go: the notes are where they were going.)
         for (const id of slots.keys()) stopSlot(id, true);
         for (let k = 0; k < 4; k++) {
-          takeWidth(parseFloat(getComputedStyle(boardEl).width));
+          takeWidth(parseFloat(getComputedStyle(boardEl).width), true);
           await tick();
           if (gone || !boardEl?.isConnected || !measureAll()) return;
           await tick();
@@ -621,7 +671,7 @@
     if (boardEl.closest(".board-place[data-away]")) return finish();
     // (Its width now, not a frame later: the notes are made at their own width, to the whole pixel
     // as the measuring takes it. Notes joining the board shown: its width is known.)
-    if (!join || width <= 0) takeWidth(parseFloat(getComputedStyle(boardEl).width));
+    if (!join || width <= 0) takeWidth(parseFloat(getComputedStyle(boardEl).width), true);
     for (let k = 0; k < 60; k++) {
       const ids = ask(sightEnd(), 0);
       if (!ids.length) break;
@@ -872,12 +922,15 @@
     // again in the middle of a change (a note size: twice, with the notes' measuring; ~90 ms on a
     // big board at a slow CPU. App audit fix round, note size).
     const going = untrack(() => away?.id);
+    const unseenRound = stillNow || untrack(() => underView.hidden);
     let b: DOMRect | null = null;
     const snap = new Map<number, { x: number; y: number }>();
     for (const [id, el] of slots) {
       const at = was.get(id);
-      const still = at && !moving(id) && id !== carried && id !== wasCarried && id !== going;
-      if (still) {
+      // (Hidden under a view, or just put right as it goes: where it was last put stands for where
+      // it is, gliding or not, and nothing glides from there.)
+      const rest = at && (unseenRound || (!moving(id) && id !== carried && id !== wasCarried && id !== going));
+      if (rest) {
         snap.set(id, { x: at.x, y: at.y });
         continue;
       }
@@ -1005,7 +1058,8 @@
     const place = boardEl.closest<HTMLElement>(".board-place");
     const underWall = !!place && (place.hasAttribute("data-away") || place.style.opacity === SEE_THROUGH);
     // In step with a note easing its height (its own ease-out, for the time it has left).
-    const step = inStep && inStep.total - inStep.at > 40 ? inStep : null;
+    const unseenRound = stillNow || untrack(() => underView.hidden);
+    const step = !unseenRound && inStep && inStep.total - inStep.at > 40 ? inStep : null;
     inStep = null;
     const wasHeight = prevHeight;
     prevHeight = l.height;
@@ -1110,8 +1164,8 @@
       }
       // (While the width is dragged, a glide from a step before would end on a place that is no
       // longer the note's: the note just takes its place, as it does at every step of the drag.)
-      // (Nor under its Wall, unseen: the Wall's notes go to where these are.)
-      if (live || underWall) {
+      // (Nor under its Wall, unseen: the Wall's notes go to where these are. Nor under a view.)
+      if (live || underWall || unseenRound) {
         stopSlot(id, true);
         continue;
       }
@@ -1222,7 +1276,8 @@
     const resized = () => {
       if (window.innerWidth === w) return;
       w = window.innerWidth;
-      if (!boardEl || boardEl.closest(".board-place[data-away]")) return;
+      // (Nor hidden under a view: it keeps its width there, `takeWidth`.)
+      if (!boardEl || underView.hidden || boardEl.closest(".board-place[data-away]")) return;
       armFar();
     };
     window.addEventListener("resize", resized);
@@ -1242,6 +1297,8 @@
     // changes (a forced style, 2–3.5 ms at a slow CPU, at every Move all, filter, layout). Back,
     // its place's size changes and it is read again. Last fix round, calendar M2.)
     if (boardEl.closest(".board-place[data-away]")) return;
+    // (Hidden under a view: read again as the view goes.)
+    if (sight && underView.hidden) return void (sightOwed = true);
     const top = scroller.scrollTop;
     // (Held by a language switch, not drawn: its place in the scroll can't change meanwhile, and
     // reading it would lay all of it out, ~70 ms on a big board at a slow CPU, at each frame the
@@ -1269,7 +1326,13 @@
     const ro = new ResizeObserver(() => readSight());
     ro.observe(s);
     if (content) ro.observe(content);
+    lookAgain = () => {
+      sightOwed = false;
+      ro.unobserve(s);
+      ro.observe(s);
+    };
     return () => {
+      lookAgain = () => {};
       s.removeEventListener("scroll", onScroll);
       s.removeEventListener("wheel", touched);
       s.removeEventListener("pointerdown", touched);

@@ -4,7 +4,7 @@ Un court regard sur votre journée : ce qui est fait, ce qui reste, et les idé
 
 ## Le soir
 
-Une fois par jour, Dobo propose un bilan en haut de vos notes, juste sous « À trier ». Il arrive à la fin de votre journée (**Paramètres › Ma journée**, **finit à** 22:00 au départ), ou à la fin de vos heures de travail les jours travaillés si **Paramètres › Heures de travail › Passer de Travail à Perso selon l’heure** est activé. Des heures de travail qui passent minuit (de 22:00 à 06:00) l’amènent le lendemain matin, quand elles finissent : la nuit de lundi amène « C’était lundi. » le mardi à 06:00, et il reste jusqu’au bilan de ce jour-là. Il compte toute la nuit, jusqu’à 06:00 ; celui de mardi commence alors là.
+Une fois par jour, Dobo propose un bilan en haut de vos notes, juste sous « À trier ». Il arrive à la fin de votre journée (**Ma journée** dans **Paramètres › Journées et rappels**, **finit à** 22:00 au départ), ou à la fin de vos heures de travail les jours travaillés si **Passer de Travail à Perso selon l’heure** est activé, sur la même page. Des heures de travail qui passent minuit (de 22:00 à 06:00) l’amènent le lendemain matin, quand elles finissent : la nuit de lundi amène « C’était lundi. » le mardi à 06:00, et il reste jusqu’au bilan de ce jour-là. Il compte toute la nuit, jusqu’à 06:00 ; celui de mardi commence alors là.
 
 Une notification Windows vous le signale : « C’était mardi. » Un jour où le bilan serait vide (rien de coché, rien qui reste, aucune nouvelle idée), il n’y a pas de notification. Le bilan lui-même dit « C’était mardi. » et montre :
 

@@ -62,7 +62,7 @@ Each note belongs to a space, **Work** or **Personal**, and each space has its o
 
 Each space has its main board, named after it, and can have boards and folders of its own: see [Boards and folders](boards-and-folders.md).
 
-To switch by the clock, turn on **Settings › Work hours › Switch between Work and Personal by the clock**, and choose the days and hours (09:00 to 19:00 at first). Hours can cross midnight, such as 22:00 to 06:00: they end the next morning and count for the day they start, so Saturday 02:00 is still Friday's night. Reminders from the other space still ring: the board switches to it for that reminder and offers to go back. You can still switch by hand.
+To switch by the clock, open **Settings › Days and reminders**, turn on **Switch between Work and Personal by the clock** under **Work hours**, and choose the days and hours (09:00 to 19:00 at first). Hours can cross midnight, such as 22:00 to 06:00: they end the next morning and count for the day they start, so Saturday 02:00 is still Friday's night. Reminders from the other space still ring: the board switches to it for that reminder and offers to go back. You can still switch by hand.
 
 ## The other side: the Wall
 
@@ -70,7 +70,7 @@ Every board, the main boards too, has a Wall: the same notes, live, laid out fre
 
 ## Note size
 
-**Small**, **Normal** or **Large**: the **A A A** at the board's corner, **Ctrl+wheel**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (back to Normal), or **Settings › Notes › Note size**. On a Wall, these zoom the Wall instead, and its zoom takes the place of **A A A**.
+**Small**, **Normal** or **Large**: the **A A A** at the board's corner, **Ctrl+wheel**, **Ctrl +** / **Ctrl −** / **Ctrl 0** (back to Normal), or **Settings › General › Note size**. On a Wall, these zoom the Wall instead, and its zoom takes the place of **A A A**.
 
 ## Undo
 

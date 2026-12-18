@@ -27,6 +27,7 @@
   import { untrack } from "svelte";
   import { holdUnder } from "../lib/roomHold";
   import { holdCornerOver } from "../lib/cornerAside.svelte";
+  import { underView } from "../lib/underView.svelte";
 
   let index = $state(0);
   // (What rings, taken at the start of the next frame: its buttons are measured for their glide
@@ -271,11 +272,11 @@
 <span class="visually-hidden" aria-live="polite">{rang}</span>
 {#if entry && view}
   <!-- (The card's box also eases when the window's width moves its buttons under the words.) -->
-  <div class="now-room" use:easeHeight>
+  <div class="now-room" use:easeHeight={{ still: () => underView.hidden }}>
   <section class="now {view.tone}" aria-label={view.tone === "next" ? t("Up next") : t("Ringing now")} transition:nowCard|global={{ duration: 400 }} onintroend={settled} onoutroend={settled}>
     <!-- Another reminder in its place (the next one, or after an answer): the words crossfade
          and the card eases to its new height. -->
-    <div class="bodies" use:easeHeight>
+    <div class="bodies" use:easeHeight={{ still: () => underView.hidden }}>
       <div class="stack">
         {#key shownKey}
           <div class="body" in:arrive={{ delay: 100, duration: 260, y: 4 }} out:leave={{ duration: 120, y: -4 }}>

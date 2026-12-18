@@ -439,10 +439,24 @@ fn prune_at(root: &Path, keep: &[&Path], now: i64) {
 /// The backups listed in Settings: those in the backups folder (`folder`), and, when one was
 /// chosen there, the backups made before an update in the data folder's own backups folder
 /// instead (`before_update`: the chosen one couldn't be used then). Newest first (`rank_at`).
-pub fn list(app: &AppHandle) -> Result<Vec<BackupInfo>, String> {
+pub fn list(app: &AppHandle) -> Result<Listed, String> {
     let root = folder(app)?;
     let own = crate::paths::data_dir()?.join("backups");
-    Ok(list_in(&root, &own, db::now_ms()))
+    Ok(Listed { backups: list_in(&root, &own, db::now_ms()), out_of_reach: out_of_reach(&root, &own) })
+}
+
+/// What `list` found, and whether the backups folder itself couldn't be read.
+#[derive(serde::Serialize)]
+pub struct Listed {
+    pub backups: Vec<BackupInfo>,
+    pub out_of_reach: bool,
+}
+
+/// Whether the backups folder `root` can't be read: an unplugged drive, a server that is off, a
+/// folder moved away. Settings says it, rather than showing no backup when there may be many. The data folder's own
+/// (`own`) not being there yet only means none was made.
+fn out_of_reach(root: &Path, own: &Path) -> bool {
+    std::fs::read_dir(root).is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound || !same_dir(root, own))
 }
 
 /// `list` at the time `now`, for the backups folder `root` and the data folder's own `own`.
@@ -1001,7 +1015,7 @@ const LOCAL_SETTINGS: [&str; 11] = ["file_hosts", "backup_dir", FAILED_ERROR, "b
 /// Carried from notes that were put aside on the recovery screen when they can still be read
 /// (`put_back_into`): of those, the person's own choices (not how the backups stood for them), and
 /// what was already shown here once (`SHOWN_ONCE`).
-pub const CHOSEN_HERE: [&str; 6] = ["file_hosts", "backup_dir", SHOWN_ONCE[0], SHOWN_ONCE[1], SHOWN_ONCE[2], SHOWN_ONCE[3]];
+pub const CHOSEN_HERE: [&str; 7] = ["file_hosts", "backup_dir", SHOWN_ONCE[0], SHOWN_ONCE[1], SHOWN_ONCE[2], SHOWN_ONCE[3], SHOWN_ONCE[4]];
 
 /// `ready` (a backup's notes made ready) keeps this computer's own settings (`LOCAL_SETTINGS`) as
 /// `live` gives them (none: not set here).
@@ -1018,9 +1032,9 @@ fn keep_local(ready: &rusqlite::Connection, live: impl Fn(&str) -> Option<serde_
 }
 
 /// What was already shown here once, for good (when it was): the Wall's own tour and the toast that
-/// offers it (wallTourSettings.ts), the quick tour and its offer. An older backup would bring them
-/// back as if they had never been shown.
-const SHOWN_ONCE: [&str; 4] = ["wall_tour_seen", "wall_tour_offered", "tour_seen", "tour_offered"];
+/// offers it (wallTourSettings.ts), the quick tour and its offer, the Settings tour
+/// (settingsTourPlan.ts). An older backup would bring them back as if they had never been shown.
+const SHOWN_ONCE: [&str; 5] = ["wall_tour_seen", "wall_tour_offered", "tour_seen", "tour_offered", "settings_tour_seen"];
 
 /// `ready` (a backup's notes made ready) keeps what was already shown on this computer
 /// (`SHOWN_ONCE`) as `live` gives it. Only ever added: what the backup says was shown stays so
@@ -1130,6 +1144,9 @@ fn item_ids(conn: &rusqlite::Connection) -> Vec<i64> {
 pub fn restore(app: &AppHandle, path: &str) -> Result<(), String> {
     let dir = PathBuf::from(path);
     let file = dir.join(crate::paths::DB_FILE);
+    if !dir.is_dir() {
+        return Err(tr!("This backup isn’t there any more, or its drive is unplugged. Nothing was changed.", "Cette sauvegarde n’est plus là, ou son disque est débranché. Rien n’a été changé."));
+    }
     if !file.is_file() {
         return Err(tr!("That folder isn’t a Dobo backup.", "Ce dossier n’est pas une sauvegarde Dobo."));
     }
@@ -2798,6 +2815,11 @@ mod tests {
         }
         put_back(&mut fresh, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
         assert_eq!(crate::db::get_setting(&fresh, "wall_tour_seen"), Some(serde_json::json!(5)), "the backup's own is kept");
+        // The Settings tour, seen here, stays seen after a backup from before it (and is carried
+        // from notes put aside on the recovery screen).
+        assert!(SHOWN_ONCE.contains(&"settings_tour_seen") && CHOSEN_HERE.contains(&"settings_tour_seen"));
+        assert_eq!(crate::db::get_setting(&conn, "settings_tour_seen"), Some(serde_json::json!(1_700_000_000_000i64)), "the Settings tour: shown here already");
+        assert_eq!(crate::db::get_setting(&fresh, "settings_tour_seen"), None, "the Settings tour: never shown on either");
         put_back(&mut conn, &open_checked(&theirs).unwrap(), &dir.join("no-files"), &dir.join("data")).unwrap();
         assert_eq!(crate::db::get_setting(&conn, "wall_tour_seen"), Some(serde_json::json!(5)), "shown on both: the backup's own");
         // Put back where there are no notes (the recovery screen): none either.
@@ -3680,6 +3702,22 @@ mod tests {
         assert_eq!(std::fs::read_to_string(other.join("b").join("previews").join("1-0.png")).unwrap(), "previews");
         let _ = std::fs::remove_dir_all(&data);
         let _ = std::fs::remove_dir_all(&other);
+    }
+
+    /// A chosen folder that isn't there is said, the data folder's own copies still listed; the
+    /// data folder's own not made yet isn't.
+    #[test]
+    fn a_backups_folder_out_of_reach_is_said() {
+        let base = temp_dir("unreached");
+        let (own, chosen) = (base.join("backups"), base.join("unplugged"));
+        assert!(!out_of_reach(&own, &own), "none made yet");
+        std::fs::create_dir_all(own.join("dobo-2026-11-21_090000-before-update-1.1.0")).unwrap();
+        std::fs::write(own.join("dobo-2026-11-21_090000-before-update-1.1.0").join(crate::paths::DB_FILE), b"x").unwrap();
+        assert!(out_of_reach(&chosen, &own));
+        assert_eq!(list_in(&chosen, &own, db::now_ms()).len(), 1);
+        std::fs::create_dir_all(&chosen).unwrap();
+        assert!(!out_of_reach(&chosen, &own), "there, and empty");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Settings lists the backups made before an update in the data folder's own backups folder

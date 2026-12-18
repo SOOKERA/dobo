@@ -26,11 +26,11 @@ Elle attend la prochaine fois que vous ouvrez un mur si autre chose est affiché
 
 La visite ne change jamais votre mur. Ses étapes, son fil et les exemples qu’elle apporte pour ce que votre mur n’a pas encore n’existent qu’à l’écran : rien n’est enregistré, rien ne va dans **Annuler**, et à la fin, la vue revient exactement où elle était.
 
-Refaites-la quand vous voulez : **Visite du mur** en haut du menu **?** dans le coin du mur (ou **F1**), ou **Faire la visite** dans **Paramètres › Le mur** ou **Paramètres › Aide**. Depuis les Paramètres, le tableau se retourne d’abord sur son mur. Dans **Tout** ou un dossier, qui n’en ont pas, Dobo ouvre le mur du dernier tableau affiché où il y a déjà quelque chose ou, s’il n’y en a pas encore, celui du tableau principal de votre espace.
+Refaites-la quand vous voulez : **Visite du mur** en haut du menu **?** dans le coin du mur (ou **F1**), ou **Faire la visite** dans **Paramètres › Calendrier et mur** ou **Paramètres › Aide**. Depuis les Paramètres, le tableau se retourne d’abord sur son mur. Dans **Tout** ou un dossier, qui n’en ont pas, Dobo ouvre le mur du dernier tableau affiché où il y a déjà quelque chose ou, s’il n’y en a pas encore, celui du tableau principal de votre espace.
 
 ## Se déplacer
 
-- **La molette** déplace la vue (avec **Maj**, de côté), tout comme le défilement à deux doigts d’un pavé tactile (ou les deux zooment, si **Paramètres › Le mur › La molette sur le mur** est sur **Zoome**). **Ctrl+molette**, ou un pincement, zoome autour du pointeur.
+- **La molette** déplace la vue (avec **Maj**, de côté), tout comme le défilement à deux doigts d’un pavé tactile (ou les deux zooment, si **Paramètres › Calendrier et mur › La molette sur le mur** est sur **Zoome**). **Ctrl+molette**, ou un pincement, zoome autour du pointeur.
 - **Glissez avec le bouton droit de la souris**, depuis n’importe quel endroit du mur, même une note ou une image, pour déplacer la vue. Sans glisser, un clic droit ouvre le menu habituel. **Espace + glisser**, le bouton du milieu ou l’outil **Déplacer la vue** (la main) la déplacent aussi.
 - **Le zoom**, en bas à droite, là où sont les **A A A** sur les colonnes : **−** et **+**, le pourcentage (cliquez dessus pour revenir à 100 %) et **Ajuster**, qui montre tout le mur d’un coup. De 10 % à 400 %. Au clavier : **+** / **−** (ou **Ctrl +** / **Ctrl −**), **Ctrl 0** pour 100 % et **Maj+1** pour tout afficher.
 
@@ -200,14 +200,14 @@ Ses images, son texte, ses zones et ses fils partent avec lui, et la question le
 
 ## Paramètres
 
-**Paramètres › Le mur** :
+**Paramètres › Calendrier et mur**, sous **Le mur** :
 
 - **Retourner un tableau** indique sa touche, **Ctrl+Maj+W**.
 - **S’ouvre sur** : **Dernier côté utilisé** (au départ : chaque tableau s’ouvre sur le côté où il était la dernière fois) ou **Toujours les colonnes** (les marques de mur de l’arbre disparaissent aussi).
 - **La molette sur le mur** : **Déplace la vue** (au départ) ou **Zoome**. **Ctrl+molette** zoome dans les deux cas, et glisser avec le bouton droit (ou **Espace + glisser**, ou le bouton du milieu) déplace la vue.
 - **Visite du mur** : **Faire la visite** la relance (voir [Visite du mur](#visite-du-mur)). Elle est aussi dans **Paramètres › Aide**.
 
-**Paramètres › Clavier** liste les touches du mur sous **Sur le mur**.
+**Paramètres › Clavier › Toutes les touches et les gestes** liste les touches du mur sous **Sur le mur**.
 
 ## Touches
 

@@ -61,19 +61,11 @@ export const en: Partial<Record<Key, Entry>> = {
   "Next (tour)": "Next",
   "folded (inbox strip)": "folded",
   "Done (tour)": "Done",
-  "{n} notes put away, their reminders quiet. Restore or delete them there.": {
-    one: "{n} note put away, its reminders quiet. Restore or delete it there.",
-    other: "{n} notes put away, their reminders quiet. Restore or delete them there.",
-  },
   "{n} notes": { one: "{n} note", other: "{n} notes" },
   // The Trash (fr-trash.ts).
   "Moved {n} archived notes to the Trash": { one: "Moved {n} archived note to the Trash", other: "Moved {n} archived notes to the Trash" },
   "Deleted {n} notes for good": { one: "Deleted {n} note for good", other: "Deleted {n} notes for good" },
   "Gone in {n} days": { one: "Gone in {n} day", other: "Gone in {n} days" },
-  "{n} deleted notes, kept 30 days so you can put them back.": {
-    one: "{n} deleted note, kept 30 days so you can put it back.",
-    other: "{n} deleted notes, kept 30 days so you can put them back.",
-  },
   "Delete these {n} notes for good?": { one: "Delete this note for good?", other: "Delete these {n} notes for good?" },
   "Move all {n} archived notes to the Trash?": { one: "Move the archived note to the Trash?", other: "Move all {n} archived notes to the Trash?" },
   // Said after a folder's name in the tree (a screen reader's words).
@@ -129,4 +121,8 @@ export const en: Partial<Record<Key, Entry>> = {
   "{n} lines with a time": { one: "{n} line with a time", other: "{n} lines with a time" },
   // Calendar K6: Names on each line (French « Aucun », not the look's « Rien »).
   "None (names)": "None",
+  // The new Settings: a page's summary (settingsSummary.ts) and the tour's sample search.
+  "{n} archived": { one: "{n} archived", other: "{n} archived" },
+  "Floating (window)": "Floating",
+  "dark (sample search)": "dark",
 };
