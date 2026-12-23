@@ -1,0 +1,789 @@
+{
+  "about": "Calculations: the same in Rust (src-tauri/src/calc.rs) and in the preview (src/lib/backendMockCalc.ts). One small world, then: `works`, calculations typed (`en`, `fr`: also how each is printed back in that language; `typed`: other ways to type it, read in English but for those starting with \"fr:\"), their tree, what they give, and each thing's result (a thing left out has none; `options`: the detail's own, beside the tree); `refused`, what is typed and why it can't be kept (\"type\" names the sort asked for, then the part that isn't); `loops`, details changed one after the other (an id that isn't there yet: made) and how the last one goes round. `held`, a value kept in the file from before its detail's type changed, and what it reads as now: [type, options, what the file holds, what the page is given (null: nothing), its words in a calculation, which Search finds too when the detail is words, a web address or a choice]. Ids are short here: Dobo's own are 32 hex digits. fields: [id, kind, name, type, options]; things: [address, its name, kind, away, its tasks: [done, the day of its time or null, true for a step]]. A thing's `links` name addresses in order.",
+  "today": "2026-12-15",
+  "kinds": [["project", "Project"], ["client", "Client"]],
+  "fields": [
+    ["client_", "project", "Client", "link", { "to": "client", "back": "projects", "many": false }],
+    ["hours", "project", "Hours", "number", { "unit": " h" }],
+    ["rate", "project", "Rate", "number", { "unit": " €" }],
+    ["paid", "project", "Paid", "tick", {}],
+    ["deadline", "project", "Deadline", "date", {}],
+    ["stage", "project", "Stage", "choice", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }],
+    ["words", "project", "Words", "text", {}],
+    ["see", "project", "See", "link", { "to": null, "back": null, "many": true }],
+    ["price", "project", "Price", "calc", { "calc": { "do": "*", "of": [{ "own": "hours" }, { "own": "rate" }] }, "gives": "number", "unit": " €" }],
+    ["was_stage", "project", "Was stage", "text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }], "lost": ["aa000009"] }],
+    ["was_hours", "project", "Was hours", "text", { "unit": " h" }],
+    ["batch", "project", "Batch", "choice", { "choices": [{ "id": "aa000004", "name": "2026-12-21" }, { "id": "aa000005", "name": "Later" }] }],
+    ["snow", "project", "Śnieg žő", "number", {}],
+    ["projects", "client", "Projects", "back", { "of": "client_" }],
+    ["discount", "client", "Discount", "number", {}],
+    ["since", "client", "Since", "date", {}]
+  ],
+  "things": [
+    ["website", "Website", "project", "", [[true, null], [false, "2026-12-17"], [false, "2026-12-16"], [false, "2026-12-10", true]]],
+    ["logo", "Logo", "project", "", []],
+    ["brochure", "Brochure", "project", "", [[true, null], [true, null], [true, null], [false, null], [false, "2027-01-05"]]],
+    ["photos", "Photos", "project", "archive", [[true, null]]],
+    ["signs", "Shop signs", "project", "", [[false, null]]],
+    ["old", "Old site", "project", "trash", [[false, null]]],
+    ["empty", "Nothing filled", "project", "", []],
+    ["bois", "Atelier Bois", "client", "", [[false, null]]],
+    ["bakery", "Martin’s bakery", "client", "", []],
+    ["cycles", "Lyon Cycles", "client", "", []],
+    ["nobody", "Nobody yet", "client", "", []],
+    ["plain", "A plain note", null, "", [[false, null]]]
+  ],
+  "details": {
+    "website": { "hours": 32, "rate": 60, "paid": 1, "deadline": "2027-01-08", "stage": "aa000002", "words": "Oak", "was_stage": "aa000001 aa000002", "was_hours": 32.5, "batch": "aa000004", "snow": 3 },
+    "logo": { "hours": 12, "rate": 60, "paid": 1, "deadline": "2026-12-15", "stage": "aa000003", "was_stage": "aa000009", "batch": "aa000005" },
+    "brochure": { "hours": 18, "rate": 55, "paid": 0, "deadline": "2026-12-01", "stage": "aa000001 aa000003", "words": "say \"oak\"", "was_stage": "Written since" },
+    "photos": { "hours": 9, "rate": 50, "paid": 1 },
+    "signs": { "hours": 21, "rate": 55, "deadline": "about May", "stage": "gone0000" },
+    "old": { "hours": 100, "rate": 100, "paid": 1, "deadline": "2020-01-01" },
+    "bois": { "discount": 0, "since": "2021-03-02" },
+    "bakery": { "discount": 5 },
+    "plain": { "hours": 7 }
+  },
+  "links": {
+    "client_": { "website": ["bois"], "brochure": ["bois"], "logo": ["bakery"], "signs": ["bakery"], "photos": ["cycles"], "old": ["bois"] },
+    "see": { "website": ["plain", "logo", "old"], "logo": ["website"] }
+  },
+  "works": [
+    {
+      "name": "a choice that holds several is each of them, as a list's filter reads it",
+      "kind": "project",
+      "en": "Stage = \"Quote\"",
+      "fr": "Stage = \"Quote\"",
+      "tree": { "do": "=", "of": [{ "own": "stage" }, { "t": "Quote" }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 0, "brochure": 1, "photos": 0, "signs": 0, "old": 0, "empty": 0 }
+    },
+    {
+      "name": "and is not one only when none of them is it",
+      "kind": "project",
+      "en": "Stage ≠ \"Delivered\"",
+      "fr": "Stage ≠ \"Delivered\"",
+      "tree": { "do": "not", "of": [{ "do": "=", "of": [{ "own": "stage" }, { "t": "Delivered" }] }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 0, "brochure": 0, "photos": 1, "signs": 1, "old": 1, "empty": 1 }
+    },
+    {
+      "name": "several choices: in words, all of them; empty, none of them",
+      "kind": "project",
+      "en": "if(Stage = \"Delivered\" and not(empty(Stage)), words(Stage, \" \", Stage = \"\"), \"\")",
+      "fr": "si(Stage = \"Delivered\" et non(vide(Stage)) ; texte(Stage ; \" \" ; Stage = \"\") ; \"\")",
+      "tree": { "do": "if", "of": [{ "do": "and", "of": [{ "do": "=", "of": [{ "own": "stage" }, { "t": "Delivered" }] }, { "do": "not", "of": [{ "do": "empty", "of": [{ "own": "stage" }] }] }] }, { "do": "words", "of": [{ "own": "stage" }, { "t": " " }, { "do": "=", "of": [{ "own": "stage" }, { "t": "" }] }] }, { "t": "" }] },
+      "gives": "text",
+      "cells": { "logo": "Delivered 0", "brochure": "Quote, Delivered 0" }
+    },
+    {
+      "name": "counted across a link by one of several choices",
+      "kind": "client",
+      "en": "count(Projects where Stage = \"Delivered\")",
+      "fr": "nombre(Projects où Stage = \"Delivered\")",
+      "tree": { "how": "count", "link": "client_", "side": "to", "only": { "do": "=", "of": [{ "own": "stage" }, { "t": "Delivered" }] } },
+      "gives": "number",
+      "cells": { "bois": 1, "bakery": 1, "cycles": 0, "nobody": 0 }
+    },
+    {
+      "name": "two choices, one in common; and one taken by an if",
+      "kind": "project",
+      "en": "if(Paid, Stage, \"\") = Stage or if(Paid, \"\", Stage) = \"Quote\"",
+      "fr": "si(Paid ; Stage ; \"\") = Stage ou si(Paid ; \"\" ; Stage) = \"Quote\"",
+      "tree": { "do": "or", "of": [{ "do": "=", "of": [{ "do": "if", "of": [{ "own": "paid" }, { "own": "stage" }, { "t": "" }] }, { "own": "stage" }] }, { "do": "=", "of": [{ "do": "if", "of": [{ "own": "paid" }, { "t": "" }, { "own": "stage" }] }, { "t": "Quote" }] }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 1, "brochure": 1, "photos": 1, "signs": 1, "old": 1, "empty": 1 }
+    },
+    {
+      "name": "this row's own details; nothing without both",
+      "kind": "project",
+      "en": "Hours × Rate",
+      "fr": "Hours × Rate",
+      "typed": ["hours*rate", "[Hours] * [rate]", "( Hours ) × (Rate)"],
+      "tree": { "do": "*", "of": [{ "own": "hours" }, { "own": "rate" }] },
+      "gives": "number",
+      "cells": { "website": 1920, "logo": 720, "brochure": 990, "photos": 450, "signs": 1155, "old": 10000 }
+    },
+    {
+      "name": "+ and − take an empty one as nothing to add; signs by their strength",
+      "kind": "project",
+      "en": "Hours + Rate − 2 × 3",
+      "fr": "Hours + Rate − 2 × 3",
+      "typed": ["Hours + Rate - (2 * 3)"],
+      "tree": { "do": "-", "of": [{ "do": "+", "of": [{ "own": "hours" }, { "own": "rate" }] }, { "do": "*", "of": [{ "n": 2 }, { "n": 3 }] }] },
+      "gives": "number",
+      "cells": { "website": 86, "logo": 66, "brochure": 67, "photos": 53, "signs": 70, "old": 194, "empty": -6 }
+    },
+    {
+      "name": "a chain of + is one sum; its own brackets keep another apart",
+      "kind": "project",
+      "en": "(Hours + 1) + 2 + 3",
+      "fr": "(Hours + 1) + 2 + 3",
+      "tree": { "do": "+", "of": [{ "do": "+", "of": [{ "own": "hours" }, { "n": 1 }] }, { "n": 2 }, { "n": 3 }] },
+      "gives": "number",
+      "cells": { "website": 38, "logo": 18, "brochure": 24, "photos": 15, "signs": 27, "old": 106, "empty": 6 }
+    },
+    {
+      "name": "decimals as each language writes them, and fifteen significant figures: 0.1 + 0.2 is 0.3",
+      "kind": "client",
+      "en": "0.1 + 0.2",
+      "fr": "0,1 + 0,2",
+      "typed": [".1 + .2", "fr:,1 + 0.2"],
+      "tree": { "do": "+", "of": [{ "n": 0.1 }, { "n": 0.2 }] },
+      "gives": "number",
+      "cells": { "bois": 0.3, "bakery": 0.3, "cycles": 0.3, "nobody": 0.3 }
+    },
+    {
+      "name": "round, half away from zero, as on an invoice",
+      "kind": "client",
+      "en": "round(1.005, 2)",
+      "fr": "arrondi(1,005 ; 2)",
+      "typed": ["round(1.005; 2)", "fr:round(1,005 ; 2)"],
+      "tree": { "do": "round", "of": [{ "n": 1.005 }, { "n": 2 }] },
+      "gives": "number",
+      "cells": { "bois": 1.01, "bakery": 1.01, "cycles": 1.01, "nobody": 1.01 }
+    },
+    {
+      "name": "round to a whole number, below zero too",
+      "kind": "project",
+      "en": "round((0 − Hours) ÷ 6, 0)",
+      "fr": "arrondi((0 − Hours) ÷ 6 ; 0)",
+      "typed": ["round(-Hours/6)", "round(−Hours ÷ 6, 0)"],
+      "tree": { "do": "round", "of": [{ "do": "/", "of": [{ "do": "-", "of": [{ "n": 0 }, { "own": "hours" }] }, { "n": 6 }] }, { "n": 0 }] },
+      "gives": "number",
+      "cells": { "website": -5, "logo": -2, "brochure": -3, "photos": -2, "signs": -4, "old": -17, "empty": 0 }
+    },
+    {
+      "name": "a result rounded to the decimals its detail shows, so what adds it up adds what is seen",
+      "kind": "project",
+      "en": "Hours ÷ 7",
+      "fr": "Hours ÷ 7",
+      "typed": ["Hours / 7"],
+      "options": { "decimals": 2 },
+      "tree": { "do": "/", "of": [{ "own": "hours" }, { "n": 7 }] },
+      "gives": "number",
+      "cells": { "website": 4.57, "logo": 1.71, "brochure": 2.57, "photos": 1.29, "signs": 3, "old": 14.29 }
+    },
+    {
+      "name": "divided by zero has no value, and says why; by nothing, none",
+      "kind": "client",
+      "en": "10 ÷ Discount",
+      "fr": "10 ÷ Discount",
+      "tree": { "do": "/", "of": [{ "n": 10 }, { "own": "discount" }] },
+      "gives": "number",
+      "cells": { "bois": { "err": "zero" }, "bakery": 2 }
+    },
+    {
+      "name": "a date less today is days; words where a date goes count as none",
+      "kind": "project",
+      "en": "Deadline − today",
+      "fr": "Deadline − aujourd’hui",
+      "typed": ["deadline - Today", "days(today, Deadline)", "fr:Deadline - aujourd'hui", "fr:jours(aujourd’hui ; Deadline)"],
+      "tree": { "do": "days", "of": [{ "today": true }, { "own": "deadline" }] },
+      "gives": "number",
+      "cells": { "website": 24, "logo": 0, "brochure": -14, "old": -2540 }
+    },
+    {
+      "name": "a date and some days, over a change of hour and of year",
+      "kind": "project",
+      "en": "Deadline + 90",
+      "fr": "Deadline + 90",
+      "typed": ["90 + Deadline"],
+      "tree": { "do": "plus", "of": [{ "own": "deadline" }, { "n": 90 }] },
+      "gives": "date",
+      "cells": { "website": "2027-04-08", "logo": "2027-03-15", "brochure": "2027-03-01", "old": "2020-03-31" }
+    },
+    {
+      "name": "a date less some days",
+      "kind": "project",
+      "en": "Deadline − 7",
+      "fr": "Deadline − 7",
+      "tree": { "do": "plus", "of": [{ "own": "deadline" }, { "n": -7 }] },
+      "gives": "date",
+      "cells": { "website": "2027-01-01", "logo": "2026-12-08", "brochure": "2026-11-24", "old": "2019-12-25" }
+    },
+    {
+      "name": "the week of a date, from Monday; the first holds 4 January",
+      "kind": "project",
+      "en": "week(Deadline)",
+      "fr": "semaine(Deadline)",
+      "tree": { "do": "week", "of": [{ "own": "deadline" }] },
+      "gives": "number",
+      "cells": { "website": 1, "logo": 51, "brochure": 49, "old": 1 }
+    },
+    {
+      "name": "its month",
+      "kind": "project",
+      "en": "month(Deadline)",
+      "fr": "mois(Deadline)",
+      "tree": { "do": "month", "of": [{ "own": "deadline" }] },
+      "gives": "number",
+      "cells": { "website": 1, "logo": 12, "brochure": 12, "old": 1 }
+    },
+    {
+      "name": "if; nothing is never less than anything",
+      "kind": "project",
+      "en": "if(Deadline < today, \"Late\", \"On time\")",
+      "fr": "si(Deadline < aujourd’hui ; \"Late\" ; \"On time\")",
+      "typed": ["if(today > Deadline; “Late”; “On time”)", "fr:si(Deadline < aujourd’hui, « Late », « On time »)"],
+      "tree": { "do": "if", "of": [{ "do": "<", "of": [{ "own": "deadline" }, { "today": true }] }, { "t": "Late" }, { "t": "On time" }] },
+      "gives": "text",
+      "cells": { "website": "On time", "logo": "On time", "brochure": "Late", "photos": "On time", "signs": "On time", "old": "Late", "empty": "On time" }
+    },
+    {
+      "name": "a constant is printed after the sign: it reads better, and is the same",
+      "kind": "project",
+      "en": "Hours > 12",
+      "fr": "Hours > 12",
+      "typed": ["12 < Hours"],
+      "tree": { "do": "<", "of": [{ "n": 12 }, { "own": "hours" }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 0, "brochure": 1, "photos": 0, "signs": 1, "old": 1, "empty": 0 }
+    },
+    {
+      "name": "at least, and not the same",
+      "kind": "project",
+      "en": "Hours ≥ 12 and Rate ≠ 60",
+      "fr": "Hours ≥ 12 et Rate ≠ 60",
+      "typed": ["Hours >= 12 and Rate != 60", "and(Hours ≥ 12, Rate <> 60)", "fr:et(Hours >= 12 ; Rate ≠ 60)"],
+      "tree": { "do": "and", "of": [{ "do": "<=", "of": [{ "n": 12 }, { "own": "hours" }] }, { "do": "not", "of": [{ "do": "=", "of": [{ "own": "rate" }, { "n": 60 }] }] }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 0, "brochure": 1, "photos": 0, "signs": 1, "old": 1, "empty": 0 }
+    },
+    {
+      "name": "or holds less than and; an unticked one is no, never empty",
+      "kind": "project",
+      "en": "Paid or not(Paid) and Hours > 20",
+      "fr": "Paid ou non(Paid) et Hours > 20",
+      "typed": ["Paid or (not Paid and Hours > 20)"],
+      "tree": { "do": "or", "of": [{ "own": "paid" }, { "do": "and", "of": [{ "do": "not", "of": [{ "own": "paid" }] }, { "do": "<", "of": [{ "n": 20 }, { "own": "hours" }] }] }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 1, "brochure": 0, "photos": 1, "signs": 1, "old": 1, "empty": 0 }
+    },
+    {
+      "name": "a choice is read by its name; several, joined; one that is gone, none",
+      "kind": "project",
+      "en": "if(Stage = \"Under way\", 1, 0)",
+      "fr": "si(Stage = \"Under way\" ; 1 ; 0)",
+      "tree": { "do": "if", "of": [{ "do": "=", "of": [{ "own": "stage" }, { "t": "Under way" }] }, { "n": 1 }, { "n": 0 }] },
+      "gives": "number",
+      "cells": { "website": 1, "logo": 0, "brochure": 0, "photos": 0, "signs": 0, "old": 0, "empty": 0 }
+    },
+    {
+      "name": "words put together, whatever each is; what is empty adds nothing",
+      "kind": "project",
+      "en": "words(name, \" · \", Stage, Words)",
+      "fr": "texte(nom ; \" · \" ; Stage ; Words)",
+      "typed": ["name + \" · \" + Stage + Words"],
+      "tree": { "do": "words", "of": [{ "own": "name" }, { "t": " · " }, { "own": "stage" }, { "own": "words" }] },
+      "gives": "text",
+      "cells": {
+        "website": "Website · Under wayOak",
+        "logo": "Logo · Delivered",
+        "brochure": "Brochure · Quote, Deliveredsay \"oak\"",
+        "photos": "Photos · ",
+        "signs": "Shop signs · ",
+        "old": "Old site · ",
+        "empty": "Nothing filled · "
+      }
+    },
+    {
+      "name": "a quote inside words is typed twice",
+      "kind": "project",
+      "en": "Words = \"say \"\"oak\"\"\"",
+      "fr": "Words = \"say \"\"oak\"\"\"",
+      "typed": ["Words = “say \"oak\"”"],
+      "tree": { "do": "=", "of": [{ "own": "words" }, { "t": "say \"oak\"" }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 0, "brochure": 1, "photos": 0, "signs": 0, "old": 0, "empty": 0 }
+    },
+    {
+      "name": "is it empty",
+      "kind": "project",
+      "en": "empty(Deadline)",
+      "fr": "vide(Deadline)",
+      "typed": ["empty([Deadline])"],
+      "tree": { "do": "empty", "of": [{ "own": "deadline" }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 0, "brochure": 0, "photos": 1, "signs": 1, "old": 0, "empty": 1 }
+    },
+    {
+      "name": "a link is empty when it names nothing (what is in the Trash isn't counted)",
+      "kind": "client",
+      "en": "count(Projects) = 0",
+      "fr": "nombre(Projects) = 0",
+      "typed": ["empty(Projects)", "fr:vide(Projects)"],
+      "tree": { "do": "=", "of": [{ "how": "count", "link": "client_", "side": "to" }, { "n": 0 }] },
+      "gives": "tick",
+      "cells": { "bois": 0, "bakery": 0, "cycles": 0, "nobody": 1 }
+    },
+    {
+      "name": "its own tasks, steps aside: the share done",
+      "kind": "project",
+      "en": "done tasks ÷ (open tasks + done tasks)",
+      "fr": "tâches faites ÷ (tâches à faire + tâches faites)",
+      "tree": { "do": "/", "of": [{ "own": "done" }, { "do": "+", "of": [{ "own": "open" }, { "own": "done" }] }] },
+      "gives": "number",
+      "cells": { "website": 0.333333333333333, "logo": { "err": "zero" }, "brochure": 0.6, "photos": 1, "signs": 0, "old": 0, "empty": { "err": "zero" } }
+    },
+    {
+      "name": "the next time among its open tasks",
+      "kind": "project",
+      "en": "next time",
+      "fr": "prochaine date",
+      "tree": { "own": "next" },
+      "gives": "date",
+      "cells": { "website": "2026-12-16", "brochure": "2027-01-05" }
+    },
+    {
+      "name": "the sum across a link, of a calculation there; the Trash left out, the Archive in",
+      "kind": "client",
+      "en": "sum(Projects.Price)",
+      "fr": "somme(Projects.Price)",
+      "typed": ["SUM( projects . price )", "Projects.Price", "fr:sum(Projects.Price)"],
+      "tree": { "how": "sum", "link": "client_", "side": "to", "what": { "own": "price" } },
+      "gives": "number",
+      "cells": { "bois": 2910, "bakery": 1875, "cycles": 450, "nobody": 0 }
+    },
+    {
+      "name": "only where",
+      "kind": "client",
+      "en": "sum(Projects.Price where Paid)",
+      "fr": "somme(Projects.Price où Paid)",
+      "tree": { "how": "sum", "link": "client_", "side": "to", "what": { "own": "price" }, "only": { "own": "paid" } },
+      "gives": "number",
+      "cells": { "bois": 1920, "bakery": 720, "cycles": 450, "nobody": 0 }
+    },
+    {
+      "name": "where, with more than one thing to ask",
+      "kind": "client",
+      "en": "count(Projects where not(Paid) or Deadline < today)",
+      "fr": "nombre(Projects où non(Paid) ou Deadline < aujourd’hui)",
+      "tree": { "how": "count", "link": "client_", "side": "to", "only": { "do": "or", "of": [{ "do": "not", "of": [{ "own": "paid" }] }, { "do": "<", "of": [{ "own": "deadline" }, { "today": true }] }] } },
+      "gives": "number",
+      "cells": { "bois": 1, "bakery": 1, "cycles": 0, "nobody": 0 }
+    },
+    {
+      "name": "something worked out on each row there",
+      "kind": "client",
+      "en": "sum(Projects.(Hours × 2))",
+      "fr": "somme(Projects.(Hours × 2))",
+      "tree": { "how": "sum", "link": "client_", "side": "to", "what": { "do": "*", "of": [{ "own": "hours" }, { "n": 2 }] } },
+      "gives": "number",
+      "cells": { "bois": 100, "bakery": 66, "cycles": 18, "nobody": 0 }
+    },
+    {
+      "name": "an average of nothing is empty",
+      "kind": "client",
+      "en": "average(Projects.Rate)",
+      "fr": "moyenne(Projects.Rate)",
+      "tree": { "how": "average", "link": "client_", "side": "to", "what": { "own": "rate" } },
+      "gives": "number",
+      "cells": { "bois": 57.5, "bakery": 57.5, "cycles": 50 }
+    },
+    {
+      "name": "the smallest",
+      "kind": "client",
+      "en": "smallest(Projects.Hours)",
+      "fr": "minimum(Projects.Hours)",
+      "typed": ["min(Projects.Hours)"],
+      "tree": { "how": "smallest", "link": "client_", "side": "to", "what": { "own": "hours" } },
+      "gives": "number",
+      "cells": { "bois": 18, "bakery": 12, "cycles": 9 }
+    },
+    {
+      "name": "the largest, of dates too",
+      "kind": "client",
+      "en": "largest(Projects.Deadline)",
+      "fr": "maximum(Projects.Deadline)",
+      "tree": { "how": "largest", "link": "client_", "side": "to", "what": { "own": "deadline" } },
+      "gives": "date",
+      "cells": { "bois": "2027-01-08", "bakery": "2026-12-15" }
+    },
+    {
+      "name": "the earliest date, and the latest",
+      "kind": "client",
+      "en": "latest(Projects.Deadline) − earliest(Projects.Deadline)",
+      "fr": "dernier(Projects.Deadline) − premier(Projects.Deadline)",
+      "tree": {
+        "do": "days",
+        "of": [
+          { "how": "earliest", "link": "client_", "side": "to", "what": { "own": "deadline" } },
+          { "how": "latest", "link": "client_", "side": "to", "what": { "own": "deadline" } }
+        ]
+      },
+      "gives": "number",
+      "cells": { "bois": 38, "bakery": 0 }
+    },
+    {
+      "name": "how many have something there: dates filled; ticks, how many are ticked",
+      "kind": "client",
+      "en": "count(Projects.Deadline) + count(Projects.Paid)",
+      "fr": "nombre(Projects.Deadline) + nombre(Projects.Paid)",
+      "tree": {
+        "do": "+",
+        "of": [
+          { "how": "count", "link": "client_", "side": "to", "what": { "own": "deadline" } },
+          { "how": "count", "link": "client_", "side": "to", "what": { "own": "paid" } }
+        ]
+      },
+      "gives": "number",
+      "cells": { "bois": 3, "bakery": 2, "cycles": 1, "nobody": 0 }
+    },
+    {
+      "name": "the share ticked, out of a hundred",
+      "kind": "client",
+      "en": "share(Projects.Paid)",
+      "fr": "part(Projects.Paid)",
+      "tree": { "how": "share", "link": "client_", "side": "to", "what": { "own": "paid" } },
+      "gives": "number",
+      "cells": { "bois": 50, "bakery": 50, "cycles": 100 }
+    },
+    {
+      "name": "the names joined, in the order they were made",
+      "kind": "client",
+      "en": "join(Projects.name)",
+      "fr": "liste(Projects.nom)",
+      "typed": ["join(Projects)", "Projects", "fr:liste(Projects)"],
+      "tree": { "how": "join", "link": "client_", "side": "to", "what": { "own": "name" } },
+      "gives": "text",
+      "cells": { "bois": "Website, Brochure", "bakery": "Logo, Shop signs", "cycles": "Photos" }
+    },
+    {
+      "name": "the tasks of what is linked",
+      "kind": "client",
+      "en": "sum(Projects.open tasks)",
+      "fr": "somme(Projects.tâches à faire)",
+      "tree": { "how": "sum", "link": "client_", "side": "to", "what": { "own": "open" } },
+      "gives": "number",
+      "cells": { "bois": 4, "bakery": 1, "cycles": 0, "nobody": 0 }
+    },
+    {
+      "name": "the link's own side: a number of the one thing it names",
+      "kind": "project",
+      "en": "Hours × sum(Client.Discount)",
+      "fr": "Hours × somme(Client.Discount)",
+      "typed": ["Hours × Client.Discount"],
+      "tree": { "do": "*", "of": [{ "own": "hours" }, { "how": "sum", "link": "client_", "side": "from", "what": { "own": "discount" } }] },
+      "gives": "number",
+      "cells": { "website": 0, "logo": 60, "brochure": 0, "photos": 0, "signs": 105, "old": 0 }
+    },
+    {
+      "name": "a link to anything counts plain notes too, in the link's own order",
+      "kind": "project",
+      "en": "join(See.name)",
+      "fr": "liste(See.nom)",
+      "tree": { "how": "join", "link": "see", "side": "from", "what": { "own": "name" } },
+      "gives": "text",
+      "cells": { "website": "A plain note, Logo", "logo": "Website" }
+    },
+    {
+      "name": "divided by zero counts as empty in a sum",
+      "kind": "client",
+      "en": "sum(Projects.(10 ÷ (Hours − 18)))",
+      "fr": "somme(Projects.(10 ÷ (Hours − 18)))",
+      "tree": { "how": "sum", "link": "client_", "side": "to", "what": { "do": "/", "of": [{ "n": 10 }, { "do": "-", "of": [{ "own": "hours" }, { "n": 18 }] }] } },
+      "gives": "number",
+      "cells": { "bois": 0.714285714285714, "bakery": 1.66666666666667, "cycles": -1.11111111111111, "nobody": 0 }
+    },
+    {
+      "name": "a date typed is that date, not a subtraction",
+      "kind": "project",
+      "en": "Deadline < 2027-01-01",
+      "fr": "Deadline < 2027-01-01",
+      "typed": ["2027-01-01 > Deadline", "Deadline < \"2027-01-01\""],
+      "tree": { "do": "<", "of": [{ "own": "deadline" }, { "t": "2027-01-01" }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 1, "brochure": 1, "photos": 0, "signs": 0, "old": 1, "empty": 0 }
+    },
+    {
+      "name": "thousands may stand apart; a ; says the comma is a decimal's, whatever Dobo speaks",
+      "kind": "client",
+      "en": "round(1920.5, 0)",
+      "fr": "arrondi(1920,5 ; 0)",
+      "typed": ["round(1 920.50,0)", "arrondi(1 920,5 ; 0)", "fr:arrondi(1920.5;0)"],
+      "tree": { "do": "round", "of": [{ "n": 1920.5 }, { "n": 0 }] },
+      "gives": "number",
+      "cells": { "bois": 1921, "bakery": 1921, "cycles": 1921, "nobody": 1921 }
+    },
+    {
+      "name": "a number or a date among words is written as people write it (here in English)",
+      "kind": "project",
+      "en": "words(\"by \", Deadline, \", \", 1.5)",
+      "fr": "texte(\"by \" ; Deadline ; \", \" ; 1,5)",
+      "tree": { "do": "words", "of": [{ "t": "by " }, { "own": "deadline" }, { "t": ", " }, { "n": 1.5 }] },
+      "gives": "text",
+      "cells": { "website": "by 8 Jan 2027, 1.5", "logo": "by 15 Dec 2026, 1.5", "brochure": "by 1 Dec 2026, 1.5", "photos": "by , 1.5", "signs": "by , 1.5", "old": "by 1 Jan 2020, 1.5", "empty": "by , 1.5" }
+    },
+    {
+      "name": "the same words, whatever their capitals; no words at all is nothing",
+      "kind": "project",
+      "en": "Words = \"OAK\" or Words = \"\"",
+      "fr": "Words = \"OAK\" ou Words = \"\"",
+      "tree": { "do": "or", "of": [{ "do": "=", "of": [{ "own": "words" }, { "t": "OAK" }] }, { "do": "=", "of": [{ "own": "words" }, { "t": "" }] }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 1, "brochure": 0, "photos": 1, "signs": 1, "old": 1, "empty": 1 }
+    },
+    {
+      "name": "what says yes or no is counted as a tick is: the yeses",
+      "kind": "client",
+      "en": "count(Projects.(Hours > 12))",
+      "fr": "nombre(Projects.(Hours > 12))",
+      "tree": { "how": "count", "link": "client_", "side": "to", "what": { "do": "<", "of": [{ "n": 12 }, { "own": "hours" }] } },
+      "gives": "number",
+      "cells": { "bois": 2, "bakery": 1, "cycles": 0, "nobody": 0 }
+    },
+    {
+      "name": "numbers are what they show, inside a calculation too: 1.1 + 2.2 is 3.3",
+      "kind": "client",
+      "en": "if(1.1 + 2.2 = 3.3, \"Paid\", \"Due\")",
+      "fr": "si(1,1 + 2,2 = 3,3 ; \"Paid\" ; \"Due\")",
+      "tree": { "do": "if", "of": [{ "do": "=", "of": [{ "do": "+", "of": [{ "n": 1.1 }, { "n": 2.2 }] }, { "n": 3.3 }] }, { "t": "Paid" }, { "t": "Due" }] },
+      "gives": "text",
+      "cells": { "bois": "Paid", "bakery": "Paid", "cycles": "Paid", "nobody": "Paid" }
+    },
+    {
+      "name": "… and neither more nor less",
+      "kind": "client",
+      "en": "1.1 + 2.2 > 3.3 or 0.1 × 3 > 0.3",
+      "fr": "1,1 + 2,2 > 3,3 ou 0,1 × 3 > 0,3",
+      "tree": { "do": "or", "of": [{ "do": "<", "of": [{ "n": 3.3 }, { "do": "+", "of": [{ "n": 1.1 }, { "n": 2.2 }] }] }, { "do": "<", "of": [{ "n": 0.3 }, { "do": "*", "of": [{ "n": 0.1 }, { "n": 3 }] }] }] },
+      "gives": "tick",
+      "cells": { "bois": 0, "bakery": 0, "cycles": 0, "nobody": 0 }
+    },
+    {
+      "name": "… and among words",
+      "kind": "client",
+      "en": "words(1.1 + 2.2, \" €\")",
+      "fr": "texte(1,1 + 2,2 ; \" €\")",
+      "typed": ["1.1 + 2.2 + \" €\""],
+      "tree": { "do": "words", "of": [{ "do": "+", "of": [{ "n": 1.1 }, { "n": 2.2 }] }, { "t": " €" }] },
+      "gives": "text",
+      "cells": { "bois": "3.3 €", "bakery": "3.3 €", "cycles": "3.3 €", "nobody": "3.3 €" }
+    },
+    {
+      "name": "… and in days: 115, not 114",
+      "kind": "client",
+      "en": "2026-12-01 + 1.15 × 100",
+      "fr": "2026-12-01 + 1,15 × 100",
+      "tree": { "do": "plus", "of": [{ "t": "2026-12-01" }, { "do": "*", "of": [{ "n": 1.15 }, { "n": 100 }] }] },
+      "gives": "date",
+      "cells": { "bois": "2027-03-26", "bakery": "2027-03-26", "cycles": "2027-03-26", "nobody": "2027-03-26" }
+    },
+    {
+      "name": "what is left of a large amount is no finer than the amount was",
+      "kind": "client",
+      "en": "1920.1 − 1920",
+      "fr": "1920,1 − 1920",
+      "tree": { "do": "-", "of": [{ "n": 1920.1 }, { "n": 1920 }] },
+      "gives": "number",
+      "cells": { "bois": 0.1, "bakery": 0.1, "cycles": 0.1, "nobody": 0.1 }
+    },
+    {
+      "name": "a sum of small parts is clean",
+      "kind": "client",
+      "en": "sum(Projects.(Hours × 0.1)) = 0.1 × sum(Projects.Hours)",
+      "fr": "somme(Projects.(Hours × 0,1)) = 0,1 × somme(Projects.Hours)",
+      "tree": { "do": "=", "of": [{ "how": "sum", "link": "client_", "side": "to", "what": { "do": "*", "of": [{ "own": "hours" }, { "n": 0.1 }] } }, { "do": "*", "of": [{ "n": 0.1 }, { "how": "sum", "link": "client_", "side": "to", "what": { "own": "hours" } }] }] },
+      "gives": "tick",
+      "cells": { "bois": 1, "bakery": 1, "cycles": 1, "nobody": 1 }
+    },
+    {
+      "name": "a third, three times, is whole again",
+      "kind": "client",
+      "en": "10 ÷ 3 × 3 = 10",
+      "fr": "10 ÷ 3 × 3 = 10",
+      "tree": { "do": "=", "of": [{ "do": "*", "of": [{ "do": "/", "of": [{ "n": 10 }, { "n": 3 }] }, { "n": 3 }] }, { "n": 10 }] },
+      "gives": "tick",
+      "cells": { "bois": 1, "bakery": 1, "cycles": 1, "nobody": 1 }
+    },
+    {
+      "name": "… and what is left of it stays a third",
+      "kind": "client",
+      "en": "(10 ÷ 3 − 3) × 3",
+      "fr": "(10 ÷ 3 − 3) × 3",
+      "tree": { "do": "*", "of": [{ "do": "-", "of": [{ "do": "/", "of": [{ "n": 10 }, { "n": 3 }] }, { "n": 3 }] }, { "n": 3 }] },
+      "gives": "number",
+      "cells": { "bois": 1, "bakery": 1, "cycles": 1, "nobody": 1 }
+    },
+    {
+      "name": "fifteen figures: the cents of a hundred million",
+      "kind": "client",
+      "en": "123456789.12 + 0",
+      "fr": "123456789,12 + 0",
+      "tree": { "do": "+", "of": [{ "n": 123456789.12 }, { "n": 0 }] },
+      "gives": "number",
+      "cells": { "bois": 123456789.12, "bakery": 123456789.12, "cycles": 123456789.12, "nobody": 123456789.12 }
+    },
+    {
+      "name": "a large number rounded stays itself",
+      "kind": "client",
+      "en": "round(98765432109.5, 0)",
+      "fr": "arrondi(98765432109,5 ; 0)",
+      "typed": ["round(98 765 432 109.5)"],
+      "tree": { "do": "round", "of": [{ "n": 98765432109.5 }, { "n": 0 }] },
+      "gives": "number",
+      "cells": { "bois": 98765432110, "bakery": 98765432110, "cycles": 98765432110, "nobody": 98765432110 }
+    },
+    {
+      "name": "the last figure half away from zero, as the rest",
+      "kind": "client",
+      "en": "1 ÷ 4194304",
+      "fr": "1 ÷ 4194304",
+      "tree": { "do": "/", "of": [{ "n": 1 }, { "n": 4194304 }] },
+      "gives": "number",
+      "cells": { "bois": 2.38418579101563e-07, "bakery": 2.38418579101563e-07, "cycles": 2.38418579101563e-07, "nobody": 2.38418579101563e-07 }
+    },
+    {
+      "name": "a very small and a very large one, written out among words",
+      "kind": "client",
+      "en": "words(1 ÷ 4194304, \" \", 1000000000000 × 1000000000000)",
+      "fr": "texte(1 ÷ 4194304 ; \" \" ; 1000000000000 × 1000000000000)",
+      "tree": { "do": "words", "of": [{ "do": "/", "of": [{ "n": 1 }, { "n": 4194304 }] }, { "t": " " }, { "do": "*", "of": [{ "n": 1000000000000 }, { "n": 1000000000000 }] }] },
+      "gives": "text",
+      "cells": { "bois": "0.000000238418579101563 1000000000000000000000000", "bakery": "0.000000238418579101563 1000000000000000000000000", "cycles": "0.000000238418579101563 1000000000000000000000000", "nobody": "0.000000238418579101563 1000000000000000000000000" }
+    },
+    {
+      "name": "nothing is never below nothing",
+      "kind": "client",
+      "en": "words(0 × (−1), \" h\")",
+      "fr": "texte(0 × (−1) ; \" h\")",
+      "typed": ["0 × −1 + \" h\""],
+      "tree": { "do": "words", "of": [{ "do": "*", "of": [{ "n": 0 }, { "n": -1 }] }, { "t": " h" }] },
+      "gives": "text",
+      "cells": { "bois": "0 h", "bakery": "0 h", "cycles": "0 h", "nobody": "0 h" }
+    },
+    {
+      "name": "a choice kept under words is read by its name, a number as its words; what was written since as it is",
+      "kind": "project",
+      "en": "words(Was stage, \"|\", Was hours)",
+      "fr": "texte(Was stage ; \"|\" ; Was hours)",
+      "typed": ["Was stage + \"|\" + Was hours"],
+      "tree": { "do": "words", "of": [{ "own": "was_stage" }, { "t": "|" }, { "own": "was_hours" }] },
+      "gives": "text",
+      "cells": { "website": "Quote, Under way|32.5", "logo": "|", "brochure": "Written since|", "photos": "|", "signs": "|", "old": "|", "empty": "|" }
+    },
+    {
+      "name": "a choice called as a date is counted by its name",
+      "kind": "project",
+      "en": "Batch = 2026-12-21",
+      "fr": "Batch = 2026-12-21",
+      "typed": ["Batch = \"2026-12-21\""],
+      "tree": { "do": "=", "of": [{ "own": "batch" }, { "t": "2026-12-21" }] },
+      "gives": "tick",
+      "cells": { "website": 1, "logo": 0, "brochure": 0, "photos": 0, "signs": 0, "old": 0, "empty": 0 }
+    },
+    {
+      "name": "another way to say not",
+      "kind": "project",
+      "en": "not(Paid)",
+      "fr": "non(Paid)",
+      "typed": ["not Paid", "pas Paid", "fr:pas(Paid)", "fr:pas Paid"],
+      "tree": { "do": "not", "of": [{ "own": "paid" }] },
+      "gives": "tick",
+      "cells": { "website": 0, "logo": 0, "brochure": 1, "photos": 0, "signs": 1, "old": 0, "empty": 1 }
+    },
+    {
+      "name": "accents typed apart, or left out, whatever the letter; more than one space",
+      "kind": "project",
+      "en": "Śnieg žő + open tasks",
+      "fr": "Śnieg žő + tâches à faire",
+      "typed": ["snieg  zo + open  tasks", "Śnieg žő + tâches  à faire", "fr:SNIEG ZO + TACHES A FAIRE"],
+      "tree": { "do": "+", "of": [{ "own": "snow" }, { "own": "open" }] },
+      "gives": "number",
+      "cells": { "website": 5, "logo": 0, "brochure": 2, "photos": 0, "signs": 1, "old": 1, "empty": 0 }
+    },
+    {
+      "name": "no words at all where a date goes is nothing",
+      "kind": "project",
+      "en": "month(\"\")",
+      "fr": "mois(\"\")",
+      "tree": { "do": "month", "of": [{ "t": "" }] },
+      "gives": "number",
+      "cells": {}
+    }
+  ],
+  "refused": [
+    { "kind": "project", "en": "Hours × Cost", "why": "unread", "names": ["Cost"] },
+    { "kind": "project", "en": "e\u0301te\u0301 <", "why": "unread", "names": ["été"] },
+    { "kind": "project", "en": "Deadline <e\u0301  te\u0301", "why": "unread", "names": ["é  té"] },
+    { "kind": "project", "en": "\"e\u0301\" ×", "why": "unread", "names": ["\"é\" ×"] },
+    { "kind": "project", "en": "Hours ×", "why": "unread", "names": ["Hours ×"] },
+    { "kind": "project", "en": "(Hours", "why": "unread", "names": ["(Hours"] },
+    { "kind": "project", "en": "Hours Rate", "why": "unread", "names": ["Rate"] },
+    { "kind": "project", "en": "median(Hours)", "why": "unread", "names": ["median"] },
+    { "kind": "project", "en": "[Nothing here] + 1", "why": "unread", "names": ["Nothing here"] },
+    { "kind": "project", "en": "2026-13-45 + 1", "why": "unread", "names": ["2026-13-45"] },
+    { "kind": "project", "en": "\"late", "why": "unread", "names": ["\"late"] },
+    { "kind": "project", "en": "", "why": "unread", "names": [""] },
+    { "kind": "project", "en": "Words × 2", "why": "type", "names": ["number", "Words"] },
+    { "kind": "project", "en": "Deadline × 2", "why": "type", "names": ["number", "Deadline"] },
+    { "kind": "project", "en": "if(Paid, \"late\", 5)", "why": "type", "names": ["text", "5"] },
+    { "kind": "project", "en": "Deadline < 5", "why": "type", "names": ["date", "5"] },
+    { "kind": "client", "en": "sum(Projects.name)", "why": "type", "names": ["number", "name"] },
+    { "kind": "client", "en": "earliest(Projects.Hours)", "why": "type", "names": ["date", "Hours"] },
+    { "kind": "client", "en": "sum(Projects)", "why": "type", "names": ["number", "Projects"] },
+    { "kind": "client", "en": "sum(Projects.(sum(Client.Discount)))", "why": "unread", "names": ["sum"] },
+    { "kind": "project", "en": "if(Hours > 1,000, 50)", "why": "unread", "names": ["1,000"] },
+    { "kind": "project", "en": "round(Hours ÷ 1,920,500.25)", "why": "unread", "names": ["1,920,500.25"] },
+    { "kind": "project", "en": "if(Paid,100,200)", "why": "unread", "names": ["100,200"] },
+    { "kind": "project", "en": "Deadline + Deadline", "why": "type", "names": ["number", "Deadline"] },
+    { "kind": "project", "en": "Words × 2 + Cost", "why": "unread", "names": ["Cost"] },
+    { "kind": "project", "en": "Deadline = \"soon\"", "why": "type", "names": ["date", "\"soon\""] },
+    { "kind": "project", "en": "Paid = \"soon\"", "why": "type", "names": ["number", "\"soon\""] },
+    { "kind": "project", "en": "Words < 2026-12-21", "why": "type", "names": ["text", "2026-12-21"] }
+  ],
+  "loops": [
+    { "name": "its own detail", "set": [["price", "project", "Price", { "do": "+", "of": [{ "own": "price" }, { "n": 1 }] }]], "names": ["Project › Price", "Project › Price"] },
+    {
+      "name": "two details of one kind",
+      "set": [
+        ["cost", "project", "Cost", { "do": "*", "of": [{ "own": "margin" }, { "n": 2 }] }],
+        ["margin", "project", "Margin", { "do": "-", "of": [{ "own": "cost" }, { "n": 1 }] }]
+      ],
+      "names": ["Project › Margin", "Project › Cost", "Project › Margin"]
+    },
+    {
+      "name": "through a link and its other side, whatever the things linked",
+      "set": [
+        ["billed", "client", "Billed", { "how": "sum", "link": "client_", "side": "to", "what": { "own": "price" } }],
+        ["price", "project", "Price", { "do": "*", "of": [{ "own": "hours" }, { "how": "sum", "link": "client_", "side": "from", "what": { "own": "billed" } }] }]
+      ],
+      "names": ["Project › Price", "Client › Billed", "Project › Price"]
+    },
+    {
+      "name": "in an only where",
+      "set": [
+        ["billed", "client", "Billed", { "how": "count", "link": "client_", "side": "to", "only": { "own": "big" } }],
+        ["big", "project", "Big", { "do": "<", "of": [{ "n": 3 }, { "how": "sum", "link": "client_", "side": "from", "what": { "own": "billed" } }] }]
+      ],
+      "names": ["Project › Big", "Client › Billed", "Project › Big"]
+    }
+  ],
+  "held": [
+    ["text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000002", "Under way", "Under way"],
+    ["web", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000001 aa000003", "Quote, Delivered", "Quote, Delivered"],
+    ["text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }], "lost": ["aa000009"] }, "aa000009", null, ""],
+    ["text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }], "lost": ["aa000009"] }, "aa000009 aa000003", "Delivered", "Delivered"],
+    ["text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000009", "aa000009", "aa000009"],
+    ["text", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "Quote", "Quote", "Quote"],
+    ["text", {}, "aa000002", "aa000002", "aa000002"],
+    ["text", { "unit": " €" }, 1234.5, "1234.5", "1234.5"],
+    ["web", {}, 1e-07, "0.0000001", "0.0000001"],
+    ["text", {}, "2027-01-08", "2027-01-08", "2027-01-08"],
+    ["number", {}, 32, 32, "32"],
+    ["number", {}, "about 300", "about 300", ""],
+    ["number", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000002", "Under way", ""],
+    ["tick", {}, 32, 1, "1"],
+    ["tick", {}, 0, null, "0"],
+    ["tick", {}, "yes", "yes", "0"],
+    ["date", {}, "2027-01-08", "2027-01-08", "8 Jan 2027"],
+    ["date", {}, "about May", "about May", ""],
+    ["date", {}, 32, "32", ""],
+    ["date", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000002", "Under way", ""],
+    ["choice", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "aa000003 aa000001", "aa000003 aa000001", "Quote, Delivered"],
+    ["choice", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, "Quote", "Quote", ""],
+    ["choice", { "choices": [{ "id": "aa000001", "name": "Quote" }, { "id": "aa000002", "name": "Under way" }, { "id": "aa000003", "name": "Delivered" }] }, 32, "32", ""]
+  ]
+}

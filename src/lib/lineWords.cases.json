@@ -1,0 +1,21 @@
+[
+  { "words": "Check every picture in", "name": "Photos", "says": "Check every picture in Photos" },
+  { "words": "  Check every picture in ", "name": " Photos ", "says": "Check every picture in Photos" },
+  { "words": "Give Dune back to Paul", "name": "Dune", "says": "Give Dune back to Paul" },
+  { "words": "Give DUNE back", "name": "Dune", "says": "Give DUNE back" },
+  { "words": "Read dunes again", "name": "Dune", "says": "Read dunes again Dune" },
+  { "words": "Bake the banana bread for", "name": "Ana", "says": "Bake the banana bread for Ana" },
+  { "words": "Ask Mariana, then Ana", "name": "Ana", "says": "Ask Mariana, then Ana" },
+  { "words": "Finish “Website”.", "name": "Website", "says": "Finish “Website”." },
+  { "words": "Écrire à", "name": "Élodie", "says": "Écrire à Élodie" },
+  { "words": "Écrire à élodie", "name": "Élodie", "says": "Écrire à élodie" },
+  { "words": "Relire l’œuvre", "name": "Œuvre", "says": "Relire l’œuvre" },
+  { "words": "Room 12", "name": "1", "says": "Room 12 1" },
+  { "words": "Plan (2)", "name": "(2)", "says": "Plan (2)" },
+  { "words": "Order C++ books", "name": "C++", "says": "Order C++ books" },
+  { "words": "", "name": "Photos", "says": "Photos" },
+  { "words": "Call the printer", "name": "", "says": "Call the printer" },
+  { "words": " Call the printer ", "name": "  ", "says": " Call the printer " },
+  { "words": "Sort the 📷 pictures", "name": "📷", "says": "Sort the 📷 pictures" },
+  { "words": "Sort the pictures of", "name": "Été 📷", "says": "Sort the pictures of Été 📷" }
+]

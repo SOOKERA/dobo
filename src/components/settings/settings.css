@@ -1,0 +1,897 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. */
+/* Settings' widgets: rows, switches, choices, keys, notes, backups (moved from Settings.svelte's
+   own styles), and a page's parts and its rows that open something. Imported once by the shell
+   (Settings.svelte); every rule under .settings-sheet, so nothing outside Settings is touched. */
+
+/* What a search sets aside (lib/settingsSearch.ts). */
+.settings-sheet .gone {
+  display: none !important;
+}
+/* A page's part: under a rule, its title a quiet heading (kit: part()). A part that goes on from
+   the one above (`cont`: General's Note size and Start) has no rule and no room of its own. */
+.settings-sheet .part {
+  padding: var(--s4) 0;
+  border-top: 1px solid var(--line);
+}
+.settings-sheet .part.cont {
+  margin-top: calc(-1 * var(--s4));
+  padding-top: 0;
+  border-top: 0;
+}
+.settings-sheet .part > h3 {
+  margin: 0 0 var(--s1);
+  font-family: inherit;
+  font-size: var(--t-md);
+  font-weight: 600;
+  color: var(--soft);
+}
+.settings-sheet h4 {
+  margin: var(--s4) 0 var(--s1);
+  font-size: var(--t-md);
+  font-weight: 600;
+  color: var(--soft);
+}
+/* A row that opens something (GoRow): the whole row a button, a chevron at its end. */
+.settings-sheet button.line.go {
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--t-base);
+  text-align: left;
+  cursor: pointer;
+}
+.settings-sheet .line.go > .chev {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  margin-right: -4px;
+  color: var(--icon);
+  transition: transform 0.2s var(--ease-out), color 0.15s;
+}
+/* (Pointed at: its chevron in ink, the row's only change, as a quiet "this opens".) */
+.settings-sheet button.line.go:hover > .chev {
+  color: var(--ink);
+}
+.settings-sheet .line.go[aria-expanded="true"] > .chev {
+  transform: rotate(90deg);
+}
+.settings-sheet .line.go .count {
+  color: var(--muted);
+}
+.settings-sheet small,
+.settings-sheet .note,
+.settings-sheet .mode-text {
+  text-wrap: pretty;
+}
+
+/* (Its height rounded to a whole px, its cards' words as they are (lines of 17.4 px): every
+   .settings-sheet section below starts on a whole pixel. Each section is drawn on its own (`content-visibility`),
+   its place snapped to a whole pixel: a fraction above them set some of their words 1 px off.
+   Covers, the Settings 1 px.) */
+.settings-sheet .modes {
+  height: calc-size(auto, round(size, 1px));
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s3);
+  margin-bottom: var(--s2);
+}
+.settings-sheet .mode {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s3);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.settings-sheet .mode.on {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.settings-sheet .mode:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.settings-sheet .pic {
+  position: relative;
+  height: 64px;
+  border-radius: var(--r-md);
+  background: linear-gradient(160deg, #6a7b86, #3f4c57);
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.settings-sheet .pic span {
+  position: absolute;
+  border-radius: 5px;
+  background: #f2f0eb;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+.settings-sheet .pic.docked span {
+  right: 5px;
+  top: 5px;
+  bottom: 5px;
+  width: 34%;
+}
+.settings-sheet .pic.floating span {
+  left: 38%;
+  top: 14px;
+  width: 40%;
+  height: 38px;
+}
+.settings-sheet .mode-name {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+}
+.settings-sheet .mode-text {
+  font-size: var(--t-sm);
+  line-height: 1.45;
+  color: var(--soft);
+}
+.settings-sheet .line {
+  position: relative;
+  min-height: 44px;
+  /* (What two lines leave above and under them in 44 px: more lines keep it too, clear of the
+     choices over and under the row.) */
+  padding-block: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  font-size: var(--t-base);
+}
+.settings-sheet .line > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-sheet .about-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+/* A row with choices (`opts`: a row of choices, keys, a button that swaps): when the words and
+   the choices can't share the width (a narrow panel, longer French words), the choices go under
+   the words instead of squeezing them. (A class, not `:has()`: one of those over a span made
+   every element added anywhere in Dobo restyle all its spans.) */
+.settings-sheet .line.opts {
+  flex-wrap: wrap;
+  row-gap: var(--s2);
+  padding-block: 6px;
+}
+.settings-sheet .line.opts > span:first-child {
+  flex: 1 1 200px;
+}
+/* (Width: five sizes beside its words from Wide up, in French too, so picking a wider one never
+   moves them from under the words to beside them.) */
+.settings-sheet .line.opts.width-row > span:first-child {
+  flex-basis: 160px;
+}
+/* (Help's two tours, one under the other, each with a line or more about it: never touching in a
+   narrow panel.) */
+.settings-sheet .line.tour-row {
+  padding-block: 6px;
+}
+/* B: every page's first words on the search field's middle line (Pages.svelte puts a first row
+   38 px tall there). Keyboard's first row is 42 (its Change button), so its words go up 2 (its
+   room above is 4, not 6); Help's is a tour, two lines tall, so its title comes down to that
+   line. */
+.settings-sheet .pages[data-layout="B"]:not(.finding) .page > h2 + .part[data-part="shortcuts"] > .line:first-child {
+  padding-top: 4px;
+}
+.settings-sheet .pages[data-layout="B"]:not(.finding) .page > h2 + .part[data-part="help"] > .line.tour-row:first-child {
+  margin-top: 4.5px;
+}
+/* Updates: "Dobo 1.2.0 · Installed", the kind said quietly after the version. */
+.settings-sheet .upd-kind {
+  color: var(--muted);
+}
+/* What the ready version brings: right under its line, as an error would be, with the same
+   room before the switch. */
+.settings-sheet .note.upd-notes {
+  margin: 0 0 var(--s2);
+}
+/* Check for updates · Checking…: the button keeps the width of its longer words, so starting a
+   check never moves it under the words (or back) in a narrow panel. */
+.settings-sheet .both {
+  display: grid;
+}
+.settings-sheet .both > * {
+  grid-area: 1 / 1;
+}
+.settings-sheet .both > .off {
+  visibility: hidden;
+}
+/* (Updates' Check for updates / Restart now: the button keeps its width, never over the words.) */
+.settings-sheet .line > .aswap {
+  flex-shrink: 0;
+}
+.settings-sheet .line.lang {
+  margin-top: var(--s3);
+}
+/* "Every day at [17:30]", "When [10] things wait": the field sits in the sentence. */
+.settings-sheet .line > span.sentence {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.settings-sheet small {
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+.settings-sheet .check {
+  cursor: pointer;
+}
+.settings-sheet .check input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.settings-sheet .sw {
+  width: 42px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 13px;
+  background: var(--edge);
+  position: relative;
+  transition: background-color 0.2s;
+}
+.settings-sheet .sw::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  transition: transform 0.25s var(--ease-out);
+}
+.settings-sheet .check input:checked + .sw {
+  background: var(--ink);
+}
+.settings-sheet .check input:checked + .sw::after {
+  transform: translateX(16px);
+}
+.settings-sheet .check input:focus-visible + .sw {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.settings-sheet .keys {
+  font-size: var(--t-sm);
+  font-weight: 500;
+  color: var(--soft);
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--r-sm);
+  background: var(--card);
+  white-space: nowrap;
+}
+.settings-sheet .keys.rec {
+  border-color: var(--ink);
+  color: var(--ink);
+  animation: rec 1.2s ease-in-out infinite;
+}
+@keyframes rec {
+  50% {
+    opacity: 0.55;
+  }
+}
+/* Reduced motion: no pulse; the dark frame and "Press the new keys…" say it is listening. */
+@media (prefers-reduced-motion: reduce) {
+  .settings-sheet .keys.rec {
+    animation: none;
+  }
+}
+.settings-sheet .keyset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-sheet div.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--chip);
+  flex-shrink: 0;
+}
+.settings-sheet div.seg > button {
+  height: 28px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: var(--t-md);
+  color: var(--soft);
+  cursor: pointer;
+}
+.settings-sheet div.seg > button.on {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.settings-sheet div.seg > button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+/* Each choice as wide as its words, the spare room shared out: "Follow Windows" stays on one
+   line even in a narrow panel. */
+.settings-sheet .tabs.appear {
+  max-width: none;
+  grid-template-columns: repeat(4, auto);
+}
+.settings-sheet .tabs.appear button {
+  padding: 0 var(--s2);
+  white-space: nowrap;
+}
+.settings-sheet .appear-hours {
+  margin-top: var(--s3);
+}
+.settings-sheet .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(min-content, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-md);
+  background: var(--chip);
+  max-width: 420px;
+}
+/* (Three choices: Names on each line.) */
+.settings-sheet .tabs.three {
+  grid-template-columns: repeat(3, minmax(min-content, 1fr));
+}
+/* (Two choices: Settings › The Wall.) */
+.settings-sheet .tabs.two {
+  grid-template-columns: repeat(2, minmax(min-content, 1fr));
+}
+.settings-sheet .tabs button {
+  height: 30px;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  font-size: var(--t-md);
+  color: var(--soft);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.settings-sheet .tabs button.on {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+/* The screens drawn as they stand: as wide as there is room for, up to 480 px, and never taller than
+   200 (a screen on its side, or one above another). A whole number of px high, as `.modes` above:
+   every part below starts on a whole pixel. */
+.settings-sheet .screens-room {
+  container: screens / inline-size;
+  margin: var(--s2) 0 var(--s3);
+}
+.settings-sheet .screens {
+  --w: min(100cqw, 480px, calc(200px * var(--ratio)));
+  position: relative;
+  width: var(--w);
+  height: round(calc(var(--w) / var(--ratio)), 1px);
+}
+.settings-sheet .screen {
+  position: absolute;
+  border: 1.5px solid var(--box);
+  border-radius: 6px;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  container: screen / size;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s, opacity 0.15s;
+}
+.settings-sheet .screen.dim {
+  opacity: 0.7;
+}
+.settings-sheet .screen.on {
+  border: 2px solid var(--ink);
+  background: var(--chip);
+}
+.settings-sheet .screen .num {
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+}
+.settings-sheet .screen .res {
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--muted);
+}
+.settings-sheet .screen .res i {
+  font-style: normal;
+}
+/* (Many screens, or a narrow panel: "main" under the size, never past the box's edge; then, too low
+   for three lines, the number a size down and "main" left out.) */
+@container screen (max-width: 124px) {
+  .settings-sheet .screen .res .main {
+    display: block;
+  }
+  .settings-sheet .screen .res i {
+    display: none;
+  }
+}
+@container screen (max-width: 124px) and (max-height: 52px) {
+  .settings-sheet .screen .num {
+    font-size: 16px;
+  }
+  .settings-sheet .screen .res .main {
+    display: none;
+  }
+}
+/* (A very small one in a long row: its number alone; its size is in its name, said aloud.) */
+@container screen (max-height: 36px) {
+  .settings-sheet .screen .res {
+    display: none;
+  }
+}
+/* (A dimmed screen's small print stays readable through its dimming.) */
+.settings-sheet .screen.dim .res {
+  color: var(--ink);
+}
+/* The seven days on one row at every width: each shares the room, up to 46 px. */
+.settings-sheet .days {
+  display: flex;
+  gap: 6px;
+  margin: var(--s2) 0;
+}
+.settings-sheet .days button {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 46px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  font-size: var(--t-md);
+  color: var(--soft);
+  cursor: pointer;
+}
+.settings-sheet .days button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+  font-weight: 500;
+}
+.settings-sheet .hours {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  font-size: var(--t-base);
+}
+.settings-sheet .hours label {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.settings-sheet input.inline {
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  font: inherit;
+  font-size: var(--t-base);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.settings-sheet input.inline {
+  height: 30px;
+  margin: 0 4px;
+}
+.settings-sheet input.inline.num {
+  width: 58px;
+  text-align: center;
+}
+.settings-sheet .soft {
+  color: var(--muted);
+}
+/* The swapping note keeps the note's spacing on its box (so it still meets its neighbours'
+   margins the same way). */
+.settings-sheet .note-room {
+  margin: var(--s2) 0 0;
+}
+.settings-sheet .note-stack {
+  position: relative;
+  display: grid;
+}
+.settings-sheet .note-stack > .note {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.settings-sheet .small-swap,
+.settings-sheet .tswap,
+.settings-sheet .aswap {
+  position: relative;
+  display: grid;
+}
+.settings-sheet .aswap {
+  justify-items: end;
+}
+.settings-sheet .aswap > * {
+  justify-content: flex-end;
+}
+.settings-sheet .small-swap > *,
+.settings-sheet .tswap > *,
+.settings-sheet .aswap > * {
+  grid-area: 1 / 1;
+}
+.settings-sheet .note {
+  margin: var(--s2) 0 0;
+  display: flex;
+  gap: 6px;
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* A note's icon keeps its size when the words wrap, on their first line. */
+.settings-sheet .note > svg {
+  flex: none;
+  margin-top: 3px;
+}
+/* The credit: one paragraph, its link in the flow of the words. */
+.settings-sheet .note.credit {
+  display: block;
+}
+/* Under the folder it is about, close to its Choose… button. */
+.settings-sheet .note.hint {
+  margin-top: 0;
+  display: block;
+}
+/* The automatic backup that didn't work: said in the late ink, until one works. (A long path
+   in it goes onto the next line rather than past the panel's edge.) */
+.settings-sheet .note.failed {
+  display: block;
+  color: var(--late-ink);
+  overflow-wrap: break-word;
+}
+.settings-sheet .error {
+  margin: 0 0 var(--s2);
+  font-size: var(--t-sm);
+  color: var(--late-ink);
+}
+.settings-sheet .small {
+  height: 30px;
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--card);
+  font-size: var(--t-md);
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.settings-sheet .link {
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  font-size: var(--t-sm);
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.settings-sheet .small.strong {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+/* Installed · Portable (Settings › About): a quiet label, not a button. */
+.settings-sheet .badge {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 11px;
+  background: var(--chip);
+  display: grid;
+  place-items: center;
+  font-size: var(--t-xs);
+  font-weight: 600;
+  color: var(--soft);
+}
+.settings-sheet .line.check.sub,
+.settings-sheet .line.sub {
+  padding-left: var(--s4);
+  border-left: 2px solid var(--line);
+}
+.settings-sheet small.path {
+  display: block;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+/* (B's page is wider: a path shows more of itself.) */
+.settings-sheet[data-layout="B"] small.path {
+  max-width: 440px;
+}
+/* All keys: one key column for the whole page, the same share of every group's width, so what
+   each key does starts at one x down the page (each group's own `auto` made a ragged edge). It
+   holds "Page Up/Down · Home/End"; the rare longer keycap wraps. */
+.settings-sheet .keymap {
+  display: grid;
+  grid-template-columns: minmax(min-content, 38%) minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: var(--s2);
+}
+.settings-sheet .keymap .keys {
+  justify-self: start;
+  white-space: normal;
+}
+/* Narrow: each key above what it does (the long ones would squeeze the words to a column). */
+/* The smallest floating window: the four light / dark choices ("Selon l’heure"…) still fit. */
+@container shell (max-width: 420px) {
+  .settings-sheet .tabs.appear button {
+    padding: 0 5px;
+  }
+}
+/* (And the panel's five sizes: « Très large » and « Maximum » went past the other rows' end.) */
+@container shell (max-width: 400px) {
+  .settings-sheet div.seg.widths > button {
+    padding: 0 var(--s2);
+  }
+}
+@container shell (max-width: 520px) {
+  .settings-sheet .keymap {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .settings-sheet .keymap .what {
+    margin-bottom: 6px;
+  }
+}
+.settings-sheet .keymap .what {
+  font-size: var(--t-md);
+  color: var(--soft);
+}
+.settings-sheet .keymap h4.span {
+  grid-column: 1 / -1;
+  margin: var(--s3) 0 0;
+}
+.settings-sheet .gesture {
+  font-size: var(--t-md);
+  font-weight: 500;
+  color: var(--ink);
+}
+.settings-sheet .note .link {
+  font-size: inherit;
+}
+/* Your backups' list: its first kind's room inside its own fold (a margin through it made what
+   follows jump 4 px as the fold began and ended). */
+.settings-sheet .b-list {
+  display: flow-root;
+}
+/* (One grid for the whole list, each kind and each backup a row of it: what a backup is starts
+   at the same place on every row, whatever the width of its date; a long "without the pictures
+   and files…" no longer sets its row's words a few px off the next one's.) */
+.settings-sheet .b-list > div {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  column-gap: var(--s3);
+}
+.settings-sheet .b-list > div > *,
+.settings-sheet .b-head {
+  grid-column: 1 / -1;
+}
+.settings-sheet .b-group,
+.settings-sheet .backups {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+.settings-sheet .backups {
+  grid-column: 1 / -1;
+  row-gap: 2px;
+  margin-top: 2px;
+}
+/* One kind of backup: its name, and how many of it are kept. */
+.settings-sheet .b-group + .b-group {
+  margin-top: var(--s3);
+}
+/* (A kind is a grid now, so its name's own room above no longer merges with the room between
+   kinds: the room stays as it was.) */
+.settings-sheet .b-group + .b-group > .b-head {
+  margin-top: 0;
+}
+.settings-sheet .b-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 0 var(--s2);
+  margin-top: var(--s1);
+}
+.settings-sheet .b-kind {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.settings-sheet .b-head small {
+  font-size: var(--t-xs);
+  color: var(--muted);
+}
+.settings-sheet .b-row,
+.settings-sheet .backup {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+/* (What it holds keeps its own height while the row eases to it.) */
+.settings-sheet .b-row {
+  align-items: start;
+}
+.settings-sheet .backup {
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--s2);
+  border-radius: var(--r-md);
+}
+.settings-sheet .backup:hover {
+  background: var(--hover);
+}
+/* What a backup is, and its button: two cells of the list's grid. Asked to restore, they are one
+   cell of their own row, and the question goes under what the backup is when both can't share the
+   line: the other rows, and this one's words, stay where they are. */
+.settings-sheet .b-rest {
+  display: contents;
+}
+.settings-sheet .backup.asking {
+  align-items: start;
+}
+.settings-sheet .backup.asking > .b-when {
+  line-height: 40px;
+}
+.settings-sheet .backup.asking > .b-rest {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s3);
+}
+.settings-sheet .backup.asking .b-why {
+  min-height: 40px;
+  display: grid;
+  align-items: center;
+}
+.settings-sheet .backup.asking .aswap {
+  min-height: 40px;
+  align-items: center;
+  margin-left: auto;
+}
+.settings-sheet .b-when {
+  font-size: var(--t-base);
+  font-variant-numeric: tabular-nums;
+}
+.settings-sheet .b-why {
+  font-size: var(--t-sm);
+  color: var(--muted);
+}
+/* Narrow: what a backup is under its date (beside it, the words would squeeze to a column). */
+@container shell (max-width: 520px) {
+  .settings-sheet .backup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    column-gap: var(--s3);
+    padding-block: 6px;
+  }
+  .settings-sheet .b-when {
+    grid-area: 1 / 1;
+  }
+  .settings-sheet .b-why {
+    grid-area: 2 / 1;
+  }
+  .settings-sheet .backup .aswap {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
+  /* (Here the words are under the date, and each row has its own columns: the question stays in
+     its place.) */
+  .settings-sheet .backup.asking {
+    align-items: center;
+  }
+  .settings-sheet .backup.asking > .b-when {
+    line-height: inherit;
+  }
+  .settings-sheet .backup.asking > .b-rest {
+    display: contents;
+  }
+  .settings-sheet .backup.asking .b-why {
+    min-height: 0;
+    display: inline;
+  }
+  .settings-sheet .backup.asking .aswap {
+    min-height: 0;
+    margin-left: 0;
+  }
+  /* (Keep mine / Restore this: one above the other, as wide as each other.) */
+  .settings-sheet .backup .keyset {
+    flex-wrap: wrap;
+  }
+  .settings-sheet .backup .keyset > button {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+}
+
+/* Your notes › Pictures and files (lib/filesPlaceRow.svelte.ts). The question before a move: a
+   long path breaks rather than pushing its buttons out. */
+.settings-sheet .place-ask > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Choose… waits while a move runs or stopped, or the folder is away (the lines under it say
+   why): quieter, as a choice that can't be made now. */
+.settings-sheet .part[data-part="files"] .small:disabled,
+.settings-sheet .part[data-part="files"] .link:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+/* A move under way, a move that stopped, a folder away: under the folder, its own fold. */
+.settings-sheet .place-state {
+  display: flow-root;
+  /* (A long path breaks, as in the question above.) */
+  overflow-wrap: anywhere;
+}
+/* (It takes the keyboard after Move, so the next Tab goes on from the row, never from the top:
+   no ring of its own, its words say where it is.) */
+.settings-sheet .place-state:focus {
+  outline: none;
+}
+.settings-sheet p.place-lead {
+  margin: var(--s2) 0 0;
+  font-size: var(--t-base);
+  font-variant-numeric: tabular-nums;
+}
+/* (In a note: what happened, in the note's own size, a touch darker than what follows.) */
+.settings-sheet .note .place-lead {
+  font-weight: 600;
+  color: var(--soft);
+}
+/* How far the move is: a thin bar, its fill eased from one step to the next. */
+.settings-sheet .place-bar {
+  height: 4px;
+  margin-top: var(--s2);
+  border-radius: 2px;
+  background: var(--chip);
+  overflow: hidden;
+}
+.settings-sheet .place-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 0.4s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-sheet .place-bar > span {
+    transition: none;
+  }
+}

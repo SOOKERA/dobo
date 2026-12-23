@@ -1,0 +1,124 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. */
+/* A detail's value as it is drawn (lib/cellHtml.ts), the same in a list's table and cards, on a page
+   and on a thing's card (4-type, 5-table, 5-sums, 5-cross). Every name is its own (`dc-`): a list
+   stands inside the writing, whose own styles reach in. Words of one line, cut with "…" by the box
+   they are in. */
+.dc-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dc-number {
+  font-variant-numeric: tabular-nums;
+}
+.dc-why {
+  color: var(--faint, var(--muted));
+}
+.dc-choice,
+.dc-thing {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--chip);
+  color: var(--soft);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dc-choice {
+  display: inline-block;
+  overflow: hidden;
+  line-height: 24px;
+  text-overflow: ellipsis;
+}
+:is(.dc-choice, .dc-thing) + :is(.dc-choice, .dc-thing) {
+  margin-left: 6px;
+}
+.dc-thing {
+  color: var(--ink);
+  cursor: pointer;
+}
+.dc-thing[data-away] {
+  color: var(--muted);
+}
+.dc-sign {
+  --sign: var(--accent);
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--sign);
+}
+/* (A kind's symbol, white in its colour: `--symbol` is its shape, kinds/symbols.css.) */
+.dc-sign.symbol::after {
+  position: absolute;
+  inset: 3px;
+  background: var(--card);
+  content: "";
+  mask: var(--symbol, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+.dc-sign.note {
+  width: 8px;
+  height: 8px;
+}
+/* (The little square of the sidebar, as the writing's links have it: lib/writing/page.css.) */
+.dc-sign.board {
+  width: 13px;
+  height: 13px;
+  border-radius: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2.5 2.5 19 19'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='3' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3Crect x='7.3' y='7.3' width='3.9' height='4.2' rx='.9'/%3E%3Crect x='12.8' y='7.3' width='3.9' height='6.6' rx='.9'/%3E%3Crect x='7.3' y='13.1' width='3.9' height='3.6' rx='.9'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* (A kind's own board, "Books": that kind's symbol where the square is, drawn as the square is.) */
+.dc-sign.kind-board {
+  width: 13px;
+  height: 13px;
+  border-radius: 0;
+  mask: var(--symbol, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+.dc-thing[data-away="trash"] .dc-sign {
+  background: var(--muted);
+  opacity: 0.6;
+}
+.dc-tick {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--box);
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.dc-tick[data-tick] {
+  cursor: pointer;
+}
+.dc-tick.on {
+  border-color: var(--done-box);
+  background: var(--done-box);
+}
+.dc-tick.on::after {
+  position: absolute;
+  inset: 1px;
+  background: var(--card);
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dc-web {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dc-web:hover {
+  text-decoration-color: currentColor;
+}

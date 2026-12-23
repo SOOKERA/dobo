@@ -1,0 +1,68 @@
+{
+  "about": "Where notes are, and what the Inbox counts: the same in Rust (src-tauri/src/vault.rs `waiting_count`, db.rs `inbox_count`) and on the board. places: [id, space, kind, parent_id, name]; notes: [id, title, space, archived, board_id]; things: the rows that say more (place: the board a note is; waiting; away); items: [id, note_id, parent_id, done]. `where`: each note that isn't archived: \"inbox\" (the Inbox itself, or waiting in it), \"main\", \"board:<id>\", or \"home:<id>\" (a board's own note whose card is on no board). `count`: what waits in each space's Inbox, its open lines and the notes waiting there, one each whatever they hold.",
+  "cases": [
+    {
+      "name": "lines of the Inbox alone, as before any note waits: steps and done lines aren't counted",
+      "places": [],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Inbox", "personal", false, null], [3, "Trip", "personal", false, null]],
+      "things": [],
+      "items": [[1, 1, null, false], [2, 1, null, true], [3, 1, 1, false], [4, 2, null, false], [5, 3, null, false]],
+      "where": { "1": "inbox", "2": "inbox", "3": "main" },
+      "count": { "work": 1, "personal": 1 }
+    },
+    {
+      "name": "a waiting note is one, whatever it holds, beside the lines",
+      "places": [],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Dune", "work", false, null], [3, "Arrakis", "personal", false, null], [4, "Hub", "work", false, null]],
+      "things": [{ "note": 2, "waiting": true }, { "note": 3, "waiting": true }, { "note": 4, "waiting": false }],
+      "items": [[1, 1, null, false], [2, 2, null, false], [3, 2, null, false], [4, 4, null, false]],
+      "where": { "1": "inbox", "2": "inbox", "3": "inbox", "4": "main" },
+      "count": { "work": 2, "personal": 1 }
+    },
+    {
+      "name": "put away, in the Archive or the Trash, it isn't counted",
+      "places": [],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Archived", "work", true, null], [3, "In the Trash", "work", true, null], [4, "Waits", "work", false, null]],
+      "things": [{ "note": 2, "waiting": true }, { "note": 3, "waiting": true, "away": "trash" }, { "note": 4, "waiting": true }],
+      "items": [],
+      "where": { "1": "inbox", "4": "inbox" },
+      "count": { "work": 1, "personal": 0 }
+    },
+    {
+      "name": "a note given a board by an older Dobo waits no more, its mark still there",
+      "places": [[5, "work", "board", null, "Website"]],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Moved there", "work", false, 5]],
+      "things": [{ "note": 2, "waiting": true }],
+      "items": [],
+      "where": { "1": "inbox", "2": "board:5" },
+      "count": { "work": 0, "personal": 0 }
+    },
+    {
+      "name": "a board's own note at home is on no board; one whose card is on the main board is there; neither waits",
+      "places": [[5, "work", "board", null, "Website"], [6, "work", "board", null, "Photos"], [7, "work", "board", null, "Books"]],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Website", "work", false, 5], [3, "Photos", "work", false, null], [4, "Books", "work", false, 5]],
+      "things": [{ "note": 2, "place": 5 }, { "note": 3, "place": 6 }, { "note": 4, "place": 7 }],
+      "items": [],
+      "where": { "1": "inbox", "2": "home:5", "3": "main", "4": "board:5" },
+      "count": { "work": 0, "personal": 0 }
+    },
+    {
+      "name": "a note on a board put away shows on its main board; a card of another board on it, at home",
+      "places": [[5, "work", "board-away", null, "Website"], [6, "work", "board", null, "Photos"]],
+      "notes": [[1, "Inbox", "work", false, null], [2, "Restored", "work", false, 5], [3, "Photos", "work", false, 5]],
+      "things": [{ "place": 5, "away": "archive" }, { "note": 3, "place": 6 }],
+      "items": [],
+      "where": { "1": "inbox", "2": "main", "3": "home:6" },
+      "count": { "work": 0, "personal": 0 }
+    },
+    {
+      "name": "a waiting note that became its space's Inbox (the one before it went) is the Inbox: its lines count, not itself",
+      "places": [],
+      "notes": [[2, "Inbox", "work", false, null], [3, "Inbox", "work", false, null]],
+      "things": [{ "note": 2, "waiting": true }],
+      "items": [[1, 2, null, false], [2, 3, null, false]],
+      "where": { "2": "inbox", "3": "main" },
+      "count": { "work": 1, "personal": 0 }
+    }
+  ]
+}

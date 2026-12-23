@@ -1,0 +1,645 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Copyright (C) 2026 Sookera. Dobo by Sookera; see NOTICE.md for the additional terms. */
+/* The writing: one look for the still page and the editor (the host is "writing ProseMirror" in
+   both), so opening it moves nothing. Colours come from app.css's variables, both looks; the 8
+   colours a page names (D5) are drawn here, never saved as a hex. Words at least 4.5 : 1 on the
+   page (--card), light and dark. */
+
+:root {
+  --w-gray: #76726b;
+  --w-brown: #8f5f45;
+  --w-orange: #b45a12;
+  --w-yellow: #946c08;
+  --w-green: #3b7a52;
+  --w-blue: #2f6fa3;
+  --w-purple: #7f55a8;
+  --w-red: #bf3d36;
+  --w-gray-bg: #efede8;
+  --w-brown-bg: #f3e9e3;
+  --w-orange-bg: #fbe9d8;
+  --w-yellow-bg: #faf0cf;
+  --w-green-bg: #e5f1e6;
+  --w-blue-bg: #e2eff8;
+  --w-purple-bg: #efe8f6;
+  --w-red-bg: #fbe5e3;
+  /* A file card's badge: PDFs red as in the sketch (b-files), the rest quiet. */
+  --w-file-pdf: #c4504a;
+  --w-file: #8a857c;
+  --w-file-ink: #ffffff;
+}
+:root[data-mode="dark"] {
+  --w-gray: #a8a49c;
+  --w-brown: #c99a80;
+  --w-orange: #e59a5c;
+  --w-yellow: #d9b45a;
+  --w-green: #73bd8c;
+  --w-blue: #7aaee0;
+  --w-purple: #b893de;
+  --w-red: #ee837a;
+  --w-gray-bg: #36343a;
+  --w-brown-bg: #45342b;
+  --w-orange-bg: #4d3420;
+  --w-yellow-bg: #463c1f;
+  --w-green-bg: #233d2d;
+  --w-blue-bg: #1f3448;
+  --w-purple-bg: #3a2d4a;
+  --w-red-bg: #4a2a28;
+  --w-file-pdf: #b8463f;
+  --w-file: #6d6961;
+  --w-file-ink: #fbf7f0;
+}
+
+/* ---- the page ---- */
+.writing {
+  position: relative;
+  outline: 0;
+  color: var(--ink);
+  font: 400 16px/26px var(--sans);
+  /* (what ProseMirror needs, the still page too, so a line wraps at the same word) */
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0;
+  caret-color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.writing p,
+.writing h2,
+.writing h3,
+.writing h4,
+.writing ul,
+.writing ol,
+.writing blockquote,
+.writing figure,
+.writing .toggle,
+.writing .divider,
+.writing .file,
+.writing .bookmark,
+.writing .list-block,
+.writing .unknown {
+  margin: 0 0 10px;
+}
+.writing > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- headings: Newsreader, as the page's title ---- */
+.writing h2,
+.writing h3,
+.writing h4 {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+.writing h2 {
+  font-size: 26px;
+  line-height: 34px;
+  margin-top: 28px;
+}
+.writing h3 {
+  font-size: 21px;
+  line-height: 28px;
+  margin-top: 22px;
+  margin-bottom: 8px;
+}
+.writing h4 {
+  font-size: 18px;
+  line-height: 26px;
+  margin-top: 18px;
+  margin-bottom: 6px;
+}
+.writing > :first-child {
+  margin-top: 0;
+}
+
+/* ---- lists ---- */
+.writing ul,
+.writing ol {
+  padding-left: 26px;
+}
+.writing li {
+  position: relative;
+}
+.writing li > p,
+.writing li > .in > p {
+  margin: 0 0 2px;
+}
+.writing li > ul,
+.writing li > ol,
+.writing li > .in > ul,
+.writing li > .in > ol {
+  margin: 2px 0 4px;
+}
+.writing li::marker {
+  color: var(--muted);
+}
+/* (The words that end a list on the page, and the lists inside it that end it, bring no margin of
+   their own under it (2 and 4 px): the list's own 10 px is the gap, as it was when theirs folded
+   into it. So that list can skip its layout while out of sight (content-visibility, which keeps
+   margins inside), with every block where it was. Four lists deep; a tick's line keeps its own:
+   it's a flex box, nothing of it ever folded out.) */
+.writing > :is(ul, ol) > li:last-child > :is(p, ul, ol):last-child,
+.writing > :is(ul, ol) > li:last-child > :is(ul, ol):last-child > li:last-child > :is(p, ul, ol):last-child,
+.writing
+  > :is(ul, ol)
+  > li:last-child
+  > :is(ul, ol):last-child
+  > li:last-child
+  > :is(ul, ol):last-child
+  > li:last-child
+  > :is(p, ul, ol):last-child,
+.writing
+  > :is(ul, ol)
+  > li:last-child
+  > :is(ul, ol):last-child
+  > li:last-child
+  > :is(ul, ol):last-child
+  > li:last-child
+  > :is(ul, ol):last-child
+  > li:last-child
+  > :is(p, ul, ol):last-child {
+  margin-bottom: 0;
+}
+.writing ul.ticks {
+  list-style: none;
+  padding-left: 0;
+}
+.writing .tick {
+  display: flex;
+  gap: 10px;
+}
+.writing .tick > .in {
+  flex: 1;
+  min-width: 0;
+}
+.writing .box {
+  flex: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-top: 5px;
+  border: 1.5px solid var(--box);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+.writing .box:hover {
+  border-color: var(--ink);
+}
+.writing .tick[data-checked="true"] > .box {
+  background: var(--done-box);
+  border-color: var(--done-box);
+}
+.writing .tick[data-checked="true"] > .box::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--card);
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+.writing .tick[data-checked="true"] > .in > p:first-child {
+  color: var(--done-ink);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--done-ink) 70%, transparent);
+}
+
+/* ---- quote ---- */
+.writing blockquote {
+  padding-left: 14px;
+  border-left: 3px solid color-mix(in srgb, var(--ink) 72%, transparent);
+}
+.writing blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- toggles: the arrow turns, what's under the first line folds away (D7) ---- */
+.writing .toggle {
+  display: flex;
+  gap: 2px;
+}
+.writing .toggle > .arrow {
+  flex: none;
+  position: relative;
+  width: 22px;
+  height: 26px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.writing .toggle > .arrow:hover {
+  background: var(--hover);
+}
+.writing .toggle > .arrow::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  margin-top: -4px;
+  border-style: solid;
+  border-width: 4px 0 4px 6.5px;
+  border-color: transparent transparent transparent var(--icon);
+  transform: rotate(90deg);
+  transition: transform 160ms var(--ease-out);
+}
+.writing .toggle[data-open="false"] > .arrow::before {
+  transform: none;
+}
+.writing .toggle > .in {
+  flex: 1;
+  min-width: 0;
+}
+.writing .toggle > .in > :first-child {
+  margin-top: 0;
+}
+.writing .toggle > .in > :last-child {
+  margin-bottom: 0;
+}
+.writing .toggle[data-open="false"] > .in > :not(:first-child) {
+  display: none;
+}
+/* a toggle heading: the arrow on the heading's line, the heading's room above */
+.writing .toggle:has(> .in > h2:first-child) {
+  margin-top: 28px;
+}
+.writing .toggle:has(> .in > h2:first-child) > .arrow {
+  height: 34px;
+}
+.writing .toggle:has(> .in > h3:first-child) {
+  margin-top: 22px;
+}
+.writing .toggle:has(> .in > h3:first-child) > .arrow {
+  height: 28px;
+}
+.writing .toggle:has(> .in > h4:first-child) {
+  margin-top: 18px;
+}
+.writing > .toggle:first-child {
+  margin-top: 0;
+}
+
+/* ---- divider ---- */
+.writing .divider {
+  padding: 8px 0;
+}
+.writing .divider hr {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ---- pictures: their own size, never wider than the page ---- */
+.writing figure.pic {
+  margin: 4px 0 14px;
+}
+.writing figure.pic img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-md);
+}
+
+/* ---- a file, a bookmark: cards (b-files) ---- */
+.writing .file,
+.writing .bookmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 7px 10px;
+  /* (seen on the dark paper too, where --line all but vanishes) */
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  border-radius: var(--r-md);
+  background: var(--card);
+  cursor: pointer;
+  white-space: normal;
+  transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+.writing .file:hover,
+.writing .bookmark:hover {
+  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: color-mix(in srgb, var(--card) 92%, var(--ink) 3%);
+}
+.writing .file .ext {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-sm);
+  background: var(--w-file);
+  color: var(--w-file-ink);
+  font: 700 9px/1 var(--sans);
+  letter-spacing: 0.02em;
+}
+.writing .file .ext[data-ext="pdf"] {
+  background: var(--w-file-pdf);
+}
+.writing .file .meta,
+.writing .bookmark .meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.writing .file .name,
+.writing .bookmark .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 13px/18px var(--sans);
+  color: var(--ink);
+}
+.writing .file .sub,
+.writing .bookmark .site {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11px/15px var(--sans);
+  color: var(--muted);
+}
+.writing .bookmark .thumb {
+  flex: none;
+  width: 96px;
+  height: 54px;
+  margin: -3px -6px -3px 0;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+
+/* ---- a link to a page or a board (3-link): its sign, its name, a thin blue line under both ---- */
+.writing .thing {
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  font-weight: 500;
+  cursor: pointer;
+}
+.writing .thing:hover {
+  border-bottom-color: var(--accent);
+}
+.writing :is(h2, h3, h4, strong) .thing {
+  font-weight: inherit;
+}
+.writing .thing .first {
+  white-space: nowrap;
+}
+.writing .thing .sign {
+  --sign: var(--accent);
+  display: inline-block;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin-right: 5px;
+  vertical-align: -3px;
+  border-radius: 50%;
+  background: var(--sign);
+}
+/* (a symbol is drawn in the dot, white: its shape is `--symbol`, a picture used as a mask) */
+.writing .thing .sign::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: var(--card);
+  mask: var(--symbol, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+.writing .thing .sign[data-sign="note"] {
+  width: 10px;
+  height: 10px;
+  margin: 0 6px 0 1px;
+  vertical-align: 0;
+}
+/* a board: the little square of the sidebar (Icon "board") */
+.writing .thing .sign[data-sign="board"] {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  border-radius: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2.5 2.5 19 19'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='3' fill='none' stroke='%23000' stroke-width='1.8'/%3E%3Crect x='7.3' y='7.3' width='3.9' height='4.2' rx='.9'/%3E%3Crect x='12.8' y='7.3' width='3.9' height='6.6' rx='.9'/%3E%3Crect x='7.3' y='13.1' width='3.9' height='3.6' rx='.9'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* a kind's own board ("Books"): that kind's symbol where the square is, drawn as the square is */
+.writing .thing .sign.kind-board {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  border-radius: 0;
+  mask: var(--symbol, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+.writing .thing .sign.kind-board::after {
+  content: none;
+}
+/* put away: it still opens, quieter; in the Trash: grey; gone: words like the others */
+.writing .thing[data-away] {
+  color: var(--muted);
+  border-bottom-color: var(--line);
+}
+.writing .thing[data-away="archive"] {
+  border-bottom-style: dashed;
+  border-bottom-color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.writing .thing[data-away="trash"] .sign {
+  background: var(--muted);
+  opacity: 0.6;
+}
+.writing .thing[data-gone] {
+  border-bottom: 0;
+  font-weight: inherit;
+  cursor: inherit;
+}
+
+/* ---- a list, before it is drawn: its name and the lines of its rows, quiet ---- */
+.writing .list-block {
+  position: relative;
+  margin: 4px 0 14px;
+  white-space: normal;
+}
+/* (With its name over it, the room above it of a heading of its size, h3: its name stands as far from the
+   words above as "Decided" does.) */
+.writing .list-block:not(:first-child):is(:has(> .list-place:not(.bare)), :has(.list-head > .title)) {
+  margin-top: 25px;
+}
+/* (Short, beside the board and docked: its name is smaller.) */
+.writing .list-block:not(:first-child):has(.list-head.short > .title) {
+  margin-top: 21px;
+}
+.writing .list-place {
+  display: flex;
+  flex-direction: column;
+}
+.writing .list-place.bare {
+  box-sizing: border-box;
+  padding-top: 40px;
+}
+/* (A page that is first of all a list has a wide sheet; its words keep the length of line of any page.) */
+.sheet.wide .writing > :not(.list-block) {
+  max-width: 694px;
+}
+/* (A title and eight details: 966 px, 56 px of paper each side, 5-table.) */
+@container page (min-width: 1000px) {
+  .sheet.wide.wide {
+    padding-inline: 56px;
+  }
+}
+.writing .list-name {
+  flex: none;
+  height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 21px/32px var(--serif);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+/* (A board's, short beside the board: its name as ListHead has it there.) */
+.paper.beside .list-block[data-of^="board:"] .list-name {
+  font-size: 19px;
+  line-height: 28px;
+}
+.writing .list-lines {
+  flex: 1;
+  border-top: 37px solid transparent;
+  background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 46px);
+  background-clip: padding-box;
+}
+.writing .list-lines.cards {
+  border-top: 0;
+  background: repeating-linear-gradient(to right, var(--hover) 0 calc((100% - 40px) / 3), transparent 0 calc((100% - 40px) / 3 + 20px));
+  mask: repeating-linear-gradient(to bottom, #000 0 258px, transparent 0 278px);
+}
+
+/* ---- made by a newer Dobo: kept whole, shown quietly ---- */
+.writing .unknown {
+  display: block;
+  padding: 8px 12px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: var(--t-md);
+  line-height: 20px;
+  white-space: normal;
+}
+.writing .unknown .label {
+  display: block;
+  font-size: var(--t-xs);
+  letter-spacing: 0.02em;
+}
+.writing span.unknown {
+  display: inline;
+  padding: 1px 5px;
+  font-size: inherit;
+  line-height: inherit;
+  border-radius: var(--r-sm);
+}
+
+/* ---- words ---- */
+.writing a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.writing a:hover {
+  text-decoration-color: var(--ink);
+}
+.writing u {
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.writing strong {
+  font-weight: 650;
+}
+.writing .c-gray { color: var(--w-gray); }
+.writing .c-brown { color: var(--w-brown); }
+.writing .c-orange { color: var(--w-orange); }
+.writing .c-yellow { color: var(--w-yellow); }
+.writing .c-green { color: var(--w-green); }
+.writing .c-blue { color: var(--w-blue); }
+.writing .c-purple { color: var(--w-purple); }
+.writing .c-red { color: var(--w-red); }
+.writing [class$="-bg"] {
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.writing .c-gray-bg { background: var(--w-gray-bg); }
+.writing .c-brown-bg { background: var(--w-brown-bg); }
+.writing .c-orange-bg { background: var(--w-orange-bg); }
+.writing .c-yellow-bg { background: var(--w-yellow-bg); }
+.writing .c-green-bg { background: var(--w-green-bg); }
+.writing .c-blue-bg { background: var(--w-blue-bg); }
+.writing .c-purple-bg { background: var(--w-purple-bg); }
+.writing .c-red-bg { background: var(--w-red-bg); }
+
+/* ---- what ProseMirror needs (prosemirror-view/style/prosemirror.css), in our colours ---- */
+.writing .ProseMirror-selectednode {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* (inside a page's block, a box chosen at full width would lose the ring's right edge to that
+   block's paint containment, content-visibility or .here: the ring goes just inside it there) */
+.writing > * .ProseMirror-selectednode {
+  outline-offset: -2px;
+}
+/* (A list chosen whole: clear of its own words, and only while the keyboard is in the writing; once it is in
+   the list, its cell says where.) */
+.writing .list-block.ProseMirror-selectednode {
+  outline: 0;
+}
+.writing.ProseMirror-focused .list-block.ProseMirror-selectednode::before {
+  position: absolute;
+  z-index: 5;
+  inset: -8px -12px;
+  border: 2px solid var(--focus-ring);
+  border-radius: var(--r-lg);
+  content: "";
+  pointer-events: none;
+}
+.writing li.ProseMirror-selectednode {
+  outline: none;
+}
+.writing li.ProseMirror-selectednode::after {
+  content: "";
+  position: absolute;
+  left: -32px;
+  right: -2px;
+  top: -2px;
+  bottom: -2px;
+  border: 2px solid var(--focus-ring);
+  pointer-events: none;
+}
+.writing.ProseMirror-hideselection *::selection {
+  background: transparent;
+}
+.writing.ProseMirror-hideselection {
+  caret-color: transparent;
+}
+.writing [draggable][contenteditable="false"] {
+  user-select: text;
+}
+.writing img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+  width: 0;
+  height: 0;
+}
+
+/* A scroller holding a page (the page view, a sheet on the Wall later): its scrollbar takes no
+   room, so the words never re-wrap when the editor takes over (TECH). */
+.writing-scroll {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing .toggle > .arrow::before,
+  .writing .box,
+  .writing .file,
+  .writing .bookmark {
+    transition: none;
+  }
+}
